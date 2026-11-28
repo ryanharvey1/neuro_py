@@ -2269,6 +2269,122 @@ def mtcohgramcpt(
     return result
 
 
+def mtcohgrampt(
+    data1: _PointInput,
+    data2: _PointInput,
+    Fs: int,
+    fpass: list[float],
+    *,
+    movingwin: tuple[float, float],
+    NW: float = 2.5,
+    n_tapers: int = 4,
+    time_support: _TimeSupport | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """
+    Estimate a multitaper spike–spike coherogram and cross-spectral phase.
+
+    Parameters
+    ----------
+    data1, data2 : np.ndarray or nelpy.SpikeTrainArray
+        One array of spike times in seconds or one native unit per input.
+        Both trains must use the same clock.
+    Fs : int
+        Taper interpolation grid rate in Hz, not the spike acquisition
+        rate. Spike timestamps are not binned.
+    fpass : list of float
+        Inclusive frequency range in Hz, from zero to Nyquist.
+    movingwin : tuple of float
+        Window duration and step in seconds, rounded to grid samples.
+    NW : float, optional
+        DPSS time-bandwidth product. Default is 2.5.
+    n_tapers : int, optional
+        Number of DPSS tapers. Default is 4; at least two are required.
+    time_support : array-like or nelpy.EpochArray, optional
+        Observation bounds in seconds. Only complete half-open windows
+        within shared native support and the requested bounds are used.
+        Gaps are never bridged. With two raw trains and no bounds, use
+        the span from the earliest to the latest spike across both.
+        Supply bounds for raw trains with missing observation time or
+        silent intervals, or if either raw train is empty.
+
+    Returns
+    -------
+    coherence : pd.DataFrame
+        Magnitude-squared coherence in [0, 1], with frequencies in Hz
+        as rows and window centers in seconds as columns.
+    phase : pd.DataFrame
+        Phase of the taper-averaged ``conj(J1) * J2`` in radians, on the
+        same axes. A delay in the second train gives negative phase
+        for a sinusoid before wrapping. Phase is undefined when the
+        cross-spectrum is zero; both outputs are NaN when either
+        auto-spectrum is zero.
+
+    Notes
+    -----
+    Both tables provide ``attrs["windows_s"]`` (half-open boundaries)
+    and ``attrs["n_spikes"]`` (pairs of spike counts in input order),
+    one entry per column. If no complete windows fit, both have no
+    columns. Silent windows are retained. As in Chronux ``cohgrampt``,
+    spectra are estimated separately in each window; Chronux reports
+    coherence magnitude, not its square. Overlapping windows are
+    dependent. Sparse firing can make coherence and phase unstable.
+    No significance or finite-spike correction is applied, and phase
+    alone does not establish a transmission delay or causality.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from neuro_py.process import pychronux as px
+    >>> first = np.arange(0.03, 6, 0.125)
+    >>> second = first + 0.02
+    >>> coh, phase = px.mtcohgrampt(
+    ...     first, second, 128, [4, 16], movingwin=(2, 1), time_support=[0, 6]
+    ... )
+    >>> coh.columns.tolist()
+    [1.0, 2.0, 3.0, 4.0, 5.0]
+    >>> bool((coh.loc[8.0] > 0.9).all() and (phase.loc[8.0] < 0).all())
+    True
+    """
+    if n_tapers < 2:
+        raise ValueError(
+            "at least two tapers are required for a spike–spike coherogram"
+        )
+    (raw1, raw2), support = _point_inputs(time_support, data1, data2)
+    first, second = _spike_times(raw1), _spike_times(raw2)
+    if support is None:
+        if not first.size or not second.size:
+            raise ValueError("time_support is required for an empty spike train")
+        start = min(first.min(), second.min())
+        stop = max(first.max(), second.max())
+        if start == stop:
+            raise ValueError("time_support is required when spike times have no span")
+        support = np.array([start, stop])
+
+    windows = _point_windows(support, Fs, fpass, movingwin, NW, n_tapers)
+    first, left1, right1 = _point_window_slices(first, windows)
+    second, left2, right2 = _point_window_slices(second, windows)
+    counts = np.column_stack((right1 - left1, right2 - left2))
+    shape = (len(windows.frequencies), len(windows.starts))
+    values = np.full(shape, np.nan)
+    angles = np.full(shape, np.nan)
+    for i in np.flatnonzero(np.all(counts > 0, axis=1)):
+        start = windows.starts[i]
+        j1 = _point_window_fft(first[left1[i] : right1[i]], start, windows)
+        j2 = _point_window_fft(second[left2[i] : right2[i]], start, windows)
+        xy, xx, yy = _cross_and_auto(j1, j2)
+        values[:, i] = _coherence_from_spectra(xy, xx, yy)
+        angles[:, i] = np.where((xy != 0) & (xx > 0) & (yy > 0), np.angle(xy), np.nan)
+
+    coherence = _gram_frame(values, windows.frequencies, windows.centers)
+    phase = _gram_frame(angles, windows.frequencies, windows.centers)
+    for frame in (coherence, phase):
+        frame.attrs.update(
+            windows_s=np.column_stack((windows.starts, windows.stops)).tolist(),
+            n_spikes=counts.tolist(),
+        )
+    return coherence, phase
+
+
 def mtspecgrampt(
     data: _PointInput,
     Fs: int,
