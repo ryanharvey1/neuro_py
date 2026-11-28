@@ -258,9 +258,12 @@ def _point_fft(
     t: NDArray[Any],
     angular_phase: NDArray[Any],
     taper_fft: NDArray[np.complex128],
+    *,
+    observation_stop: float | None = None,
 ) -> tuple[NDArray[np.complex128], float, int]:
     """Evaluate the spike-time Fourier sum using a reusable taper FFT."""
-    times = data[(data >= t[0]) & (data <= t[-1])]
+    upper = data <= t[-1] if observation_stop is None else data < observation_stop
+    times = data[(data >= t[0]) & upper]
     count = len(times)
     mean_count = count / len(t)
     spectrum = np.zeros_like(taper_fft)
@@ -1617,6 +1620,174 @@ def mtcoherencec(
     j1 = mtfftc(data1, bank, nfft, Fs)[findx]
     j2 = mtfftc(data2, bank, nfft, Fs)[findx]
     return pd.Series(_coherence(j1, j2), index=f, name="Coherence")
+
+
+def mtcoherencecpt(
+    lfp: _ContinuousInput,
+    spikes: _PointInput,
+    Fs: float | None = None,
+    fpass: list[float] | None = None,
+    tapers: tuple[float, int] = (2.5, 4),
+    *,
+    time_support: _TimeSupport | None = None,
+    window_duration: float = 4.0,
+    return_spectra: bool = False,
+) -> pd.DataFrame:
+    """
+    Estimate multitaper magnitude-squared coherence between LFP and spike times.
+
+    Parameters
+    ----------
+    lfp : np.ndarray or nelpy.AnalogSignalArray
+        A uniformly sampled 1D trace or a single native channel.
+    spikes : np.ndarray or nelpy.SpikeTrainArray
+        A 1D array of spike times in seconds or a native single-unit train.
+        Times must be on the LFP clock. For a NumPy LFP the first sample is
+        at zero; rebase spikes or pass a native LFP for an absolute clock.
+    Fs : float, optional
+        LFP sampling rate in Hz. Inferred for a native LFP, required for
+        arrays. This is not the spike acquisition or binning rate.
+    fpass : list of float
+        Required inclusive frequency band in Hz, from zero to Nyquist.
+    tapers : tuple of (float, int), optional
+        Time-bandwidth product and number of tapers ``(NW, K)``.
+        Default is ``(2.5, 4)``.
+    time_support : array-like or nelpy.EpochArray, optional
+        Half-open bounds in seconds on the LFP clock. Bounds restrict the
+        shared observed support of the two inputs and never bridge gaps.
+    window_duration : float, optional
+        Complete, non-overlapping window duration in seconds, rounded to
+        LFP samples. Default is 4 seconds. Partial windows are excluded,
+        but windows with no spikes are retained.
+    return_spectra : bool, optional
+        Include the complex ``CSD`` and the ``LFP_power`` and ``Spike_power``
+        densities alongside coherence and phase. These use two-sided
+        scaling even when only the positive frequencies are returned.
+        Default is False.
+
+    Returns
+    -------
+    pd.DataFrame
+        Indexed by frequency in Hz. ``Coherence`` is magnitude-squared
+        coherence in [0, 1] and ``Phase`` is the angle of
+        ``mean(conj(J_lfp) * J_spike)`` in radians. A spike delay relative
+        to the LFP gives a negative phase for an unwrapped sinusoid.
+        Coherence with zero auto-power and phase of zero CSD are NaN.
+        ``attrs["windows_s"]`` gives the half-open windows used and
+        ``attrs["n_spikes"]`` the number of spikes in those windows.
+
+    Notes
+    -----
+    Both signals use the same DPSS bank on the LFP sample grid. Tapers
+    are interpolated at the actual spike times without binning them; the
+    last taper sample covers the remainder of the final sample interval.
+    The mean-rate term is subtracted separately in each spike window.
+    Average the cross-spectrum and both auto-spectra across tapers and
+    windows before normalizing. This estimates frequency-specific coupling,
+    not causality. The nominal smoothing half-bandwidth is NW divided by
+    window duration. Prefer enough windows and spikes to stabilize the
+    estimate; no analytical significance or finite-spike correction is
+    applied. Chronux reports coherence magnitude instead of its square.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from neuro_py.process import pychronux as px
+    >>> fs = 128
+    >>> x = np.cos(2 * np.pi * 8 * np.arange(8 * fs) / fs)
+    >>> spikes = np.arange(0.03, 8, 0.125)
+    >>> coh = px.mtcoherencecpt(x, spikes, fs, [1, 20], window_duration=2)
+    >>> float(coh.loc[8.0, "Coherence"]) > 0.9
+    True
+    """
+    Fs = _continuous_rate(Fs, lfp)
+    band = _continuous_band(fpass)
+    signal = _continuous_channel(lfp)
+    if not signal.size:
+        raise ValueError("lfp must contain at least one sample")
+    observed = (
+        lfp.support
+        if isinstance(lfp, _NativeSignal)
+        else nel.EpochArray([[0, len(signal) / Fs]])
+    )
+    bounds = (
+        _native_support(time_support, observed, spikes.support)
+        if isinstance(spikes, nel.SpikeTrainArray)
+        else _native_support(time_support, observed)
+    )
+    assert bounds is not None
+    bounds = bounds.reshape(-1, 2)
+    movingwin = (window_duration, window_duration)
+    if isinstance(lfp, _NativeSignal):
+        blocks = _native_continuous_blocks(lfp, Fs, bounds)
+        windows = _native_continuous_windows(blocks, Fs, band, movingwin)
+        start_times = np.asarray(lfp.abscissa_vals, dtype=np.float64).reshape(-1)[
+            windows.starts
+        ]
+    else:
+        windows = _continuous_windows(signal, Fs, band, movingwin, bounds)
+        start_times = windows.starts / Fs
+    duration = windows.length / Fs
+    stops = start_times + duration
+    # Use the observed next sample at adjacent windows to avoid even a
+    # roundoff-sized overlap between two half-open spike selections.
+    adjacent = (
+        windows.starts[:-1] + windows.length == windows.starts[1:]
+    ) & np.isclose(stops[:-1], start_times[1:], rtol=0, atol=1e-5 / Fs)
+    stops[:-1][adjacent] = start_times[1:][adjacent]
+    limits = bounds[np.searchsorted(bounds[:, 0], start_times, side="right") - 1, 1]
+    fits = stops <= limits + 4 * np.spacing(np.abs(limits))
+    starts = windows.starts[fits]
+    start_times, stops = start_times[fits], np.minimum(stops[fits], limits[fits])
+    count = len(starts)
+    _require_windows(count)
+    _warn_low_coverage(count, count * windows.length, windows.observed_samples)
+
+    times = _spike_times(_one_spike_train(spikes))
+    if np.any(times[1:] < times[:-1]):
+        times = np.sort(times)
+    left = np.searchsorted(times, start_times)
+    right = np.searchsorted(times, stops)
+    f = windows.frequencies
+    t = np.arange(windows.length) / Fs
+    bank = dpsschk(tapers, windows.length, Fs)
+    taper_fft = _point_taper_fft(bank, windows.nfft, windows.mask)
+    phase = -2j * np.pi * f
+    lfp_power = np.zeros(len(f))
+    spike_power = np.zeros(len(f))
+    cross = np.zeros(len(f), dtype=np.complex128)
+    for start, origin, lo, hi in zip(starts, start_times, left, right):
+        trace = signal[start : start + windows.length]
+        j_lfp = mtfftc(trace, bank, windows.nfft, Fs)[windows.mask]
+        lfp_power += np.mean(np.abs(j_lfp) ** 2, axis=1)
+        if lo < hi:
+            j_spike, _, _ = _point_fft(
+                times[lo:hi] - origin,
+                bank,
+                t,
+                phase,
+                taper_fft,
+                observation_stop=duration,
+            )
+            cross += np.mean(j_lfp.conj() * j_spike, axis=1)
+            spike_power += np.mean(np.abs(j_spike) ** 2, axis=1)
+
+    columns = {
+        "Coherence": _coherence_from_spectra(cross, lfp_power, spike_power),
+        "Phase": np.where(cross != 0, np.angle(cross), np.nan),
+    }
+    if return_spectra:
+        columns.update(
+            CSD=cross / count,
+            LFP_power=lfp_power / count,
+            Spike_power=spike_power / count,
+        )
+    result = pd.DataFrame(columns, index=pd.Index(f, name="frequency_hz"))
+    result.attrs.update(
+        windows_s=np.column_stack((start_times, stops)).tolist(),
+        n_spikes=int(np.sum(right - left)),
+    )
+    return result
 
 
 def _window_samples(movingwin: tuple[float, float], Fs: float) -> tuple[int, int]:
