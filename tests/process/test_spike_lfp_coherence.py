@@ -118,3 +118,92 @@ def test_spike_lfp_coherence_drops_windows_that_extend_beyond_continuous_support
     )
     assert out.attrs["windows_s"] == [[0, 1]]
     assert out.attrs["n_spikes"] == 1
+
+
+def test_spike_lfp_coherogram_columns_match_standalone_window_estimates() -> None:
+    fs = 128
+    rng = np.random.default_rng(31)
+    lfp = rng.normal(size=6 * fs)
+    spikes = np.array([0, 0.6, 1, 1.996, 2, 3.2, 4, 5.4, 6])
+    gram = process.mtcohgramcpt(lfp, spikes, fs, [1, 25], movingwin=(2, 1))
+    assert gram.columns.name == "time_s"
+    assert gram.index.name == "frequency_hz"
+    assert gram.columns.tolist() == [1, 2, 3, 4, 5]
+    assert gram.attrs["n_spikes"] == [4, 3, 2, 2, 2]
+    for start in range(5):
+        window = px.mtcoherencecpt(
+            lfp[start * fs : (start + 2) * fs],
+            spikes - start,
+            fs,
+            [1, 25],
+            window_duration=2,
+        )
+        np.testing.assert_array_equal(gram.index, window.index)
+        np.testing.assert_allclose(gram.loc[:, start + 1], window.Coherence)
+
+
+def test_spike_lfp_coherogram_tracks_a_transient_coupled_epoch() -> None:
+    fs = 128
+    duration = 48
+    t = np.arange(duration * fs) / fs
+    rng = np.random.default_rng(23)
+    lfp = np.cos(2 * np.pi * 8 * t) + 0.4 * rng.normal(size=len(t))
+    # Thin homogeneous candidates. Spike rate averages 45 Hz throughout,
+    # but theta phase biases spiking only during the middle 16 seconds.
+    candidates = rng.uniform(0, duration, size=4320)
+    inside = (candidates >= 16) & (candidates < 32)
+    probability = 0.5 + inside * 0.5 * np.cos(2 * np.pi * 8 * candidates)
+    events = candidates[rng.random(len(candidates)) < probability]
+    gram = px.mtcohgramcpt(lfp, events, fs, [4, 16], (3, 5), movingwin=(4, 1))
+    centers = gram.columns.to_numpy()
+    theta = gram.loc[8.0]
+    outside = (centers <= 14) | (centers >= 34)
+    assert theta.loc[18:30].mean() > 0.75
+    assert theta[outside].mean() < 0.35
+
+
+def test_spike_lfp_coherogram_uses_native_support_and_keeps_silent_windows() -> None:
+    fs, origin = 64, 128
+    t = np.arange(12 * fs) / fs
+    lfp = nel.AnalogSignalArray(
+        np.cos(2 * np.pi * 8 * t), fs=fs, abscissa_vals=t + origin
+    )
+    lfp = lfp[nel.EpochArray([[128, 133], [135, 140]])]
+    st = nel.SpikeTrainArray(
+        timestamps=np.array([129, 129.1, 131, 137.1, 138.999, 139.1]),
+        support=nel.EpochArray([[129, 132], [136, 140]]),
+        fs=30_000,
+    )
+    gram = px.mtcohgramcpt(
+        lfp,
+        st,
+        fpass=[4, 12],
+        movingwin=(2, 1),
+        time_support=[[129, 131], [136, 139]],
+    )
+    assert gram.columns.tolist() == [130, 137, 138]
+    assert gram.attrs["windows_s"] == [[129, 131], [136, 138], [137, 139]]
+    assert gram.attrs["n_spikes"] == [2, 1, 2]
+    silent = px.mtcohgramcpt(lfp, np.array([]), fpass=[4, 12], movingwin=(2, 1))
+    assert len(silent.columns) == 8
+    assert silent.isna().all().all()
+    assert silent.attrs["n_spikes"] == [0] * 8
+
+
+def test_spike_lfp_coherogram_handles_incomplete_support_and_rejects_one_taper() -> (
+    None
+):
+    signal = np.arange(210)
+    events = np.array([])
+    gram = px.mtcohgramcpt(
+        signal,
+        events,
+        100,
+        [1, 20],
+        movingwin=(1, 0.5),
+        time_support=[[1.005, 2.001]],
+    )
+    assert len(gram.index) > 0 and gram.shape[1] == 0
+    assert not gram.attrs["n_spikes"]
+    with pytest.raises(ValueError, match="at least two tapers"):
+        px.mtcohgramcpt(signal, events, 100, [1, 20], (1, 1), movingwin=(1, 0.5))

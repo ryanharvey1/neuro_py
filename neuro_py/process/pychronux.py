@@ -1700,77 +1700,26 @@ def mtcoherencecpt(
     >>> float(coh.loc[8.0, "Coherence"]) > 0.9
     True
     """
-    Fs = _continuous_rate(Fs, lfp)
-    band = _continuous_band(fpass)
-    signal = _continuous_channel(lfp)
-    if not signal.size:
-        raise ValueError("lfp must contain at least one sample")
-    observed = (
-        lfp.support
-        if isinstance(lfp, _NativeSignal)
-        else nel.EpochArray([[0, len(signal) / Fs]])
+    fs = _continuous_rate(Fs, lfp)
+    windows = _spike_lfp_windows(
+        lfp,
+        spikes,
+        fs,
+        _continuous_band(fpass),
+        (window_duration, window_duration),
+        time_support,
     )
-    bounds = (
-        _native_support(time_support, observed, spikes.support)
-        if isinstance(spikes, nel.SpikeTrainArray)
-        else _native_support(time_support, observed)
-    )
-    assert bounds is not None
-    bounds = bounds.reshape(-1, 2)
-    movingwin = (window_duration, window_duration)
-    if isinstance(lfp, _NativeSignal):
-        blocks = _native_continuous_blocks(lfp, Fs, bounds)
-        windows = _native_continuous_windows(blocks, Fs, band, movingwin)
-        start_times = np.asarray(lfp.abscissa_vals, dtype=np.float64).reshape(-1)[
-            windows.starts
-        ]
-    else:
-        windows = _continuous_windows(signal, Fs, band, movingwin, bounds)
-        start_times = windows.starts / Fs
-    duration = windows.length / Fs
-    stops = start_times + duration
-    # Use the observed next sample at adjacent windows to avoid even a
-    # roundoff-sized overlap between two half-open spike selections.
-    adjacent = (
-        windows.starts[:-1] + windows.length == windows.starts[1:]
-    ) & np.isclose(stops[:-1], start_times[1:], rtol=0, atol=1e-5 / Fs)
-    stops[:-1][adjacent] = start_times[1:][adjacent]
-    limits = bounds[np.searchsorted(bounds[:, 0], start_times, side="right") - 1, 1]
-    fits = stops <= limits + 4 * np.spacing(np.abs(limits))
-    starts = windows.starts[fits]
-    start_times, stops = start_times[fits], np.minimum(stops[fits], limits[fits])
-    count = len(starts)
+    count = len(windows.starts)
     _require_windows(count)
     _warn_low_coverage(count, count * windows.length, windows.observed_samples)
-
-    times = _spike_times(_one_spike_train(spikes))
-    if np.any(times[1:] < times[:-1]):
-        times = np.sort(times)
-    left = np.searchsorted(times, start_times)
-    right = np.searchsorted(times, stops)
     f = windows.frequencies
-    t = np.arange(windows.length) / Fs
-    bank = dpsschk(tapers, windows.length, Fs)
-    taper_fft = _point_taper_fft(bank, windows.nfft, windows.mask)
-    phase = -2j * np.pi * f
     lfp_power = np.zeros(len(f))
     spike_power = np.zeros(len(f))
     cross = np.zeros(len(f), dtype=np.complex128)
-    for start, origin, lo, hi in zip(starts, start_times, left, right):
-        trace = signal[start : start + windows.length]
-        j_lfp = mtfftc(trace, bank, windows.nfft, Fs)[windows.mask]
-        lfp_power += np.mean(np.abs(j_lfp) ** 2, axis=1)
-        if lo < hi:
-            j_spike, _, _ = _point_fft(
-                times[lo:hi] - origin,
-                bank,
-                t,
-                phase,
-                taper_fft,
-                observation_stop=duration,
-            )
-            cross += np.mean(j_lfp.conj() * j_spike, axis=1)
-            spike_power += np.mean(np.abs(j_spike) ** 2, axis=1)
+    for xy, xx, yy in _spike_lfp_window_spectra(windows, fs, tapers):
+        cross += xy
+        lfp_power += xx
+        spike_power += yy
 
     columns = {
         "Coherence": _coherence_from_spectra(cross, lfp_power, spike_power),
@@ -1784,8 +1733,8 @@ def mtcoherencecpt(
         )
     result = pd.DataFrame(columns, index=pd.Index(f, name="frequency_hz"))
     result.attrs.update(
-        windows_s=np.column_stack((start_times, stops)).tolist(),
-        n_spikes=int(np.sum(right - left)),
+        windows_s=windows.bounds.tolist(),
+        n_spikes=int(np.sum(windows.spike_stops - windows.spike_starts)),
     )
     return result
 
@@ -1894,6 +1843,116 @@ def _native_continuous_windows(
     return _ContinuousWindows(
         starts, length, nfft, f, mask, int(observed.sum()), other_starts, centers
     )
+
+
+class _SpikeLFPWindows(NamedTuple):
+    signal: NDArray[Any]
+    times: NDArray[np.float64]
+    starts: NDArray[np.intp]
+    bounds: NDArray[np.float64]
+    spike_starts: NDArray[np.intp]
+    spike_stops: NDArray[np.intp]
+    length: int
+    nfft: int
+    frequencies: NDArray[np.float64]
+    mask: NDArray[np.bool_]
+    observed_samples: int
+
+
+def _spike_lfp_windows(
+    lfp: _ContinuousInput,
+    spikes: _PointInput,
+    fs: float,
+    fpass: list[float],
+    movingwin: tuple[float, float],
+    time_support: _TimeSupport | None,
+) -> _SpikeLFPWindows:
+    signal = _continuous_channel(lfp)
+    if not signal.size:
+        raise ValueError("lfp must contain at least one sample")
+    observed = (
+        lfp.support
+        if isinstance(lfp, _NativeSignal)
+        else nel.EpochArray([[0, len(signal) / fs]])
+    )
+    bounds = (
+        _native_support(time_support, observed, spikes.support)
+        if isinstance(spikes, nel.SpikeTrainArray)
+        else _native_support(time_support, observed)
+    )
+    assert bounds is not None
+    bounds = bounds.reshape(-1, 2)
+    if isinstance(lfp, _NativeSignal):
+        blocks = _native_continuous_blocks(lfp, fs, bounds)
+        windows = _native_continuous_windows(blocks, fs, fpass, movingwin)
+        start_times = np.asarray(lfp.abscissa_vals, dtype=np.float64).reshape(-1)[
+            windows.starts
+        ]
+    else:
+        windows = _continuous_windows(signal, fs, fpass, movingwin, bounds)
+        start_times = windows.starts / fs
+    stops = start_times + windows.length / fs
+    # Snap exactly adjacent windows to their shared sample boundary so that
+    # even at fractional sample times a boundary spike is counted only once.
+    adjacent = (
+        windows.starts[:-1] + windows.length == windows.starts[1:]
+    ) & np.isclose(stops[:-1], start_times[1:], rtol=0, atol=1e-5 / fs)
+    stops[:-1][adjacent] = start_times[1:][adjacent]
+    limits = bounds[np.searchsorted(bounds[:, 0], start_times, side="right") - 1, 1]
+    fits = stops <= limits + 4 * np.spacing(np.abs(limits))
+    start_times, stops = start_times[fits], np.minimum(stops[fits], limits[fits])
+    times = _spike_times(_one_spike_train(spikes))
+    if np.any(times[1:] < times[:-1]):
+        times = np.sort(times)
+    return _SpikeLFPWindows(
+        signal,
+        times,
+        windows.starts[fits],
+        np.column_stack((start_times, stops)),
+        np.searchsorted(times, start_times),
+        np.searchsorted(times, stops),
+        windows.length,
+        windows.nfft,
+        windows.frequencies,
+        windows.mask,
+        windows.observed_samples,
+    )
+
+
+def _spike_lfp_window_spectra(
+    windows: _SpikeLFPWindows,
+    fs: float,
+    tapers: tuple[float, int],
+) -> Iterator[tuple[NDArray[np.complex128], NDArray[np.float64], NDArray[np.float64]]]:
+    """Yield taper-averaged cross- and auto-spectra, with no cross-window averaging."""
+    if not windows.starts.size:
+        return
+    t = np.arange(windows.length) / fs
+    bank = dpsschk(tapers, windows.length, fs)
+    taper_fft = _point_taper_fft(bank, windows.nfft, windows.mask)
+    phase = -2j * np.pi * windows.frequencies
+    zero_cross = np.zeros(len(windows.frequencies), dtype=np.complex128)
+    zero_power = np.zeros(len(windows.frequencies))
+    for start, (origin, _), lo, hi in zip(
+        windows.starts,
+        windows.bounds,
+        windows.spike_starts,
+        windows.spike_stops,
+    ):
+        trace = windows.signal[start : start + windows.length]
+        j_lfp = mtfftc(trace, bank, windows.nfft, fs)[windows.mask]
+        if lo == hi:
+            yield zero_cross, np.mean(np.abs(j_lfp) ** 2, axis=1), zero_power
+            continue
+        j_spike, _, _ = _point_fft(
+            windows.times[lo:hi] - origin,
+            bank,
+            t,
+            phase,
+            taper_fft,
+            observation_stop=windows.length / fs,
+        )
+        yield _cross_and_auto(j_lfp, j_spike)
 
 
 def _continuous_window_ffts(
@@ -2115,6 +2174,99 @@ def mtcohgramc(
         other=data2,
         support=time_support,
     )
+
+
+def mtcohgramcpt(
+    lfp: _ContinuousInput,
+    spikes: _PointInput,
+    Fs: float | None = None,
+    fpass: list[float] | None = None,
+    tapers: tuple[float, int] = (2.5, 4),
+    *,
+    movingwin: tuple[float, float],
+    time_support: _TimeSupport | None = None,
+) -> pd.DataFrame:
+    """
+    Estimate a spike–LFP multitaper coherogram from exact spike timestamps.
+
+    Parameters
+    ----------
+    lfp : np.ndarray or nelpy.AnalogSignalArray
+        Uniformly sampled 1D trace or one native channel.
+    spikes : np.ndarray or nelpy.SpikeTrainArray
+        1D spike timestamps in seconds or one native unit. Times must be on
+        the LFP clock, which starts at zero for NumPy LFP input.
+    Fs : float, optional
+        LFP sampling frequency in Hz; inferred from a native LFP and
+        required otherwise. Spike times are not binned at this rate.
+    fpass : list of float
+        Inclusive frequency range in Hz, from zero to Nyquist.
+    tapers : tuple of (float, int), optional
+        DPSS time-bandwidth product and number of tapers, ``(NW, K)``.
+        At least two tapers are required. Default is ``(2.5, 4)``.
+    movingwin : tuple of float
+        Window duration and step in seconds, rounded to whole LFP samples.
+    time_support : array-like or nelpy.EpochArray, optional
+        Half-open bounds in seconds on the LFP clock. Retain only complete
+        windows in the requested and shared observed support; never join
+        disjoint intervals.
+
+    Returns
+    -------
+    pd.DataFrame
+        Magnitude-squared coherence, with frequencies in Hz as rows and
+        window centers in seconds as columns. Native LFP retains its
+        recording clock. Bins with zero power in either signal are NaN.
+        If the shared support has samples but fits no complete windows,
+        the result has no columns. The ``attrs["windows_s"]`` and
+        ``attrs["n_spikes"]`` lists give the half-open bounds and spike
+        counts for each column, including silent windows.
+
+    Notes
+    -----
+    Like Chronux ``cohgramcpt``, this estimates coupling separately in
+    each window. Unlike Chronux, the returned coherency is squared in
+    magnitude. Use `mtcoherencecpt` for a single pooled estimate;
+    averaging the columns here is not equivalent to pooling spectra.
+    Overlapping columns are dependent. The window duration determines
+    temporal smearing and the nominal half-bandwidth (NW / duration);
+    a shorter step only adds evaluation times. Low spike counts can
+    make estimates unstable. No significance threshold or finite-spike
+    correction is applied.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from neuro_py.process import pychronux as px
+    >>> fs = 128
+    >>> lfp = np.cos(2 * np.pi * 8 * np.arange(6 * fs) / fs)
+    >>> spikes = np.arange(0.025, 6, 0.125)
+    >>> gram = px.mtcohgramcpt(lfp, spikes, fs, [4, 15], movingwin=(2, 1))
+    >>> gram.columns.tolist()
+    [1.0, 2.0, 3.0, 4.0, 5.0]
+    >>> bool((gram.loc[8.0] > 0.9).all())
+    True
+    """
+    if tapers[1] < 2:
+        raise ValueError("at least two tapers are required for a spike–LFP coherogram")
+    fs = _continuous_rate(Fs, lfp)
+    windows = _spike_lfp_windows(
+        lfp,
+        spikes,
+        fs,
+        _continuous_band(fpass),
+        movingwin,
+        time_support,
+    )
+    values = np.empty((len(windows.frequencies), len(windows.starts)))
+    for i, (xy, xx, yy) in enumerate(_spike_lfp_window_spectra(windows, fs, tapers)):
+        values[:, i] = _coherence_from_spectra(xy, xx, yy)
+    result = _gram_frame(values, windows.frequencies, windows.bounds.mean(axis=1))
+    result.attrs.update(
+        windows_s=windows.bounds.tolist(),
+        n_spikes=(windows.spike_stops - windows.spike_starts).tolist(),
+    )
+    return result
 
 
 def mtspecgrampt(
