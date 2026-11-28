@@ -15,7 +15,7 @@ _TimeSupport = (
     | NDArray[np.number[Any]]
     | nel.EpochArray
 )
-_PointInput = NDArray[Any] | nel.SpikeTrainArray
+_PointInput = NDArray[Any] | Sequence[NDArray[Any]] | nel.SpikeTrainArray
 _NativeSignal = nel.RegularlySampledAnalogSignalArray
 _ContinuousInput = NDArray[Any] | _NativeSignal
 _TaperSpec = NDArray[Any] | tuple[float, int]
@@ -185,15 +185,16 @@ def mtfftpt(
     t: NDArray[Any],
     f: NDArray[Any],
     findx: NDArray[Any],
-) -> Tuple[NDArray[Any], float, int]:
+) -> tuple[NDArray[Any], float | NDArray[np.float64], int | NDArray[np.intp]]:
     """
     Multitaper FFT for point process times.
 
     Parameters
     ----------
-    data : np.ndarray or nelpy.SpikeTrainArray
-        1D array of spike times in seconds or a native single-unit train
-        with one support interval. The supplied ``t`` still defines the grid.
+    data : np.ndarray, sequence of np.ndarray, or nelpy.SpikeTrainArray
+        Spike times in seconds, one array or one row per unit. A native
+        input must have one contiguous support interval. The supplied
+        ``t`` defines the grid for all units.
     tapers : np.ndarray
         DPSS tapers with shape (n_samples, n_tapers). Use tapers scaled by
         ``sqrt(Fs)`` for Chronux-normalized spectra.
@@ -209,11 +210,12 @@ def mtfftpt(
     Returns
     -------
     J : np.ndarray
-        FFT of the data.
-    Msp : float
-        Mean spikes per time-grid sample.
-    Nsp : int
-        Total number of spikes in data.
+        Shape (frequencies, tapers) for one unit, or
+        (frequencies, tapers, units) in input order for multiple units.
+    Msp : float or np.ndarray
+        Mean spikes per time-grid sample for each unit.
+    Nsp : int or np.ndarray
+        Number of spikes on the transform grid for each unit.
 
     Notes
     -----
@@ -239,11 +241,21 @@ def mtfftpt(
     if isinstance(data, nel.SpikeTrainArray):
         if data.support.isempty or len(data.support.data) != 1:
             raise ValueError("mtfftpt requires a single contiguous support interval")
-        data = _one_spike_train(data)
     if nfft < len(t):
         raise ValueError("nfft must be at least the number of taper samples")
+    group = _spike_group(data)
     taper_fft = _point_taper_fft(tapers, nfft, findx)
-    return _point_fft(data, tapers, t, -2j * np.pi * f, taper_fft)
+    angular_phase = -2j * np.pi * f
+    if len(group.ids) == 1:
+        return _point_fft(group.trains[0], tapers, t, angular_phase, taper_fft)
+    transforms = np.empty((*taper_fft.shape, len(group.ids)), dtype=np.complex128)
+    means = np.empty(len(group.ids))
+    counts = np.empty(len(group.ids), dtype=np.intp)
+    for i, train in enumerate(group.trains):
+        transforms[:, :, i], means[i], counts[i] = _point_fft(
+            train, tapers, t, angular_phase, taper_fft
+        )
+    return transforms, means, counts
 
 
 def _point_taper_fft(
@@ -433,19 +445,29 @@ def _native_support(
     return shared
 
 
-def _one_spike_train(data: _PointInput) -> NDArray[Any]:
-    if not isinstance(data, nel.SpikeTrainArray):
-        return data
-    trains = data.data
-    if trains is None or len(trains) != 1:
-        raise ValueError("Select exactly one spike train from the nelpy object")
-    return np.asarray(trains[0])
+class _SpikeGroup(NamedTuple):
+    trains: list[NDArray[np.float64]]
+    ids: list[int]
+
+
+def _spike_group(data: _PointInput) -> _SpikeGroup:
+    if isinstance(data, nel.SpikeTrainArray):
+        if data.data is None or not len(data.data):
+            raise ValueError("Select at least one spike train from the nelpy object")
+        return _SpikeGroup(
+            [_spike_times(train) for train in data.data], list(data.series_ids)
+        )
+    if isinstance(data, np.ndarray) and data.ndim not in (1, 2):
+        raise ValueError("Provide one array of spike times per unit")
+    if len(data) == 0 or np.ndim(data[0]) == 0:
+        return _SpikeGroup([_spike_times(np.asarray(data))], [0])
+    return _SpikeGroup([_spike_times(train) for train in data], list(range(len(data))))
 
 
 def _point_inputs(
     support: _TimeSupport | None, *data: _PointInput
-) -> tuple[list[NDArray[Any]], NDArray[np.float64] | None]:
-    trains = [_one_spike_train(value) for value in data]
+) -> tuple[list[_SpikeGroup], NDArray[np.float64] | None]:
+    groups = [_spike_group(value) for value in data]
     observed = [
         value.support for value in data if isinstance(value, nel.SpikeTrainArray)
     ]
@@ -454,11 +476,17 @@ def _point_inputs(
         # A flat span uses the legacy taper grid, but native support remains
         # half-open, including when the other train is a NumPy array.
         span = _single_span(bounds)
-        trains = [
-            _restrict_spike_times(_spike_times(train), span, include_stop=False)
-            for train in trains
+        groups = [
+            _SpikeGroup(
+                [
+                    _restrict_spike_times(train, span, include_stop=False)
+                    for train in group.trains
+                ],
+                group.ids,
+            )
+            for group in groups
         ]
-    return trains, bounds
+    return groups, bounds
 
 
 def _single_span(support: NDArray[np.float64] | None) -> list[float] | None:
@@ -595,27 +623,131 @@ def _point_window_power(
     return pd.DataFrame(values / len(windows.starts), index=windows.frequencies)
 
 
-def _point_window_pair(
-    first: NDArray[Any], second: NDArray[Any], windows: _PointWindows
-) -> tuple[NDArray[np.complex128], NDArray[np.float64], NDArray[np.float64]]:
-    first, left1, right1 = _point_window_slices(_spike_times(first), windows)
-    second, left2, right2 = _point_window_slices(_spike_times(second), windows)
-    cross = np.zeros(len(windows.frequencies), dtype=np.complex128)
-    power1 = np.zeros(len(windows.frequencies))
-    power2 = np.zeros_like(power1)
-    for i in np.flatnonzero((right1 > left1) | (right2 > left2)):
-        start = windows.starts[i]
-        j1 = j2 = None
-        if right1[i] > left1[i]:
-            j1 = _point_window_fft(first[left1[i] : right1[i]], start, windows)
-            power1 += np.mean(np.abs(j1) ** 2, axis=1)
-        if right2[i] > left2[i]:
-            j2 = _point_window_fft(second[left2[i] : right2[i]], start, windows)
-            power2 += np.mean(np.abs(j2) ** 2, axis=1)
-        if j1 is not None and j2 is not None:
-            cross += np.mean(j1.conj() * j2, axis=1)
-    count = len(windows.starts)
-    return cross / count, power1 / count, power2 / count
+class _WindowedSpikes(NamedTuple):
+    trains: list[NDArray[np.float64]]
+    left: NDArray[np.intp]
+    right: NDArray[np.intp]
+
+
+def _windowed_spikes(
+    group: _SpikeGroup, starts: NDArray[np.float64], stops: NDArray[np.float64]
+) -> _WindowedSpikes:
+    trains = []
+    left = np.empty((len(starts), len(group.ids)), dtype=np.intp)
+    right = np.empty_like(left)
+    for i, train in enumerate(group.trains):
+        if np.any(train[1:] < train[:-1]):
+            train = np.sort(train)
+        trains.append(train)
+        left[:, i] = np.searchsorted(train, starts)
+        right[:, i] = np.searchsorted(train, stops)
+    return _WindowedSpikes(trains, left, right)
+
+
+def _group_fft(
+    trains: Sequence[NDArray[np.float64]],
+    tapers: NDArray[Any],
+    t: NDArray[np.float64],
+    angular_phase: NDArray[np.complex128],
+    taper_fft: NDArray[np.complex128],
+    observation_stop: float | None = None,
+) -> NDArray[np.complex128]:
+    result = np.zeros((*taper_fft.shape, len(trains)), dtype=np.complex128)
+    for i, events in enumerate(trains):
+        if events.size:
+            result[:, :, i], _, _ = _point_fft(
+                events,
+                tapers,
+                t,
+                angular_phase,
+                taper_fft,
+                observation_stop=observation_stop,
+            )
+    return result
+
+
+def _window_events(
+    spikes: _WindowedSpikes, i: int, origin: float
+) -> list[NDArray[np.float64]]:
+    return [
+        train[left:right] - origin
+        for train, left, right in zip(spikes.trains, spikes.left[i], spikes.right[i])
+    ]
+
+
+def _point_group_window_fft(
+    spikes: _WindowedSpikes, i: int, windows: _PointWindows
+) -> NDArray[np.complex128]:
+    return _group_fft(
+        _window_events(spikes, i, windows.starts[i]),
+        windows.tapers,
+        windows.t,
+        windows.phase,
+        windows.taper_fft,
+    )
+
+
+class _CrossPairs(NamedTuple):
+    first: NDArray[np.intp]
+    second: NDArray[np.intp]
+    columns: pd.MultiIndex
+    all_pairs: bool
+
+
+def _cross_pairs(
+    first: _SpikeGroup, second: _SpikeGroup, pairs: Sequence[tuple[int, int]] | None
+) -> _CrossPairs:
+    names = ["unit1", "unit2"]
+    if pairs is None:
+        a = np.repeat(np.arange(len(first.ids), dtype=np.intp), len(second.ids))
+        b = np.tile(np.arange(len(second.ids), dtype=np.intp), len(first.ids))
+        columns = pd.MultiIndex.from_product([first.ids, second.ids], names=names)
+    else:
+        if len(pairs) == 0:
+            raise ValueError("pairs must name at least one (unit1, unit2) pair")
+        columns = pd.MultiIndex.from_tuples(list(pairs), names=names)
+        if not columns.is_unique:
+            raise ValueError("pairs must not contain duplicates")
+        a = pd.Index(first.ids).get_indexer(columns.get_level_values(0))
+        b = pd.Index(second.ids).get_indexer(columns.get_level_values(1))
+        if np.any(a < 0) or np.any(b < 0):
+            raise ValueError(
+                "pairs must contain unit IDs from the corresponding inputs"
+            )
+    return _CrossPairs(a, b, columns, pairs is None)
+
+
+def _selected_pair_groups(
+    first: _SpikeGroup, second: _SpikeGroup, pairs: _CrossPairs
+) -> tuple[_SpikeGroup, _SpikeGroup, _CrossPairs]:
+    if pairs.all_pairs:
+        return first, second, pairs
+    a, a_index = np.unique(pairs.first, return_inverse=True)
+    b, b_index = np.unique(pairs.second, return_inverse=True)
+    first = _SpikeGroup([first.trains[i] for i in a], [first.ids[i] for i in a])
+    second = _SpikeGroup([second.trains[i] for i in b], [second.ids[i] for i in b])
+    return first, second, _CrossPairs(a_index, b_index, pairs.columns, False)
+
+
+def _group_cross_spectra(
+    a: NDArray[np.complex128], b: NDArray[np.complex128], pairs: _CrossPairs
+) -> NDArray[np.complex128]:
+    """Pair columns correspond to the ordered group product or a selected subset."""
+    n_freq, n_tapers, _ = a.shape
+    if a.shape[2] == b.shape[2] == 1:
+        return np.mean(a.conj() * b, axis=1)
+    if pairs.all_pairs:
+        cross = a.conj().transpose(0, 2, 1) @ b
+        return cross.reshape(n_freq, len(pairs.first)) / n_tapers
+    cross = np.empty((n_freq, len(pairs.first)), dtype=np.complex128)
+    # Bound temporary gathers for a sparse pair request.
+    chunk = max(1, (1 << 18) // max(1, n_freq * n_tapers))
+    for start in range(0, len(pairs.first), chunk):
+        slc = slice(start, start + chunk)
+        cross[:, slc] = np.mean(
+            a[:, :, pairs.first[slc]].conj() * b[:, :, pairs.second[slc]], axis=1
+        )
+    return cross
 
 
 def _point_segment_plan(
@@ -1215,8 +1347,8 @@ def point_spectra(
 
     Parameters
     ----------
-    times : np.ndarray or nelpy.SpikeTrainArray
-        Spike times in seconds, or a native single-unit train.
+    times : np.ndarray, sequence of np.ndarray, or nelpy.SpikeTrainArray
+        Spike times in seconds, one array per unit.
     Fs : int, optional
         Taper interpolation grid rate in Hz (default is 1250 Hz).
     freq_range : List[float], optional
@@ -1238,8 +1370,9 @@ def point_spectra(
     Returns
     -------
     spectra : np.ndarray
-        One-dimensional power density, using the same normalization as
-        ``mtspectrumpt``.
+        Power density using the same normalization as ``mtspectrumpt``.
+        Shape is (frequencies,) for one unit or (frequencies, units)
+        in input order for multiple units.
     f : np.ndarray
         Frequency vector.
 
@@ -1259,18 +1392,17 @@ def point_spectra(
     (1, True)
     """
 
-    (raw_times,), support = _point_inputs(time_support, times)
-    local_times = _spike_times(raw_times)
+    (group,), support = _point_inputs(time_support, times)
     t = None
     if support is not None and support.ndim == 2:
         length, _ = _window_samples((window_duration, window_duration), Fs)
         nfft = _fft_size(length + 3, nfft, pad)
     else:
-        t = _point_time_grid([local_times], Fs, _single_span(support), None)
+        t = _point_time_grid(group.trains, Fs, _single_span(support), None)
         nfft = _fft_size(len(t), nfft, pad)
     NW, n_tapers = tapers0
     spectrum = mtspectrumpt(
-        local_times[None, :],
+        group.trains,
         Fs,
         freq_range,
         NW,
@@ -1280,36 +1412,85 @@ def point_spectra(
         nfft=nfft,
         window_duration=window_duration,
     )
-    return spectrum.iloc[:, 0].to_numpy(), spectrum.index.to_numpy()
+    values = spectrum.to_numpy()
+    return (values[:, 0] if len(group.ids) == 1 else values), spectrum.index.to_numpy()
 
 
-def _point_pair(
-    data1: NDArray[Any],
-    data2: NDArray[Any],
+def _pooled_point_pair(
+    first: _SpikeGroup,
+    second: _SpikeGroup,
+    pairs: _CrossPairs,
+    support: NDArray[np.float64] | None,
     Fs: int,
     fpass: list[float],
     NW: float,
     n_tapers: int,
-    time_support: list[float] | None,
     tapers: NDArray[Any] | None,
     tapers_ts: NDArray[Any] | None,
     nfft: int | None,
-) -> tuple[NDArray[Any], NDArray[Any], NDArray[Any]]:
-    """Compute two tapered transforms with a common time and frequency grid."""
-    first, second = _spike_times(data1), _spike_times(data2)
-    t = _point_time_grid([first, second], Fs, time_support, tapers_ts)
+    window_duration: float,
+) -> tuple[
+    NDArray[np.float64],
+    NDArray[np.complex128],
+    NDArray[np.float64],
+    NDArray[np.float64],
+]:
+    """Average the cross- and auto-spectra before normalizing coherence."""
+    observed = first.trains + second.trains
+    first, second, pairs = _selected_pair_groups(first, second, pairs)
+    if support is not None and support.ndim == 2:
+        windows = _point_segment_plan(
+            support, Fs, fpass, window_duration, NW, n_tapers, tapers, tapers_ts, nfft
+        )
+        a = _windowed_spikes(first, windows.starts, windows.stops)
+        b = _windowed_spikes(second, windows.starts, windows.stops)
+        n_freq = len(windows.frequencies)
+        cross = np.zeros((n_freq, len(pairs.first)), dtype=np.complex128)
+        xx = np.zeros((n_freq, len(first.ids)))
+        yy = np.zeros((n_freq, len(second.ids)))
+        for i in range(len(windows.starts)):
+            j1 = _point_group_window_fft(a, i, windows)
+            j2 = _point_group_window_fft(b, i, windows)
+            cross += _group_cross_spectra(j1, j2, pairs)
+            xx += np.mean(np.abs(j1) ** 2, axis=1)
+            yy += np.mean(np.abs(j2) ** 2, axis=1)
+        count = len(windows.starts)
+        return (
+            windows.frequencies,
+            cross / count,
+            xx[:, pairs.first] / count,
+            yy[:, pairs.second] / count,
+        )
+
+    span = _single_span(support)
+    t = _point_time_grid(observed, Fs, span, tapers_ts)
     nfft = _fft_size(len(t), nfft)
     f, findx = _spectrum_grid(Fs, nfft, fpass)
     if tapers is None:
         tapers = dpss(len(t), NW, n_tapers).T
     tapers = _point_tapers(tapers, len(t)) * np.sqrt(Fs)
-    first = _restrict_spike_times(first, time_support)
-    second = _restrict_spike_times(second, time_support)
     taper_fft = _point_taper_fft(tapers, nfft, findx)
     angular_phase = -2j * np.pi * f
-    j1, _, _ = _point_fft(first, tapers, t, angular_phase, taper_fft)
-    j2, _, _ = _point_fft(second, tapers, t, angular_phase, taper_fft)
-    return f, j1, j2
+    j1 = _group_fft(
+        [_restrict_spike_times(train, span) for train in first.trains],
+        tapers,
+        t,
+        angular_phase,
+        taper_fft,
+    )
+    j2 = _group_fft(
+        [_restrict_spike_times(train, span) for train in second.trains],
+        tapers,
+        t,
+        angular_phase,
+        taper_fft,
+    )
+    return (
+        f,
+        _group_cross_spectra(j1, j2, pairs),
+        np.mean(np.abs(j1) ** 2, axis=1)[:, pairs.first],
+        np.mean(np.abs(j2) ** 2, axis=1)[:, pairs.second],
+    )
 
 
 def mtcsdpt(
@@ -1326,14 +1507,15 @@ def mtcsdpt(
     *,
     return_complex: bool = False,
     window_duration: float = 4.0,
+    pairs: Sequence[tuple[int, int]] | None = None,
 ) -> pd.DataFrame:
     """
     Multitaper cross-spectral density (CSD) for point processes.
 
     Parameters
     ----------
-    data1, data2 : np.ndarray or nelpy.SpikeTrainArray
-        One array of spike times in seconds or native single-unit train per input.
+    data1, data2 : np.ndarray, sequence of np.ndarray, or nelpy.SpikeTrainArray
+        Spike times in seconds, one array per unit in each input.
     Fs : int
         Taper interpolation grid rate in Hz.
     fpass : list
@@ -1361,11 +1543,16 @@ def mtcsdpt(
         the historical real cospectrum for existing callers.
     window_duration : float, optional
         Complete, non-overlapping window duration for interval arrays (default 4 s).
+    pairs : sequence of tuple of int, optional
+        Evaluate only these (unit1, unit2) IDs, in the supplied order.
+        Defaults to all cross-group pairs. Use nelpy's ``series_ids`` for
+        native inputs or zero-based indices for raw inputs.
 
     Returns
     -------
     pd.DataFrame
-        Cross-spectral density (or its real component by default).
+        Cross-spectral density (or its real component by default), with one
+        ``CSD`` column for single-unit inputs or (unit1, unit2) columns for groups.
 
     Examples
     --------
@@ -1380,31 +1567,27 @@ def mtcsdpt(
     True
     """
     (first, second), support = _point_inputs(time_support, data1, data2)
-    if support is not None and support.ndim == 2:
-        windows = _point_segment_plan(
-            support, Fs, fpass, window_duration, NW, n_tapers, tapers, tapers_ts, nfft
-        )
-        f = windows.frequencies
-        csd, _, _ = _point_window_pair(first, second, windows)
-    else:
-        f, J1, J2 = _point_pair(
-            first,
-            second,
-            Fs,
-            fpass,
-            NW,
-            n_tapers,
-            _single_span(support),
-            tapers,
-            tapers_ts,
-            nfft,
-        )
-        csd = np.mean(np.conj(J1) * J2, axis=1)
+    pairing = _cross_pairs(first, second, pairs)
+    f, csd, _, _ = _pooled_point_pair(
+        first,
+        second,
+        pairing,
+        support,
+        Fs,
+        fpass,
+        NW,
+        n_tapers,
+        tapers,
+        tapers_ts,
+        nfft,
+        window_duration,
+    )
     if not return_complex:
         csd = csd.real
-
-    csd_df = pd.DataFrame({"CSD": csd}, index=f)
-    return csd_df
+    columns = (
+        pd.Index(["CSD"]) if len(first.ids) == len(second.ids) == 1 else pairing.columns
+    )
+    return pd.DataFrame(csd, index=f, columns=columns)
 
 
 def mtcoherencept(
@@ -1420,14 +1603,15 @@ def mtcoherencept(
     nfft: Optional[int] = None,
     *,
     window_duration: float = 4.0,
+    pairs: Sequence[tuple[int, int]] | None = None,
 ) -> pd.DataFrame:
     """
     Multitaper coherence for point processes.
 
     Parameters
     ----------
-    data1, data2 : np.ndarray or nelpy.SpikeTrainArray
-        One array of spike times in seconds or native single-unit train per input.
+    data1, data2 : np.ndarray, sequence of np.ndarray, or nelpy.SpikeTrainArray
+        Spike times in seconds, one array per unit in each input.
     Fs : int
         Taper interpolation grid rate in Hz.
     fpass : list
@@ -1450,11 +1634,16 @@ def mtcoherencept(
         FFT length, at least the length of the taper grid. Default is None.
     window_duration : float, optional
         Complete, non-overlapping window duration for interval arrays (default 4 s).
+    pairs : sequence of tuple of int, optional
+        Evaluate only these (unit1, unit2) IDs, in the supplied order.
+        Defaults to all cross-group pairs. Use nelpy's ``series_ids`` for
+        native inputs or zero-based indices for raw inputs.
 
     Returns
     -------
     pd.DataFrame
-        Coherence between the two point processes.
+        Magnitude-squared coherence, with one ``Coherence`` column for
+        single-unit inputs or (unit1, unit2) columns for groups.
 
     Notes
     -----
@@ -1476,27 +1665,29 @@ def mtcoherencept(
     True
     """
     (first, second), support = _point_inputs(time_support, data1, data2)
-    if support is not None and support.ndim == 2:
-        windows = _point_segment_plan(
-            support, Fs, fpass, window_duration, NW, n_tapers, tapers, tapers_ts, nfft
-        )
-        f = windows.frequencies
-        values = _coherence_from_spectra(*_point_window_pair(first, second, windows))
-    else:
-        f, J1, J2 = _point_pair(
-            first,
-            second,
-            Fs,
-            fpass,
-            NW,
-            n_tapers,
-            _single_span(support),
-            tapers,
-            tapers_ts,
-            nfft,
-        )
-        values = _coherence(J1, J2)
-    return pd.DataFrame({"Coherence": values}, index=f)
+    pairing = _cross_pairs(first, second, pairs)
+    f, cross, xx, yy = _pooled_point_pair(
+        first,
+        second,
+        pairing,
+        support,
+        Fs,
+        fpass,
+        NW,
+        n_tapers,
+        tapers,
+        tapers_ts,
+        nfft,
+        window_duration,
+    )
+    columns = (
+        pd.Index(["Coherence"])
+        if len(first.ids) == len(second.ids) == 1
+        else pairing.columns
+    )
+    return pd.DataFrame(
+        _coherence_from_spectra(cross, xx, yy), index=f, columns=columns
+    )
 
 
 def _cross_and_auto(
@@ -1640,8 +1831,9 @@ def mtcoherencecpt(
     ----------
     lfp : np.ndarray or nelpy.AnalogSignalArray
         A uniformly sampled 1D trace or a single native channel.
-    spikes : np.ndarray or nelpy.SpikeTrainArray
-        A 1D array of spike times in seconds or a native single-unit train.
+    spikes : np.ndarray, sequence of np.ndarray, or nelpy.SpikeTrainArray
+        Spike times in seconds, one array per unit. Compare every unit with
+        the same LFP channel.
         Times must be on the LFP clock. For a NumPy LFP the first sample is
         at zero; rebase spikes or pass a native LFP for an absolute clock.
     Fs : float, optional
@@ -1675,6 +1867,8 @@ def mtcoherencecpt(
         Coherence with zero auto-power and phase of zero CSD are NaN.
         ``attrs["windows_s"]`` gives the half-open windows used and
         ``attrs["n_spikes"]`` the number of spikes in those windows.
+        Multiple units use (unit, metric) columns and spike counts
+        in ``attrs["unit_ids"]`` order.
 
     Notes
     -----
@@ -1713,29 +1907,44 @@ def mtcoherencecpt(
     _require_windows(count)
     _warn_low_coverage(count, count * windows.length, windows.observed_samples)
     f = windows.frequencies
+    n_units = len(windows.unit_ids)
     lfp_power = np.zeros(len(f))
-    spike_power = np.zeros(len(f))
-    cross = np.zeros(len(f), dtype=np.complex128)
+    spike_power = np.zeros((len(f), n_units))
+    cross = np.zeros((len(f), n_units), dtype=np.complex128)
     for xy, xx, yy in _spike_lfp_window_spectra(windows, fs, tapers):
         cross += xy
         lfp_power += xx
         spike_power += yy
 
     columns = {
-        "Coherence": _coherence_from_spectra(cross, lfp_power, spike_power),
+        "Coherence": _coherence_from_spectra(cross, lfp_power[:, None], spike_power),
         "Phase": np.where(cross != 0, np.angle(cross), np.nan),
     }
     if return_spectra:
         columns.update(
             CSD=cross / count,
-            LFP_power=lfp_power / count,
+            LFP_power=np.broadcast_to(lfp_power[:, None] / count, cross.shape),
             Spike_power=spike_power / count,
         )
-    result = pd.DataFrame(columns, index=pd.Index(f, name="frequency_hz"))
-    result.attrs.update(
-        windows_s=windows.bounds.tolist(),
-        n_spikes=int(np.sum(windows.spike_stops - windows.spike_starts)),
-    )
+    index = pd.Index(f, name="frequency_hz")
+    totals = (windows.spikes.right - windows.spikes.left).sum(axis=0)
+    if n_units == 1:
+        result = pd.DataFrame(
+            {name: col[:, 0] for name, col in columns.items()}, index=index
+        )
+        result.attrs["n_spikes"] = int(totals[0])
+    else:
+        result = pd.DataFrame(
+            {
+                (unit, name): col[:, i]
+                for i, unit in enumerate(windows.unit_ids)
+                for name, col in columns.items()
+            },
+            index=index,
+        )
+        result.columns.names = ["unit", "metric"]
+        result.attrs.update(unit_ids=windows.unit_ids, n_spikes=totals.tolist())
+    result.attrs["windows_s"] = windows.bounds.tolist()
     return result
 
 
@@ -1764,6 +1973,30 @@ def _gram_frame(
         values,
         index=pd.Index(f, name="frequency_hz"),
         columns=pd.Index(centers, name="time_s"),
+    )
+
+
+def _point_gram_frame(
+    values: NDArray[np.float64],
+    frequencies: NDArray[np.float64],
+    centers: NDArray[np.float64],
+    units: pd.Index,
+    single: bool,
+) -> pd.DataFrame:
+    """Format frequency-by-unit/pair-by-time values without copying data."""
+    if single:
+        return _gram_frame(values[:, 0, :], frequencies, centers)
+    arrays = [
+        np.repeat(units.get_level_values(i).to_numpy(), len(centers))
+        for i in range(units.nlevels)
+    ]
+    columns = pd.MultiIndex.from_arrays(
+        [*arrays, np.tile(centers, len(units))], names=[*units.names, "time_s"]
+    )
+    return pd.DataFrame(
+        values.reshape(len(frequencies), len(units) * len(centers)),
+        index=pd.Index(frequencies, name="frequency_hz"),
+        columns=columns,
     )
 
 
@@ -1847,11 +2080,10 @@ def _native_continuous_windows(
 
 class _SpikeLFPWindows(NamedTuple):
     signal: NDArray[Any]
-    times: NDArray[np.float64]
+    spikes: _WindowedSpikes
+    unit_ids: list[int]
     starts: NDArray[np.intp]
     bounds: NDArray[np.float64]
-    spike_starts: NDArray[np.intp]
-    spike_stops: NDArray[np.intp]
     length: int
     nfft: int
     frequencies: NDArray[np.float64]
@@ -1901,16 +2133,13 @@ def _spike_lfp_windows(
     limits = bounds[np.searchsorted(bounds[:, 0], start_times, side="right") - 1, 1]
     fits = stops <= limits + 4 * np.spacing(np.abs(limits))
     start_times, stops = start_times[fits], np.minimum(stops[fits], limits[fits])
-    times = _spike_times(_one_spike_train(spikes))
-    if np.any(times[1:] < times[:-1]):
-        times = np.sort(times)
+    group = _spike_group(spikes)
     return _SpikeLFPWindows(
         signal,
-        times,
+        _windowed_spikes(group, start_times, stops),
+        group.ids,
         windows.starts[fits],
         np.column_stack((start_times, stops)),
-        np.searchsorted(times, start_times),
-        np.searchsorted(times, stops),
         windows.length,
         windows.nfft,
         windows.frequencies,
@@ -1930,29 +2159,25 @@ def _spike_lfp_window_spectra(
     t = np.arange(windows.length) / fs
     bank = dpsschk(tapers, windows.length, fs)
     taper_fft = _point_taper_fft(bank, windows.nfft, windows.mask)
-    phase = -2j * np.pi * windows.frequencies
-    zero_cross = np.zeros(len(windows.frequencies), dtype=np.complex128)
-    zero_power = np.zeros(len(windows.frequencies))
-    for start, (origin, _), lo, hi in zip(
-        windows.starts,
-        windows.bounds,
-        windows.spike_starts,
-        windows.spike_stops,
-    ):
+    phase = np.asarray(-2j * np.pi * windows.frequencies, dtype=np.complex128)
+    for i, (start, (origin, _)) in enumerate(zip(windows.starts, windows.bounds)):
         trace = windows.signal[start : start + windows.length]
         j_lfp = mtfftc(trace, bank, windows.nfft, fs)[windows.mask]
-        if lo == hi:
-            yield zero_cross, np.mean(np.abs(j_lfp) ** 2, axis=1), zero_power
-            continue
-        j_spike, _, _ = _point_fft(
-            windows.times[lo:hi] - origin,
+        j_spike = _group_fft(
+            _window_events(windows.spikes, i, origin),
             bank,
             t,
             phase,
             taper_fft,
             observation_stop=windows.length / fs,
         )
-        yield _cross_and_auto(j_lfp, j_spike)
+        cross = np.mean(j_lfp.conj()[:, :, None] * j_spike, axis=1)
+        cross[:, windows.spikes.left[i] == windows.spikes.right[i]] = 0
+        yield (
+            cross,
+            np.mean(np.abs(j_lfp) ** 2, axis=1),
+            np.mean(np.abs(j_spike) ** 2, axis=1),
+        )
 
 
 def _continuous_window_ffts(
@@ -2193,9 +2418,9 @@ def mtcohgramcpt(
     ----------
     lfp : np.ndarray or nelpy.AnalogSignalArray
         Uniformly sampled 1D trace or one native channel.
-    spikes : np.ndarray or nelpy.SpikeTrainArray
-        1D spike timestamps in seconds or one native unit. Times must be on
-        the LFP clock, which starts at zero for NumPy LFP input.
+    spikes : np.ndarray, sequence of np.ndarray, or nelpy.SpikeTrainArray
+        Spike timestamps in seconds, one array per unit. Times must be
+        on the LFP clock, which starts at zero for NumPy LFP input.
     Fs : float, optional
         LFP sampling frequency in Hz; inferred from a native LFP and
         required otherwise. Spike times are not binned at this rate.
@@ -2217,10 +2442,13 @@ def mtcohgramcpt(
         Magnitude-squared coherence, with frequencies in Hz as rows and
         window centers in seconds as columns. Native LFP retains its
         recording clock. Bins with zero power in either signal are NaN.
+        Multiple units use (unit, time_s) columns, with native IDs or
+        zero-based indices for raw inputs.
         If the shared support has samples but fits no complete windows,
         the result has no columns. The ``attrs["windows_s"]`` and
         ``attrs["n_spikes"]`` lists give the half-open bounds and spike
-        counts for each column, including silent windows.
+        counts for each window, including silent windows. For groups,
+        counts are window-by-unit in ``attrs["unit_ids"]`` order.
 
     Notes
     -----
@@ -2258,15 +2486,170 @@ def mtcohgramcpt(
         movingwin,
         time_support,
     )
-    values = np.empty((len(windows.frequencies), len(windows.starts)))
+    n_units = len(windows.unit_ids)
+    values = np.empty((len(windows.frequencies), n_units, len(windows.starts)))
     for i, (xy, xx, yy) in enumerate(_spike_lfp_window_spectra(windows, fs, tapers)):
-        values[:, i] = _coherence_from_spectra(xy, xx, yy)
-    result = _gram_frame(values, windows.frequencies, windows.bounds.mean(axis=1))
+        values[:, :, i] = _coherence_from_spectra(xy, xx[:, None], yy)
+    result = _point_gram_frame(
+        values,
+        windows.frequencies,
+        windows.bounds.mean(axis=1),
+        pd.Index(windows.unit_ids, name="unit"),
+        n_units == 1,
+    )
+    counts = windows.spikes.right - windows.spikes.left
     result.attrs.update(
         windows_s=windows.bounds.tolist(),
-        n_spikes=(windows.spike_stops - windows.spike_starts).tolist(),
+        n_spikes=(counts[:, 0] if n_units == 1 else counts).tolist(),
     )
+    if n_units > 1:
+        result.attrs["unit_ids"] = windows.unit_ids
     return result
+
+
+def mtcohgrampt(
+    data1: _PointInput,
+    data2: _PointInput,
+    Fs: int,
+    fpass: list[float],
+    *,
+    movingwin: tuple[float, float],
+    NW: float = 2.5,
+    n_tapers: int = 4,
+    time_support: _TimeSupport | None = None,
+    pairs: Sequence[tuple[int, int]] | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """
+    Estimate a multitaper spike–spike coherogram and cross-spectral phase.
+
+    Parameters
+    ----------
+    data1, data2 : np.ndarray, sequence of np.ndarray, or nelpy.SpikeTrainArray
+        Spike times in seconds, one array per unit. All units must use
+        the same clock.
+    Fs : int
+        Taper interpolation grid rate in Hz, not the spike acquisition
+        rate. Spike timestamps are not binned.
+    fpass : list of float
+        Inclusive frequency range in Hz, from zero to Nyquist.
+    movingwin : tuple of float
+        Window duration and step in seconds, rounded to grid samples.
+    NW : float, optional
+        DPSS time-bandwidth product. Default is 2.5.
+    n_tapers : int, optional
+        Number of DPSS tapers. Default is 4; at least two are required.
+    time_support : array-like or nelpy.EpochArray, optional
+        Observation bounds in seconds. Only complete half-open windows
+        within shared native support and the requested bounds are used.
+        Gaps are never bridged. With two raw trains and no bounds, use
+        the span from the earliest to the latest spike across both.
+        Supply bounds for raw trains with missing observation time or
+        silent intervals, or if either raw group has no spikes.
+    pairs : sequence of tuple of int, optional
+        Evaluate only these (unit1, unit2) IDs, in the supplied order.
+        Use nelpy's ``series_ids`` for native inputs or zero-based indices
+        for raw inputs. Defaults to every cross-group pair. Specify
+        pairs to limit the size of both maps.
+
+    Returns
+    -------
+    coherence : pd.DataFrame
+        Magnitude-squared coherence in [0, 1], with frequencies in Hz
+        as rows. Columns are window centers in seconds for one pair or
+        (unit1, unit2, time_s) for groups.
+    phase : pd.DataFrame
+        Phase of the taper-averaged ``conj(J1) * J2`` in radians, on the
+        same axes. A delay in the second train gives negative phase
+        for a sinusoid before wrapping. Phase is undefined when the
+        cross-spectrum is zero; both outputs are NaN when either
+        auto-spectrum is zero.
+
+    Notes
+    -----
+    Both tables provide ``attrs["windows_s"]`` (half-open boundaries)
+    on the time axis. For single-unit inputs, ``attrs["n_spikes"]``
+    contains a pair of counts per window. Batch calls record the analyzed
+    unit IDs and window-by-unit counts as ``unit_ids1``, ``unit_ids2``,
+    ``spike_counts1``, and ``spike_counts2``. If no complete windows fit,
+    both tables have no columns. Silent windows are retained. As in
+    Chronux ``cohgrampt``, spectra are estimated separately in each
+    window. Chronux reports coherence magnitude, not its square. Overlapping windows are
+    dependent. Sparse firing can make coherence and phase unstable.
+    No significance or finite-spike correction is applied, and phase
+    alone does not establish a transmission delay or causality.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from neuro_py.process import pychronux as px
+    >>> first = np.arange(0.03, 6, 0.125)
+    >>> second = first + 0.02
+    >>> coh, phase = px.mtcohgrampt(
+    ...     first, second, 128, [4, 16], movingwin=(2, 1), time_support=[0, 6]
+    ... )
+    >>> coh.columns.tolist()
+    [1.0, 2.0, 3.0, 4.0, 5.0]
+    >>> bool((coh.loc[8.0] > 0.9).all() and (phase.loc[8.0] < 0).all())
+    True
+    """
+    if n_tapers < 2:
+        raise ValueError(
+            "at least two tapers are required for a spike–spike coherogram"
+        )
+    (first, second), support = _point_inputs(time_support, data1, data2)
+    pairing = _cross_pairs(first, second, pairs)
+    single = len(first.ids) == len(second.ids) == 1
+    if support is None:
+        a_observed = [train for train in first.trains if train.size]
+        b_observed = [train for train in second.trains if train.size]
+        if not a_observed or not b_observed:
+            raise ValueError("time_support is required for an empty spike train")
+        start = min(train.min() for train in a_observed + b_observed)
+        stop = max(train.max() for train in a_observed + b_observed)
+        if start == stop:
+            raise ValueError("time_support is required when spike times have no span")
+        support = np.array([start, stop])
+
+    first, second, pairing = _selected_pair_groups(first, second, pairing)
+    windows = _point_windows(support, Fs, fpass, movingwin, NW, n_tapers)
+    a = _windowed_spikes(first, windows.starts, windows.stops)
+    b = _windowed_spikes(second, windows.starts, windows.stops)
+    counts1, counts2 = a.right - a.left, b.right - b.left
+    shape = (len(windows.frequencies), len(pairing.first), len(windows.starts))
+    values = np.full(shape, np.nan)
+    angles = np.full(shape, np.nan)
+    for i in np.flatnonzero((counts1 > 0).any(axis=1) & (counts2 > 0).any(axis=1)):
+        j1 = _point_group_window_fft(a, i, windows)
+        j2 = _point_group_window_fft(b, i, windows)
+        xy = _group_cross_spectra(j1, j2, pairing)
+        xx = np.mean(np.abs(j1) ** 2, axis=1)[:, pairing.first]
+        yy = np.mean(np.abs(j2) ** 2, axis=1)[:, pairing.second]
+        values[:, :, i] = _coherence_from_spectra(xy, xx, yy)
+        angles[:, :, i] = np.where(
+            (xy != 0) & (xx > 0) & (yy > 0), np.angle(xy), np.nan
+        )
+
+    coherence = _point_gram_frame(
+        values, windows.frequencies, windows.centers, pairing.columns, single
+    )
+    phase = _point_gram_frame(
+        angles, windows.frequencies, windows.centers, pairing.columns, single
+    )
+    metadata: dict[str, Any] = {
+        "windows_s": np.column_stack((windows.starts, windows.stops)).tolist(),
+    }
+    if single:
+        metadata["n_spikes"] = np.column_stack((counts1, counts2)).tolist()
+    else:
+        metadata.update(
+            unit_ids1=first.ids,
+            unit_ids2=second.ids,
+            spike_counts1=counts1.tolist(),
+            spike_counts2=counts2.tolist(),
+        )
+    coherence.attrs.update(metadata)
+    phase.attrs.update(metadata)
+    return coherence, phase
 
 
 def mtspecgrampt(
@@ -2284,8 +2667,8 @@ def mtspecgrampt(
 
     Parameters
     ----------
-    data : np.ndarray or nelpy.SpikeTrainArray
-        One array of spike times in seconds or a native single-unit train.
+    data : np.ndarray, sequence of np.ndarray, or nelpy.SpikeTrainArray
+        Spike times in seconds, one array per unit.
     Fs : int
         Taper interpolation grid rate in Hz.
     fpass : list of float
@@ -2305,9 +2688,10 @@ def mtspecgrampt(
     -------
     pd.DataFrame
         Power density as in ``mtspectrumpt``. Rows are frequencies in Hz
-        and columns are centers of complete windows on the spike time axis.
-        Windows include their left endpoint and exclude their right endpoint.
-        Windows with no spikes have zero power.
+        and columns are centers of complete windows for one unit or
+        (unit, time_s) for multiple units. Native inputs use their unit IDs;
+        raw inputs use zero-based indices. Windows are half-open and have
+        zero power for a silent unit.
 
     Examples
     --------
@@ -2320,16 +2704,27 @@ def mtspecgrampt(
     >>> gram.columns.tolist()  # window centers in seconds
     [1.0, 2.0, 3.0]
     """
-    (raw_times,), support = _point_inputs(time_support, data)
-    times = _spike_times(raw_times)
+    (group,), support = _point_inputs(time_support, data)
     if support is None:
-        if not times.size:
+        observed = [train for train in group.trains if train.size]
+        if not observed:
             raise ValueError("time_support is required for an empty spike train")
-        support = np.array([times.min(), times.max()])
+        support = np.array(
+            [
+                min(train.min() for train in observed),
+                max(train.max() for train in observed),
+            ]
+        )
     windows = _point_windows(support, Fs, fpass, movingwin, NW, n_tapers)
-    values = np.zeros((len(windows.frequencies), len(windows.starts)), dtype=float)
-    times, left, right = _point_window_slices(times, windows)
-    for i in np.flatnonzero(right > left):
-        j = _point_window_fft(times[left[i] : right[i]], windows.starts[i], windows)
-        values[:, i] = np.mean(np.abs(j) ** 2, axis=1)
-    return _gram_frame(values, windows.frequencies, windows.centers)
+    values = np.zeros((len(windows.frequencies), len(group.ids), len(windows.starts)))
+    spikes = _windowed_spikes(group, windows.starts, windows.stops)
+    for i in np.flatnonzero((spikes.right > spikes.left).any(axis=1)):
+        j = _point_group_window_fft(spikes, i, windows)
+        values[:, :, i] = np.mean(np.abs(j) ** 2, axis=1)
+    return _point_gram_frame(
+        values,
+        windows.frequencies,
+        windows.centers,
+        pd.Index(group.ids, name="unit"),
+        len(group.ids) == 1,
+    )
