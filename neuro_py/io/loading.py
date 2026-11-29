@@ -2241,8 +2241,8 @@ def load_animal_behavior(
                 starts = trials.get("start", trials.get("starts"))
                 stops = trials.get("stop", trials.get("stops"))
                 try:
-                    starts = np.asarray(starts).astype(float)
-                    stops = np.asarray(stops).astype(float)
+                    starts = np.atleast_1d(np.asarray(starts, dtype=float))
+                    stops = np.atleast_1d(np.asarray(stops, dtype=float))
                     if len(df) > 0:
                         trial_col = np.full(len(df), np.nan)
                         for t in range(len(starts)):
@@ -2255,9 +2255,14 @@ def load_animal_behavior(
         else:
             try:
                 if len(df) > 0:
+                    trial_bounds = np.asarray(trials)
+                    if trial_bounds.shape == (2,):
+                        trial_bounds = trial_bounds.reshape(1, 2)
                     trial_col = np.full(len(df), np.nan)
-                    for t in range(trials.shape[0]):
-                        idx = (df.time >= trials[t, 0]) & (df.time <= trials[t, 1])
+                    for t in range(trial_bounds.shape[0]):
+                        idx = (df.time >= trial_bounds[t, 0]) & (
+                            df.time <= trial_bounds[t, 1]
+                        )
                         trial_col[idx] = t
                     _assign_column("trials", trial_col)
             except Exception:

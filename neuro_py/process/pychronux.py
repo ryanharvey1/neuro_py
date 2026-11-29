@@ -5,7 +5,7 @@ import nelpy as nel
 import numpy as np
 import pandas as pd
 from numba import njit
-from numpy.typing import NDArray
+from numpy.typing import ArrayLike, NDArray
 from scipy.signal.windows import dpss
 
 
@@ -63,16 +63,15 @@ def getfgrid(
     return f, findx
 
 
-def dpsschk(
-    tapers: Union[NDArray[Any], Tuple[float, int]], N: int, Fs: float
-) -> NDArray[Any]:
+def dpsschk(tapers: _TaperSpec, N: int, Fs: float) -> NDArray[Any]:
     """
     Check and generate DPSS tapers.
 
     Parameters
     ----------
-    tapers : Union[np.ndarray, Tuple[float, int]]
-        Time-bandwidth product NW and taper count K.
+    tapers : np.ndarray or tuple of (float, int)
+        Unscaled DPSS matrix in samples-by-tapers or tapers-by-samples order,
+        or a pair giving the time-bandwidth product NW and taper count K.
     N : int
         Number of observed samples.
     Fs : float
@@ -85,8 +84,8 @@ def dpsschk(
 
     Notes
     -----
-    The function computes symmetric DPSS (Discrete Prolate Spheroidal
-    Sequences) tapers, as in Chronux, and scales them by ``sqrt(Fs)``.
+    For an (NW, K) pair, generate symmetric DPSS (Discrete Prolate Spheroidal
+    Sequences) as in Chronux. All tapers are scaled by ``sqrt(Fs)``.
 
     Examples
     --------
@@ -95,7 +94,12 @@ def dpsschk(
     >>> tapers.shape  # samples by tapers
     (128, 5)
     """
-    return dpss(N, NW=tapers[0], Kmax=tapers[1], sym=True).T * np.sqrt(Fs)
+    # Keep accepting a one-dimensional (NW, K) array as a parameter pair.
+    if isinstance(tapers, np.ndarray) and tapers.ndim != 1:
+        bank = _orient_tapers(tapers, N)
+    else:
+        bank = dpss(N, NW=tapers[0], Kmax=tapers[1], sym=True).T
+    return bank * np.sqrt(Fs)
 
 
 def get_tapers(
@@ -271,11 +275,10 @@ def _point_fft(
     angular_phase: NDArray[Any],
     taper_fft: NDArray[np.complex128],
     *,
-    observation_stop: float | None = None,
+    events_in_window: bool = False,
 ) -> tuple[NDArray[np.complex128], float, int]:
     """Evaluate the spike-time Fourier sum using a reusable taper FFT."""
-    upper = data <= t[-1] if observation_stop is None else data < observation_stop
-    times = data[(data >= t[0]) & upper]
+    times = data if events_in_window else data[(data >= t[0]) & (data <= t[-1])]
     count = len(times)
     mean_count = count / len(t)
     spectrum = np.zeros_like(taper_fft)
@@ -299,8 +302,8 @@ def _point_fft(
     return spectrum, mean_count, count
 
 
-def _point_tapers(tapers: NDArray[Any], n_samples: int) -> NDArray[Any]:
-    """Normalize supplied point-process tapers to (samples, tapers)."""
+def _orient_tapers(tapers: ArrayLike, n_samples: int) -> NDArray[Any]:
+    """Orient supplied tapers as (samples, tapers)."""
     tapers = np.asarray(tapers)
     if tapers.ndim != 2:
         raise ValueError("tapers must be a two-dimensional sample/taper matrix")
@@ -308,7 +311,7 @@ def _point_tapers(tapers: NDArray[Any], n_samples: int) -> NDArray[Any]:
         return tapers
     if tapers.shape[1] == n_samples:
         return tapers.T
-    raise ValueError("tapers must have one sample dimension matching tapers_ts")
+    raise ValueError("tapers must have one dimension matching the number of samples")
 
 
 def _spike_times(data: NDArray[Any]) -> NDArray[np.float64]:
@@ -552,7 +555,7 @@ def _point_windows(
         bank = (
             dpss(len(t), NW, n_tapers).T
             if tapers is None
-            else _point_tapers(tapers, len(t))
+            else _orient_tapers(tapers, len(t))
         )
         bank = bank * np.sqrt(Fs)
         taper_fft = _point_taper_fft(bank, nfft, mask)
@@ -650,7 +653,8 @@ def _group_fft(
     t: NDArray[np.float64],
     angular_phase: NDArray[np.complex128],
     taper_fft: NDArray[np.complex128],
-    observation_stop: float | None = None,
+    *,
+    events_in_window: bool = False,
 ) -> NDArray[np.complex128]:
     result = np.zeros((*taper_fft.shape, len(trains)), dtype=np.complex128)
     for i, events in enumerate(trains):
@@ -661,7 +665,7 @@ def _group_fft(
                 t,
                 angular_phase,
                 taper_fft,
-                observation_stop=observation_stop,
+                events_in_window=events_in_window,
             )
     return result
 
@@ -884,7 +888,7 @@ def mtspectrumpt(
     if tapers is None:
         tapers = dpss(len(t), NW, n_tapers).T
     # Apply the same Chronux scaling to generated and supplied DPSS tapers.
-    tapers = _point_tapers(tapers, len(t)) * np.sqrt(Fs)
+    tapers = _orient_tapers(tapers, len(t)) * np.sqrt(Fs)
     taper_fft = _point_taper_fft(tapers, nfft, findx)
     angular_phase = -2j * np.pi * f
 
@@ -1260,7 +1264,7 @@ def mtspectrumc(
     fpass : list
         Frequency range to evaluate as [min_freq, max_freq].
     tapers : np.ndarray or tuple of (float, int)
-        DPSS time-bandwidth product NW and taper count K, as ``(NW, K)``.
+        Unscaled DPSS matrix (see ``dpsschk``) or ``(NW, K)``.
     time_support : array-like or nelpy.EpochArray, optional
         Half-open bounds in seconds, relative to the first sample for arrays
         and on the recording clock for native input. Explicit bounds can
@@ -1468,7 +1472,7 @@ def _pooled_point_pair(
     f, findx = _spectrum_grid(Fs, nfft, fpass)
     if tapers is None:
         tapers = dpss(len(t), NW, n_tapers).T
-    tapers = _point_tapers(tapers, len(t)) * np.sqrt(Fs)
+    tapers = _orient_tapers(tapers, len(t)) * np.sqrt(Fs)
     taper_fft = _point_taper_fft(tapers, nfft, findx)
     angular_phase = -2j * np.pi * f
     j1 = _group_fft(
@@ -1744,7 +1748,7 @@ def mtcoherencec(
     fpass : list of float
         Inclusive frequency range in Hz, from zero to Nyquist.
     tapers : np.ndarray or tuple of (float, int)
-        DPSS time-bandwidth product and number of tapers, ``(NW, K)``.
+        Unscaled DPSS matrix (see ``dpsschk``) or ``(NW, K)``.
     time_support : array-like or nelpy.EpochArray, optional
         Half-open bounds in seconds from the first sample for arrays, or on
         the recording clock for native input. Bounds can narrow native support.
@@ -2117,19 +2121,36 @@ def _spike_lfp_windows(
     if isinstance(lfp, _NativeSignal):
         blocks = _native_continuous_blocks(lfp, fs, bounds)
         windows = _native_continuous_windows(blocks, fs, fpass, movingwin)
-        start_times = np.asarray(lfp.abscissa_vals, dtype=np.float64).reshape(-1)[
-            windows.starts
-        ]
+        time = np.asarray(lfp.abscissa_vals, dtype=np.float64).reshape(-1)
+        start_times = time[windows.starts]
+        end_samples = windows.starts + windows.length
+        last_sample_stops = time[end_samples - 1] + 1 / fs
+        clock_tolerance = 1e-5 / fs
+        # Anchor extrapolated endpoints to the recording grid, even when
+        # requested support clips the start of a continuous stretch.
+        bout_starts = np.searchsorted(time, lfp.support.data[:, 0])
+        bout = np.searchsorted(bout_starts, windows.starts, side="right") - 1
+        first_samples = bout_starts[bout]
+        grid_stops = time[first_samples] + (end_samples - first_samples) / fs
+        stops = np.where(
+            np.isclose(grid_stops, last_sample_stops, rtol=0, atol=clock_tolerance),
+            grid_stops,
+            last_sample_stops,
+        )
+        # On the same clock, the next recorded sample is the exact boundary.
+        has_next = end_samples < len(time)
+        next_times = time[end_samples[has_next]]
+        stops[has_next] = np.where(
+            np.isclose(
+                next_times, last_sample_stops[has_next], rtol=0, atol=clock_tolerance
+            ),
+            next_times,
+            stops[has_next],
+        )
     else:
         windows = _continuous_windows(signal, fs, fpass, movingwin, bounds)
         start_times = windows.starts / fs
-    stops = start_times + windows.length / fs
-    # Snap exactly adjacent windows to their shared sample boundary so that
-    # even at fractional sample times a boundary spike is counted only once.
-    adjacent = (
-        windows.starts[:-1] + windows.length == windows.starts[1:]
-    ) & np.isclose(stops[:-1], start_times[1:], rtol=0, atol=1e-5 / fs)
-    stops[:-1][adjacent] = start_times[1:][adjacent]
+        stops = (windows.starts + windows.length) / fs
     limits = bounds[np.searchsorted(bounds[:, 0], start_times, side="right") - 1, 1]
     fits = stops <= limits + 4 * np.spacing(np.abs(limits))
     start_times, stops = start_times[fits], np.minimum(stops[fits], limits[fits])
@@ -2169,7 +2190,9 @@ def _spike_lfp_window_spectra(
             t,
             phase,
             taper_fft,
-            observation_stop=windows.length / fs,
+            # Membership is already decided on the original clock. Subtracting
+            # the origin can round a valid spike onto the local stop time.
+            events_in_window=True,
         )
         cross = np.mean(j_lfp.conj()[:, :, None] * j_spike, axis=1)
         cross[:, windows.spikes.left[i] == windows.spikes.right[i]] = 0
@@ -2302,7 +2325,7 @@ def mtspecgramc(
     fpass : list of float
         Inclusive frequency range in Hz, from zero to Nyquist.
     tapers : np.ndarray or tuple of (float, int)
-        DPSS time-bandwidth product and number of tapers, ``(NW, K)``.
+        Unscaled DPSS matrix (see ``dpsschk``) or ``(NW, K)``.
     movingwin : tuple of float
         Window duration and step in seconds, rounded to whole samples.
     time_support : array-like or nelpy.EpochArray, optional
@@ -2362,7 +2385,7 @@ def mtcohgramc(
     fpass : list of float
         Inclusive frequency range in Hz, from zero to Nyquist.
     tapers : np.ndarray or tuple of (float, int)
-        DPSS time-bandwidth product and number of tapers, ``(NW, K)``.
+        Unscaled DPSS matrix (see ``dpsschk``) or ``(NW, K)``.
     movingwin : tuple of float
         Window duration and step in seconds, rounded to whole samples.
     time_support : array-like or nelpy.EpochArray, optional

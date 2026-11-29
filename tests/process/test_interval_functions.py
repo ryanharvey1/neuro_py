@@ -299,6 +299,24 @@ class TestRandomizeEpochs:
         # Intervals should not overlap
         assert np.all(result.data[:, 1] >= result.data[:, 0])
 
+    def test_common_shift_wraps_with_inferred_bounds(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(np.random, "uniform", lambda low, high: (low + high) / 2)
+        epoch = nel.EpochArray([[1, 2], [4, 5]])
+
+        shuffled = randomize_epochs(epoch, randomize_each=False)
+
+        np.testing.assert_allclose(shuffled.data, [[2, 3], [3, 4]])
+        np.testing.assert_array_equal(epoch.data, [[1, 2], [4, 5]])
+
+    def test_common_shift_can_wrap_at_touching_epoch_boundaries(self) -> None:
+        epoch = nel.EpochArray([[1, 2], [2, 4]])
+
+        shuffled = randomize_epochs(epoch, randomize_each=False)
+
+        np.testing.assert_array_equal(shuffled.data, [[1, 3], [3, 4]])
+
     def test_custom_start_stop(self):
         """Test with custom start/stop boundaries."""
         epoch = nel.EpochArray([(1, 2), (3, 4)])
