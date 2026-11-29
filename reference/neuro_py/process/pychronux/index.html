@@ -4646,11 +4646,12 @@
                 <code>tapers</code>
             </td>
             <td>
-                  <code><span title="typing.Union">Union</span>[<span title="numpy.ndarray">ndarray</span>, <span title="typing.Tuple">Tuple</span>[<span title="float">float</span>, <span title="int">int</span>]]</code>
+                  <code>np.ndarray or tuple of (float, int)</code>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Time-bandwidth product NW and taper count K.</p>
+                <p>Unscaled DPSS matrix in samples-by-tapers or tapers-by-samples order,
+or a pair giving the time-bandwidth product NW and taper count K.</p>
               </div>
             </td>
             <td>
@@ -4718,8 +4719,8 @@
 
 <details class="note" open>
   <summary>Notes</summary>
-  <p>The function computes symmetric DPSS (Discrete Prolate Spheroidal
-Sequences) tapers, as in Chronux, and scales them by <code>sqrt(Fs)</code>.</p>
+  <p>For an (NW, K) pair, generate symmetric DPSS (Discrete Prolate Spheroidal
+Sequences) as in Chronux. All tapers are scaled by <code>sqrt(Fs)</code>.</p>
 </details>
 
 <p><span class="doc-section-title">Examples:</span></p>
@@ -4732,48 +4733,51 @@ Sequences) tapers, as in Chronux, and scales them by <code>sqrt(Fs)</code>.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/process/pychronux.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">66</span>
-<span class="normal">67</span>
-<span class="normal">68</span>
-<span class="normal">69</span>
-<span class="normal">70</span>
-<span class="normal">71</span>
-<span class="normal">72</span>
-<span class="normal">73</span>
-<span class="normal">74</span>
-<span class="normal">75</span>
-<span class="normal">76</span>
-<span class="normal">77</span>
-<span class="normal">78</span>
-<span class="normal">79</span>
-<span class="normal">80</span>
-<span class="normal">81</span>
-<span class="normal">82</span>
-<span class="normal">83</span>
-<span class="normal">84</span>
-<span class="normal">85</span>
-<span class="normal">86</span>
-<span class="normal">87</span>
-<span class="normal">88</span>
-<span class="normal">89</span>
-<span class="normal">90</span>
-<span class="normal">91</span>
-<span class="normal">92</span>
-<span class="normal">93</span>
-<span class="normal">94</span>
-<span class="normal">95</span>
-<span class="normal">96</span>
-<span class="normal">97</span>
-<span class="normal">98</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">dpsschk</span><span class="p">(</span>
-    <span class="n">tapers</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">Tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">int</span><span class="p">]],</span> <span class="n">N</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">Fs</span><span class="p">:</span> <span class="nb">float</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 66</span>
+<span class="normal"> 67</span>
+<span class="normal"> 68</span>
+<span class="normal"> 69</span>
+<span class="normal"> 70</span>
+<span class="normal"> 71</span>
+<span class="normal"> 72</span>
+<span class="normal"> 73</span>
+<span class="normal"> 74</span>
+<span class="normal"> 75</span>
+<span class="normal"> 76</span>
+<span class="normal"> 77</span>
+<span class="normal"> 78</span>
+<span class="normal"> 79</span>
+<span class="normal"> 80</span>
+<span class="normal"> 81</span>
+<span class="normal"> 82</span>
+<span class="normal"> 83</span>
+<span class="normal"> 84</span>
+<span class="normal"> 85</span>
+<span class="normal"> 86</span>
+<span class="normal"> 87</span>
+<span class="normal"> 88</span>
+<span class="normal"> 89</span>
+<span class="normal"> 90</span>
+<span class="normal"> 91</span>
+<span class="normal"> 92</span>
+<span class="normal"> 93</span>
+<span class="normal"> 94</span>
+<span class="normal"> 95</span>
+<span class="normal"> 96</span>
+<span class="normal"> 97</span>
+<span class="normal"> 98</span>
+<span class="normal"> 99</span>
+<span class="normal">100</span>
+<span class="normal">101</span>
+<span class="normal">102</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">dpsschk</span><span class="p">(</span><span class="n">tapers</span><span class="p">:</span> <span class="n">_TaperSpec</span><span class="p">,</span> <span class="n">N</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">Fs</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Check and generate DPSS tapers.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
-<span class="sd">    tapers : Union[np.ndarray, Tuple[float, int]]</span>
-<span class="sd">        Time-bandwidth product NW and taper count K.</span>
+<span class="sd">    tapers : np.ndarray or tuple of (float, int)</span>
+<span class="sd">        Unscaled DPSS matrix in samples-by-tapers or tapers-by-samples order,</span>
+<span class="sd">        or a pair giving the time-bandwidth product NW and taper count K.</span>
 <span class="sd">    N : int</span>
 <span class="sd">        Number of observed samples.</span>
 <span class="sd">    Fs : float</span>
@@ -4786,8 +4790,8 @@ Sequences) tapers, as in Chronux, and scales them by <code>sqrt(Fs)</code>.</p>
 
 <span class="sd">    Notes</span>
 <span class="sd">    -----</span>
-<span class="sd">    The function computes symmetric DPSS (Discrete Prolate Spheroidal</span>
-<span class="sd">    Sequences) tapers, as in Chronux, and scales them by ``sqrt(Fs)``.</span>
+<span class="sd">    For an (NW, K) pair, generate symmetric DPSS (Discrete Prolate Spheroidal</span>
+<span class="sd">    Sequences) as in Chronux. All tapers are scaled by ``sqrt(Fs)``.</span>
 
 <span class="sd">    Examples</span>
 <span class="sd">    --------</span>
@@ -4796,7 +4800,12 @@ Sequences) tapers, as in Chronux, and scales them by <code>sqrt(Fs)</code>.</p>
 <span class="sd">    &gt;&gt;&gt; tapers.shape  # samples by tapers</span>
 <span class="sd">    (128, 5)</span>
 <span class="sd">    """</span>
-    <span class="k">return</span> <span class="n">dpss</span><span class="p">(</span><span class="n">N</span><span class="p">,</span> <span class="n">NW</span><span class="o">=</span><span class="n">tapers</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">Kmax</span><span class="o">=</span><span class="n">tapers</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">sym</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">T</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">Fs</span><span class="p">)</span>
+    <span class="c1"># Keep accepting a one-dimensional (NW, K) array as a parameter pair.</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">tapers</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)</span> <span class="ow">and</span> <span class="n">tapers</span><span class="o">.</span><span class="n">ndim</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="n">bank</span> <span class="o">=</span> <span class="n">_orient_tapers</span><span class="p">(</span><span class="n">tapers</span><span class="p">,</span> <span class="n">N</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">bank</span> <span class="o">=</span> <span class="n">dpss</span><span class="p">(</span><span class="n">N</span><span class="p">,</span> <span class="n">NW</span><span class="o">=</span><span class="n">tapers</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">Kmax</span><span class="o">=</span><span class="n">tapers</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">sym</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">T</span>
+    <span class="k">return</span> <span class="n">bank</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">Fs</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -4982,11 +4991,7 @@ minimum energy concentration criteria.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/process/pychronux.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">101</span>
-<span class="normal">102</span>
-<span class="normal">103</span>
-<span class="normal">104</span>
-<span class="normal">105</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">105</span>
 <span class="normal">106</span>
 <span class="normal">107</span>
 <span class="normal">108</span>
@@ -5059,7 +5064,11 @@ minimum energy concentration criteria.</p>
 <span class="normal">175</span>
 <span class="normal">176</span>
 <span class="normal">177</span>
-<span class="normal">178</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_tapers</span><span class="p">(</span>
+<span class="normal">178</span>
+<span class="normal">179</span>
+<span class="normal">180</span>
+<span class="normal">181</span>
+<span class="normal">182</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_tapers</span><span class="p">(</span>
     <span class="n">N</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
     <span class="n">bandwidth</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
@@ -5457,7 +5466,7 @@ when both inputs are arrays. Different sample rates are not resampled.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>DPSS time-bandwidth product and number of tapers, <code>(NW, K)</code>.</p>
+                <p>Unscaled DPSS matrix (see <code>dpsschk</code>) or <code>(NW, K)</code>.</p>
               </div>
             </td>
             <td>
@@ -5547,11 +5556,7 @@ With one taper, coherence is one wherever both spectra have power.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/process/pychronux.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1722</span>
-<span class="normal">1723</span>
-<span class="normal">1724</span>
-<span class="normal">1725</span>
-<span class="normal">1726</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1726</span>
 <span class="normal">1727</span>
 <span class="normal">1728</span>
 <span class="normal">1729</span>
@@ -5638,7 +5643,11 @@ With one taper, coherence is one wherever both spectra have power.</p>
 <span class="normal">1810</span>
 <span class="normal">1811</span>
 <span class="normal">1812</span>
-<span class="normal">1813</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtcoherencec</span><span class="p">(</span>
+<span class="normal">1813</span>
+<span class="normal">1814</span>
+<span class="normal">1815</span>
+<span class="normal">1816</span>
+<span class="normal">1817</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtcoherencec</span><span class="p">(</span>
     <span class="n">data1</span><span class="p">:</span> <span class="n">_ContinuousInput</span><span class="p">,</span>
     <span class="n">data2</span><span class="p">:</span> <span class="n">_ContinuousInput</span><span class="p">,</span>
     <span class="n">Fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -5663,7 +5672,7 @@ With one taper, coherence is one wherever both spectra have power.</p>
 <span class="sd">    fpass : list of float</span>
 <span class="sd">        Inclusive frequency range in Hz, from zero to Nyquist.</span>
 <span class="sd">    tapers : np.ndarray or tuple of (float, int)</span>
-<span class="sd">        DPSS time-bandwidth product and number of tapers, ``(NW, K)``.</span>
+<span class="sd">        Unscaled DPSS matrix (see ``dpsschk``) or ``(NW, K)``.</span>
 <span class="sd">    time_support : array-like or nelpy.EpochArray, optional</span>
 <span class="sd">        Half-open bounds in seconds from the first sample for arrays, or on</span>
 <span class="sd">        the recording clock for native input. Bounds can narrow native support.</span>
@@ -5963,11 +5972,7 @@ applied. Chronux reports coherence magnitude instead of its square.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/process/pychronux.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1816</span>
-<span class="normal">1817</span>
-<span class="normal">1818</span>
-<span class="normal">1819</span>
-<span class="normal">1820</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1820</span>
 <span class="normal">1821</span>
 <span class="normal">1822</span>
 <span class="normal">1823</span>
@@ -6095,7 +6100,11 @@ applied. Chronux reports coherence magnitude instead of its square.</p>
 <span class="normal">1945</span>
 <span class="normal">1946</span>
 <span class="normal">1947</span>
-<span class="normal">1948</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtcoherencecpt</span><span class="p">(</span>
+<span class="normal">1948</span>
+<span class="normal">1949</span>
+<span class="normal">1950</span>
+<span class="normal">1951</span>
+<span class="normal">1952</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtcoherencecpt</span><span class="p">(</span>
     <span class="n">lfp</span><span class="p">:</span> <span class="n">_ContinuousInput</span><span class="p">,</span>
     <span class="n">spikes</span><span class="p">:</span> <span class="n">_PointInput</span><span class="p">,</span>
     <span class="n">Fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -6508,11 +6517,7 @@ taper in a single window gives coherence of one where both powers are nonzero.</
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/process/pychronux.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1593</span>
-<span class="normal">1594</span>
-<span class="normal">1595</span>
-<span class="normal">1596</span>
-<span class="normal">1597</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1597</span>
 <span class="normal">1598</span>
 <span class="normal">1599</span>
 <span class="normal">1600</span>
@@ -6605,7 +6610,11 @@ taper in a single window gives coherence of one where both powers are nonzero.</
 <span class="normal">1687</span>
 <span class="normal">1688</span>
 <span class="normal">1689</span>
-<span class="normal">1690</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtcoherencept</span><span class="p">(</span>
+<span class="normal">1690</span>
+<span class="normal">1691</span>
+<span class="normal">1692</span>
+<span class="normal">1693</span>
+<span class="normal">1694</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtcoherencept</span><span class="p">(</span>
     <span class="n">data1</span><span class="p">:</span> <span class="n">_PointInput</span><span class="p">,</span>
     <span class="n">data2</span><span class="p">:</span> <span class="n">_PointInput</span><span class="p">,</span>
     <span class="n">Fs</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
@@ -6810,7 +6819,7 @@ when both inputs are arrays. Different rates are not resampled.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>DPSS time-bandwidth product and number of tapers, <code>(NW, K)</code>.</p>
+                <p>Unscaled DPSS matrix (see <code>dpsschk</code>) or <code>(NW, K)</code>.</p>
               </div>
             </td>
             <td>
@@ -6896,30 +6905,7 @@ power in either signal are NaN.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/process/pychronux.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2341</span>
-<span class="normal">2342</span>
-<span class="normal">2343</span>
-<span class="normal">2344</span>
-<span class="normal">2345</span>
-<span class="normal">2346</span>
-<span class="normal">2347</span>
-<span class="normal">2348</span>
-<span class="normal">2349</span>
-<span class="normal">2350</span>
-<span class="normal">2351</span>
-<span class="normal">2352</span>
-<span class="normal">2353</span>
-<span class="normal">2354</span>
-<span class="normal">2355</span>
-<span class="normal">2356</span>
-<span class="normal">2357</span>
-<span class="normal">2358</span>
-<span class="normal">2359</span>
-<span class="normal">2360</span>
-<span class="normal">2361</span>
-<span class="normal">2362</span>
-<span class="normal">2363</span>
-<span class="normal">2364</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2364</span>
 <span class="normal">2365</span>
 <span class="normal">2366</span>
 <span class="normal">2367</span>
@@ -6956,7 +6942,30 @@ power in either signal are NaN.</p>
 <span class="normal">2398</span>
 <span class="normal">2399</span>
 <span class="normal">2400</span>
-<span class="normal">2401</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtcohgramc</span><span class="p">(</span>
+<span class="normal">2401</span>
+<span class="normal">2402</span>
+<span class="normal">2403</span>
+<span class="normal">2404</span>
+<span class="normal">2405</span>
+<span class="normal">2406</span>
+<span class="normal">2407</span>
+<span class="normal">2408</span>
+<span class="normal">2409</span>
+<span class="normal">2410</span>
+<span class="normal">2411</span>
+<span class="normal">2412</span>
+<span class="normal">2413</span>
+<span class="normal">2414</span>
+<span class="normal">2415</span>
+<span class="normal">2416</span>
+<span class="normal">2417</span>
+<span class="normal">2418</span>
+<span class="normal">2419</span>
+<span class="normal">2420</span>
+<span class="normal">2421</span>
+<span class="normal">2422</span>
+<span class="normal">2423</span>
+<span class="normal">2424</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtcohgramc</span><span class="p">(</span>
     <span class="n">data1</span><span class="p">:</span> <span class="n">_ContinuousInput</span><span class="p">,</span>
     <span class="n">data2</span><span class="p">:</span> <span class="n">_ContinuousInput</span><span class="p">,</span>
     <span class="n">Fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -6980,7 +6989,7 @@ power in either signal are NaN.</p>
 <span class="sd">    fpass : list of float</span>
 <span class="sd">        Inclusive frequency range in Hz, from zero to Nyquist.</span>
 <span class="sd">    tapers : np.ndarray or tuple of (float, int)</span>
-<span class="sd">        DPSS time-bandwidth product and number of tapers, ``(NW, K)``.</span>
+<span class="sd">        Unscaled DPSS matrix (see ``dpsschk``) or ``(NW, K)``.</span>
 <span class="sd">    movingwin : tuple of float</span>
 <span class="sd">        Window duration and step in seconds, rounded to whole samples.</span>
 <span class="sd">    time_support : array-like or nelpy.EpochArray, optional</span>
@@ -7230,30 +7239,7 @@ correction is applied.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/process/pychronux.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2404</span>
-<span class="normal">2405</span>
-<span class="normal">2406</span>
-<span class="normal">2407</span>
-<span class="normal">2408</span>
-<span class="normal">2409</span>
-<span class="normal">2410</span>
-<span class="normal">2411</span>
-<span class="normal">2412</span>
-<span class="normal">2413</span>
-<span class="normal">2414</span>
-<span class="normal">2415</span>
-<span class="normal">2416</span>
-<span class="normal">2417</span>
-<span class="normal">2418</span>
-<span class="normal">2419</span>
-<span class="normal">2420</span>
-<span class="normal">2421</span>
-<span class="normal">2422</span>
-<span class="normal">2423</span>
-<span class="normal">2424</span>
-<span class="normal">2425</span>
-<span class="normal">2426</span>
-<span class="normal">2427</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2427</span>
 <span class="normal">2428</span>
 <span class="normal">2429</span>
 <span class="normal">2430</span>
@@ -7333,7 +7319,30 @@ correction is applied.</p>
 <span class="normal">2504</span>
 <span class="normal">2505</span>
 <span class="normal">2506</span>
-<span class="normal">2507</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtcohgramcpt</span><span class="p">(</span>
+<span class="normal">2507</span>
+<span class="normal">2508</span>
+<span class="normal">2509</span>
+<span class="normal">2510</span>
+<span class="normal">2511</span>
+<span class="normal">2512</span>
+<span class="normal">2513</span>
+<span class="normal">2514</span>
+<span class="normal">2515</span>
+<span class="normal">2516</span>
+<span class="normal">2517</span>
+<span class="normal">2518</span>
+<span class="normal">2519</span>
+<span class="normal">2520</span>
+<span class="normal">2521</span>
+<span class="normal">2522</span>
+<span class="normal">2523</span>
+<span class="normal">2524</span>
+<span class="normal">2525</span>
+<span class="normal">2526</span>
+<span class="normal">2527</span>
+<span class="normal">2528</span>
+<span class="normal">2529</span>
+<span class="normal">2530</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtcohgramcpt</span><span class="p">(</span>
     <span class="n">lfp</span><span class="p">:</span> <span class="n">_ContinuousInput</span><span class="p">,</span>
     <span class="n">spikes</span><span class="p">:</span> <span class="n">_PointInput</span><span class="p">,</span>
     <span class="n">Fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -7698,30 +7707,7 @@ alone does not establish a transmission delay or causality.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/process/pychronux.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2510</span>
-<span class="normal">2511</span>
-<span class="normal">2512</span>
-<span class="normal">2513</span>
-<span class="normal">2514</span>
-<span class="normal">2515</span>
-<span class="normal">2516</span>
-<span class="normal">2517</span>
-<span class="normal">2518</span>
-<span class="normal">2519</span>
-<span class="normal">2520</span>
-<span class="normal">2521</span>
-<span class="normal">2522</span>
-<span class="normal">2523</span>
-<span class="normal">2524</span>
-<span class="normal">2525</span>
-<span class="normal">2526</span>
-<span class="normal">2527</span>
-<span class="normal">2528</span>
-<span class="normal">2529</span>
-<span class="normal">2530</span>
-<span class="normal">2531</span>
-<span class="normal">2532</span>
-<span class="normal">2533</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2533</span>
 <span class="normal">2534</span>
 <span class="normal">2535</span>
 <span class="normal">2536</span>
@@ -7840,7 +7826,30 @@ alone does not establish a transmission delay or causality.</p>
 <span class="normal">2649</span>
 <span class="normal">2650</span>
 <span class="normal">2651</span>
-<span class="normal">2652</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtcohgrampt</span><span class="p">(</span>
+<span class="normal">2652</span>
+<span class="normal">2653</span>
+<span class="normal">2654</span>
+<span class="normal">2655</span>
+<span class="normal">2656</span>
+<span class="normal">2657</span>
+<span class="normal">2658</span>
+<span class="normal">2659</span>
+<span class="normal">2660</span>
+<span class="normal">2661</span>
+<span class="normal">2662</span>
+<span class="normal">2663</span>
+<span class="normal">2664</span>
+<span class="normal">2665</span>
+<span class="normal">2666</span>
+<span class="normal">2667</span>
+<span class="normal">2668</span>
+<span class="normal">2669</span>
+<span class="normal">2670</span>
+<span class="normal">2671</span>
+<span class="normal">2672</span>
+<span class="normal">2673</span>
+<span class="normal">2674</span>
+<span class="normal">2675</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtcohgrampt</span><span class="p">(</span>
     <span class="n">data1</span><span class="p">:</span> <span class="n">_PointInput</span><span class="p">,</span>
     <span class="n">data2</span><span class="p">:</span> <span class="n">_PointInput</span><span class="p">,</span>
     <span class="n">Fs</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
@@ -8273,11 +8282,7 @@ native inputs or zero-based indices for raw inputs.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/process/pychronux.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1496</span>
-<span class="normal">1497</span>
-<span class="normal">1498</span>
-<span class="normal">1499</span>
-<span class="normal">1500</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1500</span>
 <span class="normal">1501</span>
 <span class="normal">1502</span>
 <span class="normal">1503</span>
@@ -8367,7 +8372,11 @@ native inputs or zero-based indices for raw inputs.</p>
 <span class="normal">1587</span>
 <span class="normal">1588</span>
 <span class="normal">1589</span>
-<span class="normal">1590</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtcsdpt</span><span class="p">(</span>
+<span class="normal">1590</span>
+<span class="normal">1591</span>
+<span class="normal">1592</span>
+<span class="normal">1593</span>
+<span class="normal">1594</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtcsdpt</span><span class="p">(</span>
     <span class="n">data1</span><span class="p">:</span> <span class="n">_PointInput</span><span class="p">,</span>
     <span class="n">data2</span><span class="p">:</span> <span class="n">_PointInput</span><span class="p">,</span>
     <span class="n">Fs</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
@@ -8598,11 +8607,7 @@ native inputs or zero-based indices for raw inputs.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/process/pychronux.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1181</span>
-<span class="normal">1182</span>
-<span class="normal">1183</span>
-<span class="normal">1184</span>
-<span class="normal">1185</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1185</span>
 <span class="normal">1186</span>
 <span class="normal">1187</span>
 <span class="normal">1188</span>
@@ -8656,7 +8661,11 @@ native inputs or zero-based indices for raw inputs.</p>
 <span class="normal">1236</span>
 <span class="normal">1237</span>
 <span class="normal">1238</span>
-<span class="normal">1239</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtfftc</span><span class="p">(</span>
+<span class="normal">1239</span>
+<span class="normal">1240</span>
+<span class="normal">1241</span>
+<span class="normal">1242</span>
+<span class="normal">1243</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtfftc</span><span class="p">(</span>
     <span class="n">data</span><span class="p">:</span> <span class="n">_ContinuousInput</span><span class="p">,</span> <span class="n">tapers</span><span class="p">:</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">nfft</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">Fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""</span>
@@ -8918,11 +8927,7 @@ and total spike count.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/process/pychronux.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">181</span>
-<span class="normal">182</span>
-<span class="normal">183</span>
-<span class="normal">184</span>
-<span class="normal">185</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">185</span>
 <span class="normal">186</span>
 <span class="normal">187</span>
 <span class="normal">188</span>
@@ -8995,7 +9000,11 @@ and total spike count.</p>
 <span class="normal">255</span>
 <span class="normal">256</span>
 <span class="normal">257</span>
-<span class="normal">258</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtfftpt</span><span class="p">(</span>
+<span class="normal">258</span>
+<span class="normal">259</span>
+<span class="normal">260</span>
+<span class="normal">261</span>
+<span class="normal">262</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtfftpt</span><span class="p">(</span>
     <span class="n">data</span><span class="p">:</span> <span class="n">_PointInput</span><span class="p">,</span>
     <span class="n">tapers</span><span class="p">:</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span>
     <span class="n">nfft</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
@@ -9161,7 +9170,7 @@ and total spike count.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>DPSS time-bandwidth product and number of tapers, <code>(NW, K)</code>.</p>
+                <p>Unscaled DPSS matrix (see <code>dpsschk</code>) or <code>(NW, K)</code>.</p>
               </div>
             </td>
             <td>
@@ -9245,30 +9254,7 @@ retains the recording clock; array input starts at zero.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/process/pychronux.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2284</span>
-<span class="normal">2285</span>
-<span class="normal">2286</span>
-<span class="normal">2287</span>
-<span class="normal">2288</span>
-<span class="normal">2289</span>
-<span class="normal">2290</span>
-<span class="normal">2291</span>
-<span class="normal">2292</span>
-<span class="normal">2293</span>
-<span class="normal">2294</span>
-<span class="normal">2295</span>
-<span class="normal">2296</span>
-<span class="normal">2297</span>
-<span class="normal">2298</span>
-<span class="normal">2299</span>
-<span class="normal">2300</span>
-<span class="normal">2301</span>
-<span class="normal">2302</span>
-<span class="normal">2303</span>
-<span class="normal">2304</span>
-<span class="normal">2305</span>
-<span class="normal">2306</span>
-<span class="normal">2307</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2307</span>
 <span class="normal">2308</span>
 <span class="normal">2309</span>
 <span class="normal">2310</span>
@@ -9299,7 +9285,30 @@ retains the recording clock; array input starts at zero.</p>
 <span class="normal">2335</span>
 <span class="normal">2336</span>
 <span class="normal">2337</span>
-<span class="normal">2338</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtspecgramc</span><span class="p">(</span>
+<span class="normal">2338</span>
+<span class="normal">2339</span>
+<span class="normal">2340</span>
+<span class="normal">2341</span>
+<span class="normal">2342</span>
+<span class="normal">2343</span>
+<span class="normal">2344</span>
+<span class="normal">2345</span>
+<span class="normal">2346</span>
+<span class="normal">2347</span>
+<span class="normal">2348</span>
+<span class="normal">2349</span>
+<span class="normal">2350</span>
+<span class="normal">2351</span>
+<span class="normal">2352</span>
+<span class="normal">2353</span>
+<span class="normal">2354</span>
+<span class="normal">2355</span>
+<span class="normal">2356</span>
+<span class="normal">2357</span>
+<span class="normal">2358</span>
+<span class="normal">2359</span>
+<span class="normal">2360</span>
+<span class="normal">2361</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtspecgramc</span><span class="p">(</span>
     <span class="n">data</span><span class="p">:</span> <span class="n">_ContinuousInput</span><span class="p">,</span>
     <span class="n">Fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fpass</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -9320,7 +9329,7 @@ retains the recording clock; array input starts at zero.</p>
 <span class="sd">    fpass : list of float</span>
 <span class="sd">        Inclusive frequency range in Hz, from zero to Nyquist.</span>
 <span class="sd">    tapers : np.ndarray or tuple of (float, int)</span>
-<span class="sd">        DPSS time-bandwidth product and number of tapers, ``(NW, K)``.</span>
+<span class="sd">        Unscaled DPSS matrix (see ``dpsschk``) or ``(NW, K)``.</span>
 <span class="sd">    movingwin : tuple of float</span>
 <span class="sd">        Window duration and step in seconds, rounded to whole samples.</span>
 <span class="sd">    time_support : array-like or nelpy.EpochArray, optional</span>
@@ -9544,30 +9553,7 @@ zero power for a silent unit.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/process/pychronux.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2655</span>
-<span class="normal">2656</span>
-<span class="normal">2657</span>
-<span class="normal">2658</span>
-<span class="normal">2659</span>
-<span class="normal">2660</span>
-<span class="normal">2661</span>
-<span class="normal">2662</span>
-<span class="normal">2663</span>
-<span class="normal">2664</span>
-<span class="normal">2665</span>
-<span class="normal">2666</span>
-<span class="normal">2667</span>
-<span class="normal">2668</span>
-<span class="normal">2669</span>
-<span class="normal">2670</span>
-<span class="normal">2671</span>
-<span class="normal">2672</span>
-<span class="normal">2673</span>
-<span class="normal">2674</span>
-<span class="normal">2675</span>
-<span class="normal">2676</span>
-<span class="normal">2677</span>
-<span class="normal">2678</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2678</span>
 <span class="normal">2679</span>
 <span class="normal">2680</span>
 <span class="normal">2681</span>
@@ -9619,7 +9605,30 @@ zero power for a silent unit.</p>
 <span class="normal">2727</span>
 <span class="normal">2728</span>
 <span class="normal">2729</span>
-<span class="normal">2730</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtspecgrampt</span><span class="p">(</span>
+<span class="normal">2730</span>
+<span class="normal">2731</span>
+<span class="normal">2732</span>
+<span class="normal">2733</span>
+<span class="normal">2734</span>
+<span class="normal">2735</span>
+<span class="normal">2736</span>
+<span class="normal">2737</span>
+<span class="normal">2738</span>
+<span class="normal">2739</span>
+<span class="normal">2740</span>
+<span class="normal">2741</span>
+<span class="normal">2742</span>
+<span class="normal">2743</span>
+<span class="normal">2744</span>
+<span class="normal">2745</span>
+<span class="normal">2746</span>
+<span class="normal">2747</span>
+<span class="normal">2748</span>
+<span class="normal">2749</span>
+<span class="normal">2750</span>
+<span class="normal">2751</span>
+<span class="normal">2752</span>
+<span class="normal">2753</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtspecgrampt</span><span class="p">(</span>
     <span class="n">data</span><span class="p">:</span> <span class="n">_PointInput</span><span class="p">,</span>
     <span class="n">Fs</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
     <span class="n">fpass</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">],</span>
@@ -9783,7 +9792,7 @@ zero power for a silent unit.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>DPSS time-bandwidth product NW and taper count K, as <code>(NW, K)</code>.</p>
+                <p>Unscaled DPSS matrix (see <code>dpsschk</code>) or <code>(NW, K)</code>.</p>
               </div>
             </td>
             <td>
@@ -9873,11 +9882,7 @@ and returns the power spectrum as a pandas Series.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/process/pychronux.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1242</span>
-<span class="normal">1243</span>
-<span class="normal">1244</span>
-<span class="normal">1245</span>
-<span class="normal">1246</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1246</span>
 <span class="normal">1247</span>
 <span class="normal">1248</span>
 <span class="normal">1249</span>
@@ -9962,7 +9967,11 @@ and returns the power spectrum as a pandas Series.</p>
 <span class="normal">1328</span>
 <span class="normal">1329</span>
 <span class="normal">1330</span>
-<span class="normal">1331</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtspectrumc</span><span class="p">(</span>
+<span class="normal">1331</span>
+<span class="normal">1332</span>
+<span class="normal">1333</span>
+<span class="normal">1334</span>
+<span class="normal">1335</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtspectrumc</span><span class="p">(</span>
     <span class="n">data</span><span class="p">:</span> <span class="n">_ContinuousInput</span><span class="p">,</span>
     <span class="n">Fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fpass</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -9983,7 +9992,7 @@ and returns the power spectrum as a pandas Series.</p>
 <span class="sd">    fpass : list</span>
 <span class="sd">        Frequency range to evaluate as [min_freq, max_freq].</span>
 <span class="sd">    tapers : np.ndarray or tuple of (float, int)</span>
-<span class="sd">        DPSS time-bandwidth product NW and taper count K, as ``(NW, K)``.</span>
+<span class="sd">        Unscaled DPSS matrix (see ``dpsschk``) or ``(NW, K)``.</span>
 <span class="sd">    time_support : array-like or nelpy.EpochArray, optional</span>
 <span class="sd">        Half-open bounds in seconds, relative to the first sample for arrays</span>
 <span class="sd">        and on the recording clock for native input. Explicit bounds can</span>
@@ -10297,11 +10306,7 @@ Positive-frequency bins retain the two-sided normalization.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/process/pychronux.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">785</span>
-<span class="normal">786</span>
-<span class="normal">787</span>
-<span class="normal">788</span>
-<span class="normal">789</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">789</span>
 <span class="normal">790</span>
 <span class="normal">791</span>
 <span class="normal">792</span>
@@ -10409,7 +10414,11 @@ Positive-frequency bins retain the two-sided normalization.</p>
 <span class="normal">894</span>
 <span class="normal">895</span>
 <span class="normal">896</span>
-<span class="normal">897</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtspectrumpt</span><span class="p">(</span>
+<span class="normal">897</span>
+<span class="normal">898</span>
+<span class="normal">899</span>
+<span class="normal">900</span>
+<span class="normal">901</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mtspectrumpt</span><span class="p">(</span>
     <span class="n">data</span><span class="p">:</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">]]</span> <span class="o">|</span> <span class="n">nel</span><span class="o">.</span><span class="n">SpikeTrainArray</span><span class="p">,</span>
     <span class="n">Fs</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
     <span class="n">fpass</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">],</span>
@@ -10511,7 +10520,7 @@ Positive-frequency bins retain the two-sided normalization.</p>
     <span class="k">if</span> <span class="n">tapers</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">tapers</span> <span class="o">=</span> <span class="n">dpss</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">t</span><span class="p">),</span> <span class="n">NW</span><span class="p">,</span> <span class="n">n_tapers</span><span class="p">)</span><span class="o">.</span><span class="n">T</span>
     <span class="c1"># Apply the same Chronux scaling to generated and supplied DPSS tapers.</span>
-    <span class="n">tapers</span> <span class="o">=</span> <span class="n">_point_tapers</span><span class="p">(</span><span class="n">tapers</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">t</span><span class="p">))</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">Fs</span><span class="p">)</span>
+    <span class="n">tapers</span> <span class="o">=</span> <span class="n">_orient_tapers</span><span class="p">(</span><span class="n">tapers</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">t</span><span class="p">))</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">Fs</span><span class="p">)</span>
     <span class="n">taper_fft</span> <span class="o">=</span> <span class="n">_point_taper_fft</span><span class="p">(</span><span class="n">tapers</span><span class="p">,</span> <span class="n">nfft</span><span class="p">,</span> <span class="n">findx</span><span class="p">)</span>
     <span class="n">angular_phase</span> <span class="o">=</span> <span class="o">-</span><span class="mi">2</span><span class="n">j</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">*</span> <span class="n">f</span>
 
@@ -10726,11 +10735,7 @@ than a requested lag contributes only to shorter lags.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/process/pychronux.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 930</span>
-<span class="normal"> 931</span>
-<span class="normal"> 932</span>
-<span class="normal"> 933</span>
-<span class="normal"> 934</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 934</span>
 <span class="normal"> 935</span>
 <span class="normal"> 936</span>
 <span class="normal"> 937</span>
@@ -10862,7 +10867,11 @@ than a requested lag contributes only to shorter lags.</p>
 <span class="normal">1063</span>
 <span class="normal">1064</span>
 <span class="normal">1065</span>
-<span class="normal">1066</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">point_lag_spectrum</span><span class="p">(</span>
+<span class="normal">1066</span>
+<span class="normal">1067</span>
+<span class="normal">1068</span>
+<span class="normal">1069</span>
+<span class="normal">1070</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">point_lag_spectrum</span><span class="p">(</span>
     <span class="n">data</span><span class="p">:</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">]]</span> <span class="o">|</span> <span class="n">nel</span><span class="o">.</span><span class="n">SpikeTrainArray</span><span class="p">,</span>
     <span class="n">Fs</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
     <span class="n">fpass</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">],</span>
@@ -11219,11 +11228,7 @@ in input order for multiple units.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/process/pychronux.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1334</span>
-<span class="normal">1335</span>
-<span class="normal">1336</span>
-<span class="normal">1337</span>
-<span class="normal">1338</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1338</span>
 <span class="normal">1339</span>
 <span class="normal">1340</span>
 <span class="normal">1341</span>
@@ -11301,7 +11306,11 @@ in input order for multiple units.</p>
 <span class="normal">1413</span>
 <span class="normal">1414</span>
 <span class="normal">1415</span>
-<span class="normal">1416</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">point_spectra</span><span class="p">(</span>
+<span class="normal">1416</span>
+<span class="normal">1417</span>
+<span class="normal">1418</span>
+<span class="normal">1419</span>
+<span class="normal">1420</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">point_spectra</span><span class="p">(</span>
     <span class="n">times</span><span class="p">:</span> <span class="n">_PointInput</span><span class="p">,</span>
     <span class="n">Fs</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1250</span><span class="p">,</span>
     <span class="n">freq_range</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">20</span><span class="p">],</span>
