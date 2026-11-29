@@ -5479,6 +5479,8 @@ If no pattern is found, returns None.</p>
     <div class="doc doc-contents ">
 
         <p>Find pre-task-post epochs in the DataFrame, optimizing for novel epochs.</p>
+<p>Prefer the first novel task when it is flanked by sleep epochs. Otherwise,
+select the first complete pre-task-post sequence.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -5598,21 +5600,14 @@ If no pattern is found, returns None.</p>
 <span class="normal">380</span>
 <span class="normal">381</span>
 <span class="normal">382</span>
-<span class="normal">383</span>
-<span class="normal">384</span>
-<span class="normal">385</span>
-<span class="normal">386</span>
-<span class="normal">387</span>
-<span class="normal">388</span>
-<span class="normal">389</span>
-<span class="normal">390</span>
-<span class="normal">391</span>
-<span class="normal">392</span>
-<span class="normal">393</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">find_pre_task_post_optimize_novel</span><span class="p">(</span>
+<span class="normal">383</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">find_pre_task_post_optimize_novel</span><span class="p">(</span>
     <span class="n">epoch_df</span><span class="p">:</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span> <span class="n">novel_indicators</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="s2">"novel"</span><span class="p">,</span> <span class="s2">"1"</span><span class="p">]</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Union</span><span class="p">[</span><span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span> <span class="kc">None</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Find pre-task-post epochs in the DataFrame, optimizing for novel epochs.</span>
+
+<span class="sd">    Prefer the first novel task when it is flanked by sleep epochs. Otherwise,</span>
+<span class="sd">    select the first complete pre-task-post sequence.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
@@ -5631,33 +5626,20 @@ If no pattern is found, returns None.</p>
 <span class="sd">    &gt;&gt;&gt; epoch_df = loading.load_epoch(basepath)</span>
 <span class="sd">    &gt;&gt;&gt; epoch_df = find_pre_task_post_optimize_novel(epoch_df)</span>
 <span class="sd">    """</span>
-    <span class="c1"># set sleep to nan</span>
-    <span class="n">epoch_df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">epoch_df</span><span class="o">.</span><span class="n">environment</span> <span class="o">==</span> <span class="s2">"sleep"</span><span class="p">,</span> <span class="s2">"behavioralParadigm"</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span>
-    <span class="c1"># Search for novel epochs</span>
-    <span class="n">novel_mask</span> <span class="o">=</span> <span class="n">epoch_df</span><span class="o">.</span><span class="n">behavioralParadigm</span><span class="o">.</span><span class="n">isin</span><span class="p">(</span><span class="n">novel_indicators</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">novel_mask</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
-        <span class="c1"># Find the first novel epoch</span>
-        <span class="n">idx</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">novel_mask</span><span class="p">)[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
-        <span class="c1"># Select the first novel epoch and the epochs before and after it</span>
-        <span class="n">mask</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">hstack</span><span class="p">([</span><span class="n">idx</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="n">idx</span><span class="p">,</span> <span class="n">idx</span> <span class="o">+</span> <span class="mi">1</span><span class="p">])</span>
-        <span class="c1"># If any of the epochs are negative, skip (this means the novel epoch was the first epoch)</span>
-        <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">mask</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">):</span>
-            <span class="k">pass</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="n">epoch_df_temp</span> <span class="o">=</span> <span class="n">epoch_df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">mask</span><span class="p">]</span>
-            <span class="c1"># Find pre task post epochs in this subset</span>
-            <span class="n">idx</span> <span class="o">=</span> <span class="n">find_pre_task_post</span><span class="p">(</span><span class="n">epoch_df_temp</span><span class="o">.</span><span class="n">environment</span><span class="p">)</span>
-            <span class="c1"># If no pre task post epochs are found, skip</span>
-            <span class="k">if</span> <span class="n">idx</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">idx</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-                <span class="k">pass</span>
-            <span class="k">else</span><span class="p">:</span>
-                <span class="n">epoch_df</span> <span class="o">=</span> <span class="n">epoch_df_temp</span><span class="o">.</span><span class="n">reset_index</span><span class="p">(</span><span class="n">drop</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="c1"># Find the first pre task post epoch in epoch_df, if the df was modified that will be used</span>
+    <span class="n">sleep</span> <span class="o">=</span> <span class="n">epoch_df</span><span class="o">.</span><span class="n">environment</span><span class="o">.</span><span class="n">eq</span><span class="p">(</span><span class="s2">"sleep"</span><span class="p">)</span><span class="o">.</span><span class="n">fillna</span><span class="p">(</span><span class="kc">False</span><span class="p">)</span>
+    <span class="n">novel</span> <span class="o">=</span> <span class="n">epoch_df</span><span class="o">.</span><span class="n">behavioralParadigm</span><span class="o">.</span><span class="n">isin</span><span class="p">(</span><span class="n">novel_indicators</span><span class="p">)</span> <span class="o">&amp;</span> <span class="o">~</span><span class="n">sleep</span>
+    <span class="n">positions</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">novel</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">(</span><span class="n">dtype</span><span class="o">=</span><span class="nb">bool</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">positions</span><span class="o">.</span><span class="n">size</span> <span class="ow">and</span> <span class="mi">0</span> <span class="o">&lt;</span> <span class="n">positions</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">epoch_df</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="n">position</span> <span class="o">=</span> <span class="n">positions</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+        <span class="n">candidate</span> <span class="o">=</span> <span class="n">epoch_df</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="n">position</span> <span class="o">-</span> <span class="mi">1</span> <span class="p">:</span> <span class="n">position</span> <span class="o">+</span> <span class="mi">2</span><span class="p">]</span>
+        <span class="n">candidate_mask</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">find_pre_task_post</span><span class="p">(</span><span class="n">candidate</span><span class="o">.</span><span class="n">environment</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">candidate_mask</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">candidate</span><span class="o">.</span><span class="n">reset_index</span><span class="p">(</span><span class="n">drop</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
     <span class="n">idx</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">find_pre_task_post</span><span class="p">(</span><span class="n">epoch_df</span><span class="o">.</span><span class="n">environment</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">idx</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
-    <span class="n">epoch_df</span> <span class="o">=</span> <span class="n">epoch_df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">idx</span><span class="p">]</span><span class="o">.</span><span class="n">reset_index</span><span class="p">(</span><span class="n">drop</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">epoch_df</span>
+    <span class="k">return</span> <span class="n">epoch_df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">idx</span><span class="p">]</span><span class="o">.</span><span class="n">reset_index</span><span class="p">(</span><span class="n">drop</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -5741,7 +5723,17 @@ inferred from the behavioralParadigm column.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/session/locate_epochs.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">396</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">386</span>
+<span class="normal">387</span>
+<span class="normal">388</span>
+<span class="normal">389</span>
+<span class="normal">390</span>
+<span class="normal">391</span>
+<span class="normal">392</span>
+<span class="normal">393</span>
+<span class="normal">394</span>
+<span class="normal">395</span>
+<span class="normal">396</span>
 <span class="normal">397</span>
 <span class="normal">398</span>
 <span class="normal">399</span>
@@ -5764,17 +5756,7 @@ inferred from the behavioralParadigm column.</p>
 <span class="normal">416</span>
 <span class="normal">417</span>
 <span class="normal">418</span>
-<span class="normal">419</span>
-<span class="normal">420</span>
-<span class="normal">421</span>
-<span class="normal">422</span>
-<span class="normal">423</span>
-<span class="normal">424</span>
-<span class="normal">425</span>
-<span class="normal">426</span>
-<span class="normal">427</span>
-<span class="normal">428</span>
-<span class="normal">429</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_experience_level</span><span class="p">(</span><span class="n">behavioralParadigm</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Union</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">]:</span>
+<span class="normal">419</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_experience_level</span><span class="p">(</span><span class="n">behavioralParadigm</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Union</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Extract the experience level from the behavioralParadigm column.</span>
 
