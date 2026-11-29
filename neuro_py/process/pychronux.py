@@ -5,7 +5,7 @@ import nelpy as nel
 import numpy as np
 import pandas as pd
 from numba import njit
-from numpy.typing import NDArray
+from numpy.typing import ArrayLike, NDArray
 from scipy.signal.windows import dpss
 
 
@@ -302,7 +302,7 @@ def _point_fft(
     return spectrum, mean_count, count
 
 
-def _orient_tapers(tapers: NDArray[Any], n_samples: int) -> NDArray[Any]:
+def _orient_tapers(tapers: ArrayLike, n_samples: int) -> NDArray[Any]:
     """Orient supplied tapers as (samples, tapers)."""
     tapers = np.asarray(tapers)
     if tapers.ndim != 2:
