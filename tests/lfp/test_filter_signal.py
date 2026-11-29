@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from scipy.signal import firwin
 
 from neuro_py.lfp.spectral import filter_signal
 
@@ -64,6 +65,43 @@ def test_filter_signal_fir_with_nan_handling(sample_signal):
     # Assert that the first and last samples are NaN
     assert np.isnan(filt_sig[:10]).all()
     assert np.isnan(filt_sig[-10:]).all()
+
+
+def test_fir_masks_time_edges_on_every_channel() -> None:
+    sig = np.arange(24, dtype=float).reshape(2, 12)
+    spec = dict(fs=100, pass_type="lowpass", f_range=10, n_seconds=0.05)
+
+    masked = filter_signal(sig, **spec)
+    unmasked = filter_signal(sig, **spec, remove_edges=False)
+
+    assert np.isnan(masked[:, :2]).all()
+    assert np.isnan(masked[:, -2:]).all()
+    np.testing.assert_allclose(masked[:, 2:-2], unmasked[:, 2:-2])
+
+
+@pytest.mark.parametrize("n_channels", [None, 2])
+def test_fir_preserves_sample_count_when_kernel_is_longer_than_signal(
+    n_channels: int | None,
+) -> None:
+    sig = np.array([0.0, 1.0, 0.0])
+    expected = firwin(7, 0.2)[2:5]
+    if n_channels is not None:
+        sig = np.stack([sig, 2 * sig])
+        expected = np.stack([expected, 2 * expected])
+
+    filtered = filter_signal(
+        sig, 100, "lowpass", 10, n_seconds=0.07, remove_edges=False
+    )
+
+    np.testing.assert_allclose(filtered, expected)
+
+
+def test_one_tap_fir_has_no_edges_to_mask() -> None:
+    sig = np.arange(12, dtype=float).reshape(2, 6)
+
+    filtered = filter_signal(sig, 100, "lowpass", 10, n_seconds=0.01)
+
+    np.testing.assert_array_equal(filtered, sig)
 
 
 def test_filter_signal_invalid_pass_type(sample_signal):

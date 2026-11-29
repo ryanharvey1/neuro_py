@@ -6,6 +6,36 @@ import pytest
 from neuro_py.stats import circ_stats
 
 
+@pytest.mark.parametrize("axis", [1, -1])
+@pytest.mark.parametrize("paired", [False, True])
+def test_center_broadcasts_circular_mean_along_requested_axis(
+    axis: int, paired: bool
+) -> None:
+    first = np.array([[0.1, 0.4, 0.8], [1.2, 1.3, 1.4]])
+    arrays = (first, first + 2.2) if paired else (first,)
+
+    centered = circ_stats.center(*arrays, axis=axis)
+    centered_arrays = centered if paired else (centered,)
+
+    for actual, source in zip(centered_arrays, arrays):
+        mean = np.angle(np.exp(1j * source).mean(axis=axis, keepdims=True))
+        np.testing.assert_allclose(actual, (source - mean) % (2 * np.pi))
+
+
+@pytest.mark.parametrize("axis", [1, -2])
+def test_nd_bootstrap_preserves_singleton_axes_and_pairing(
+    axis: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = np.arange(3).reshape(1, 3, 1)
+    indices = np.array([2, 2, 0])
+    monkeypatch.setattr(np.random, "randint", lambda high, size: indices)
+
+    left, right = next(circ_stats.nd_bootstrap([first, first + 10], 1, axis=axis))
+
+    np.testing.assert_array_equal(left, [[[2], [2], [0]]])
+    np.testing.assert_array_equal(right, left + 10)
+
+
 @pytest.mark.parametrize("axial_correction", [2, 3, 4])
 @pytest.mark.parametrize("spread", [0.3, 1.2])
 def test_axial_mean_ci_uses_concentration_of_equivalent_directions(

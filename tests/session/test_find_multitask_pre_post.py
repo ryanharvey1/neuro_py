@@ -34,6 +34,35 @@ def test_find_pre_task_post_finds_shifted_pattern():
     assert indices == [1, 2, 3]
 
 
+def test_novel_epoch_selection_uses_row_positions_and_keeps_metadata() -> None:
+    epochs = pd.DataFrame(
+        {
+            "environment": ["sleep", "maze", "sleep", "novel_maze", "sleep"],
+            "behavioralParadigm": ["novel", "familiar", "rem", "novel", "nrem"],
+        },
+        index=[30, 20, 10, 40, 50],
+    )
+    original = epochs.copy()
+
+    selected = locate_epochs.find_pre_task_post_optimize_novel(epochs)
+
+    pd.testing.assert_frame_equal(selected, original.iloc[2:5].reset_index(drop=True))
+    pd.testing.assert_frame_equal(epochs, original)
+
+
+def test_final_novel_epoch_without_post_sleep_falls_back_to_complete_triplet() -> None:
+    epochs = pd.DataFrame(
+        {
+            "environment": ["sleep", "maze", "sleep", "novel_maze"],
+            "behavioralParadigm": [None, "familiar", None, "novel"],
+        }
+    )
+
+    selected = locate_epochs.find_pre_task_post_optimize_novel(epochs)
+
+    pd.testing.assert_frame_equal(selected, epochs.iloc[:3])
+
+
 def test_find_multitask_pre_post():
     # Example usage
     df1 = pd.DataFrame(
