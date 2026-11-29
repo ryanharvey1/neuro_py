@@ -347,6 +347,9 @@ def find_pre_task_post_optimize_novel(
     """
     Find pre-task-post epochs in the DataFrame, optimizing for novel epochs.
 
+    Prefer the first novel task when it is flanked by sleep epochs. Otherwise,
+    select the first complete pre-task-post sequence.
+
     Parameters
     ----------
     epoch_df : pd.DataFrame
@@ -364,33 +367,20 @@ def find_pre_task_post_optimize_novel(
     >>> epoch_df = loading.load_epoch(basepath)
     >>> epoch_df = find_pre_task_post_optimize_novel(epoch_df)
     """
-    # set sleep to nan
-    epoch_df.loc[epoch_df.environment == "sleep", "behavioralParadigm"] = np.nan
-    # Search for novel epochs
-    novel_mask = epoch_df.behavioralParadigm.isin(novel_indicators)
-    if novel_mask.any():
-        # Find the first novel epoch
-        idx = np.where(novel_mask)[0][0]
-        # Select the first novel epoch and the epochs before and after it
-        mask = np.hstack([idx - 1, idx, idx + 1])
-        # If any of the epochs are negative, skip (this means the novel epoch was the first epoch)
-        if any(mask < 0):
-            pass
-        else:
-            epoch_df_temp = epoch_df.loc[mask]
-            # Find pre task post epochs in this subset
-            idx = find_pre_task_post(epoch_df_temp.environment)
-            # If no pre task post epochs are found, skip
-            if idx is None or idx[0] is None:
-                pass
-            else:
-                epoch_df = epoch_df_temp.reset_index(drop=True)
-    # Find the first pre task post epoch in epoch_df, if the df was modified that will be used
+    sleep = epoch_df.environment.eq("sleep").fillna(False)
+    novel = epoch_df.behavioralParadigm.isin(novel_indicators) & ~sleep
+    positions = np.flatnonzero(novel.to_numpy(dtype=bool))
+    if positions.size and 0 < positions[0] < len(epoch_df) - 1:
+        position = positions[0]
+        candidate = epoch_df.iloc[position - 1 : position + 2]
+        candidate_mask, _ = find_pre_task_post(candidate.environment)
+        if candidate_mask is not None:
+            return candidate.reset_index(drop=True)
+
     idx, _ = find_pre_task_post(epoch_df.environment)
     if idx is None:
         return None
-    epoch_df = epoch_df.loc[idx].reset_index(drop=True)
-    return epoch_df
+    return epoch_df.loc[idx].reset_index(drop=True)
 
 
 def get_experience_level(behavioralParadigm: object) -> Union[int, float]:

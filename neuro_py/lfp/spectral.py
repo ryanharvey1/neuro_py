@@ -140,10 +140,13 @@ def filter_signal(
 
         # Apply the FIR filter
         if len(sig.shape) == 1:
-            sig_filt = np.convolve(sig, fir_coefs, mode="same")
+            sig_filt = signal.convolve(sig, fir_coefs, mode="same", method="direct")
         else:
             sig_filt = np.vstack(
-                [np.convolve(sig_, fir_coefs, mode="same") for sig_ in sig]
+                [
+                    signal.convolve(channel, fir_coefs, mode="same", method="direct")
+                    for channel in sig
+                ]
             )
 
     # IIR filter implementation
@@ -169,10 +172,10 @@ def filter_signal(
         raise ValueError("`filter_type` must be 'fir' or 'iir'.")
 
     # Optionally remove edges
-    if remove_edges and filter_type == "fir":
+    if remove_edges and filter_type == "fir" and kernel_len > 1:
         edge_len = kernel_len // 2
-        sig_filt[:edge_len] = np.nan
-        sig_filt[-edge_len:] = np.nan
+        sig_filt[..., :edge_len] = np.nan
+        sig_filt[..., -edge_len:] = np.nan
 
     return sig_filt
 

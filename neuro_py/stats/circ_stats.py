@@ -39,43 +39,32 @@ def nd_bootstrap(
     iterations : int
         Number of bootstrap iterations.
     axis : Union[int, None], optional
-        Bootstrapping is performed along this axis. If None, the data is flattened.
+        Axis to resample. If None, each array is flattened for sampling and
+        restored to its original shape afterward.
     strip_tuple_if_one : bool, optional
         If True, return a single array without tuple if only one data array is provided.
 
     Yields
     ------
-    Tuple[np.ndarray, ...]
-        Bootstrapped data arrays for each iteration.
+    np.ndarray or tuple of np.ndarray
+        Resampled arrays for each iteration, using the same indices for all arrays.
     """
-    data = list(data)
-    shape0 = data[0].shape
+    arrays = list(data)
+    shapes = [array.shape for array in arrays]
     if axis is None:
+        arrays = [array.ravel() for array in arrays]
         axis = 0
-        data = [d.ravel() for d in data]
+    # Index views directly so strided inputs need no contiguous copy per draw.
+    views = [np.moveaxis(array, axis, 0) for array in arrays]
+    size = views[0].shape[0]
 
-    n = len(data[0].shape)
-    K = len(data)
-    data0 = []
-
-    if axis is not None:
-        m = data[0].shape[axis]
-        to = tuple([axis]) + tuple(range(axis)) + tuple(range(axis + 1, n))
-        fro = tuple(range(1, axis + 1)) + (0,) + tuple(range(axis + 1, n))
-        for i in range(K):
-            data0.append(data[i].transpose(to))
-
-        for i in range(iterations):
-            idx = np.random.randint(m, size=(m,))
-            if len(data) == 1 and strip_tuple_if_one:
-                yield (
-                    data0[0][np.ix_(idx), ...].squeeze().transpose(fro).reshape(shape0)
-                )
-            else:
-                yield tuple(
-                    a[np.ix_(idx), ...].squeeze().transpose(fro).reshape(shape0)
-                    for a in data0
-                )
+    for _ in range(iterations):
+        indices = np.random.randint(size, size=(size,))
+        sample = tuple(
+            np.moveaxis(view[indices], 0, axis).reshape(shape)
+            for view, shape in zip(views, shapes)
+        )
+        yield sample[0] if len(sample) == 1 and strip_tuple_if_one else sample
 
 
 def mod2pi(f: Callable[..., Any]) -> Callable[..., Any]:
@@ -540,13 +529,13 @@ def center(
     Other Parameters
     ----------------
     axis : int, optional
-        The mean is computed along this dimension (default is None).
+        The mean is computed along this dimension. If None, flatten each array.
         **Must be used as a keyword argument!**
 
     Returns
     -------
-    tuple of np.ndarray
-        Tuple of centered data arrays.
+    np.ndarray or tuple of np.ndarray
+        Centered data, returned as an array for one input or a tuple for several.
     """
 
     axis = kwargs.pop("axis", None)
@@ -554,20 +543,8 @@ def center(
         axis = 0
         args = tuple(a.ravel() for a in args)
 
-    reshaper = tuple(
-        slice(None, None) if i != axis else np.newaxis
-        for i in range(len(args[0].shape))
-    )
-    if len(args) == 1:
-        return args[0] - mean(args[0], axis=axis)
-    else:
-        return tuple(
-            [
-                a - mean(a, axis=axis)[reshaper]
-                for a in args
-                if isinstance(a, np.ndarray)
-            ]
-        )
+    centered = tuple(a - np.expand_dims(mean(a, axis=axis), axis=axis) for a in args)
+    return centered[0] if len(centered) == 1 else centered
 
 
 def get_var(
