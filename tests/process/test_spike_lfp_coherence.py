@@ -142,6 +142,59 @@ def test_spike_lfp_coherogram_columns_match_standalone_window_estimates() -> Non
         np.testing.assert_allclose(gram.loc[:, start + 1], window.Coherence)
 
 
+@pytest.mark.parametrize("native", [False, True])
+@pytest.mark.parametrize("inside", [False, True])
+@pytest.mark.parametrize("n_samples", [12, 30])
+def test_overlapping_spike_lfp_windows_use_half_open_sample_bounds(
+    native: bool, inside: bool, n_samples: int
+) -> None:
+    fs = 10
+    timestamps = np.arange(n_samples) / fs
+    signal = np.cos(np.arange(len(timestamps)))
+    lfp = (
+        nel.AnalogSignalArray(signal, fs=fs, abscissa_vals=timestamps)
+        if native
+        else signal
+    )
+    event = np.nextafter(1.2, -np.inf) if inside else 1.2
+
+    gram = px.mtcohgramcpt(lfp, np.array([event]), fs, [0, 5], movingwin=(0.8, 0.1))
+
+    assert gram.attrs["windows_s"][4] == [0.4, 1.2]
+    assert gram.attrs["n_spikes"][4] == int(inside)
+    assert gram.iloc[:, 4].notna().tolist() == [inside] * len(gram.index)
+
+
+def test_native_spike_lfp_terminal_boundary_uses_untrimmed_clock() -> None:
+    fs = 10
+    time = np.arange(12) / fs
+    lfp = nel.AnalogSignalArray(np.cos(time), fs=fs, abscissa_vals=time)
+
+    gram = px.mtcohgramcpt(
+        lfp,
+        np.array([1.2]),
+        fs,
+        [0, 5],
+        movingwin=(0.8, 0.1),
+        time_support=[0.2, 1.5],
+    )
+
+    assert gram.attrs["windows_s"][-1] == [0.4, 1.2]
+    assert gram.attrs["n_spikes"][-1] == 0
+    assert gram.iloc[:, -1].isna().all()
+
+
+def test_spike_lfp_keeps_spike_when_local_time_rounds_to_window_stop() -> None:
+    event = np.nextafter(1.0, -np.inf)
+    gram = px.mtcohgramcpt(
+        np.cos(np.arange(20)), np.array([event]), 10, [0, 5], movingwin=(0.7, 0.1)
+    )
+
+    assert gram.attrs["windows_s"][3] == [0.3, 1.0]
+    assert gram.attrs["n_spikes"][3] == 1
+    assert gram.iloc[:, 3].notna().all()
+
+
 def test_spike_lfp_coherogram_tracks_a_transient_coupled_epoch() -> None:
     fs = 128
     duration = 48

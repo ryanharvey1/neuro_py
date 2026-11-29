@@ -62,6 +62,20 @@ def test_dpsschk():
     )
 
 
+@pytest.mark.parametrize("samples_first", [False, True])
+def test_continuous_spectrum_accepts_precomputed_dpss_bank(samples_first: bool) -> None:
+    fs = 64
+    signal = np.cos(2 * np.pi * 8 * np.arange(2 * fs) / fs)
+    bank = dpss(len(signal), 2.5, 4)
+    if samples_first:
+        bank = bank.T
+
+    actual = px.mtspectrumc(signal, fs, [0, 20], tapers=bank)
+    expected = px.mtspectrumc(signal, fs, [0, 20], tapers=(2.5, 4))
+
+    pd.testing.assert_series_equal(actual, expected)
+
+
 def test_get_tapers():
     N = 256
     bandwidth = 4.0

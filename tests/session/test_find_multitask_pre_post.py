@@ -4,6 +4,22 @@ import pandas as pd
 from neuro_py.session import locate_epochs
 
 
+def test_compress_repeated_epochs_keeps_distant_runs_separate() -> None:
+    epochs = pd.DataFrame(
+        {
+            "environment": ["pre"] + ["track"] * 1999 + ["post"] * 2,
+            "startTime": np.arange(2002),
+            "stopTime": np.arange(1, 2003),
+        }
+    )
+
+    compressed = locate_epochs.compress_repeated_epochs(epochs)
+
+    assert compressed["environment"].tolist() == ["pre", "track", "post"]
+    assert compressed["startTime"].tolist() == [0, 1, 2000]
+    assert compressed["stopTime"].tolist() == [1, 2000, 2002]
+
+
 def test_find_pre_task_post_accepts_list_input():
     mask, indices = locate_epochs.find_pre_task_post(["sleep", "maze", "sleep"])
 

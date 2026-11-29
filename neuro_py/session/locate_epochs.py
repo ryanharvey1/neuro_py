@@ -61,7 +61,9 @@ def find_pre_task_post(
     return None, None
 
 
-def compress_repeated_epochs(epoch_df, epoch_name=None):
+def compress_repeated_epochs(
+    epoch_df: pd.DataFrame, epoch_name: str | None = None
+) -> pd.DataFrame:
     """
     Compress repeated epochs in an epoch DataFrame. If consecutive epochs have the same name,
     they will be combined into a single epoch with the earliest startTime and the latest stopTime.
@@ -124,10 +126,10 @@ def compress_repeated_epochs(epoch_df, epoch_name=None):
                         else:
                             break
 
-    for i in range(len(match)):
-        if np.isnan(match[i]):
-            # make nans large numbers that are unlikely to be real epoch
-            match[i] = (i + 1) * 2000
+    # Repeated runs use nonnegative row indices. Give singletons distinct
+    # negative IDs so they cannot collide with any run.
+    unmatched = np.isnan(match)
+    match[unmatched] = -np.flatnonzero(unmatched) - 1
 
     # iter through each epoch indicator to get start and stop
     results = pd.DataFrame()

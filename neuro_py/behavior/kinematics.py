@@ -77,7 +77,7 @@ def get_speed(
     --------
     >>> position = np.array([0, 1, 4, 9, 16])
     >>> get_speed(position)
-    array([1.41421356, 2.82842712, 5.65685425, 8.48528137, 9.89949494])
+    array([1., 2., 4., 6., 7.])
 
     >>> position = np.array([[0, 0], [1, 1], [4, 4], [9, 9], [16, 16]])
     >>> time = np.array([0, 1, 2, 3, 4])
@@ -85,4 +85,6 @@ def get_speed(
     array([1.41421356, 2.82842712, 5.65685425, 8.48528137, 9.89949494])
     """
     velocity = get_velocity(position, time=time)
+    if velocity.ndim == 1:
+        return np.abs(velocity)
     return np.sqrt(np.sum(velocity**2, axis=1))

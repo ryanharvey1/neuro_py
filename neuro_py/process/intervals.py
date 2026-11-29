@@ -15,18 +15,41 @@ else:
     from numba import prange
 
 
+def _wrap_common_epoch_shift(
+    intervals: NDArray[np.float64], start: float, stop: float
+) -> NDArray[np.float64]:
+    """Choose a circular cut between sorted intervals so none are split."""
+    starts = intervals[:, 0]
+    prior_stops = np.maximum.accumulate(intervals[:, 1])[:-1]
+    safe_cuts = prior_stops <= starts[1:]
+    if not np.any(safe_cuts):
+        return intervals + (start - starts[0])
+
+    left, right = prior_stops[safe_cuts], starts[1:][safe_cuts]
+    widths = right - left
+    total = widths.sum()
+    if total > 0:
+        gap = np.random.choice(len(widths), p=widths / total)
+        cut = np.random.uniform(left[gap], right[gap])
+    else:
+        cut = np.random.choice(left)
+
+    shifted = intervals - cut
+    shifted[starts < cut] += stop - start
+    return np.clip(shifted + start, start, stop)
+
+
 def randomize_epochs(
     epoch: EpochArray,
     randomize_each: bool = True,
     start_stop: Optional[NDArray[Any]] = None,
 ) -> EpochArray:
     """
-    Randomly shifts the epochs of a EpochArray object and wraps them around the original time boundaries.
+    Randomly shift epochs within the observation bounds.
 
-    This method takes a EpochArray object as input, and can either randomly shift each epoch by a different amount
-    (if `randomize_each` is True) or shift all the epochs by the same amount (if `randomize_each` is False).
-    In either case, the method wraps the shifted epochs around the original time boundaries to make sure they remain
-    within the original time range. It then returns the modified EpochArray object.
+    A common shift uses circular wrapping when only one translation fits.
+    The wrap point is chosen between intervals to preserve their lengths
+    and count. If no such point exists, use the single possible translation.
 
     Parameters
     ----------
@@ -36,7 +59,7 @@ def randomize_epochs(
         If True, each epoch will be shifted by a different random amount.
         If False, all the epochs will be shifted by the same random amount. Defaults to True.
     start_stop : array, optional
-        If not None, time support will be taken from start_stop
+        Observation bounds. Defaults to the time span of the input epochs.
 
     Returns
     -------
@@ -53,10 +76,12 @@ def randomize_epochs(
         return intervals
 
     new_epochs = epoch.copy()
+    if new_epochs.isempty:
+        return new_epochs
 
     if start_stop is None:
         start = new_epochs.start
-        stop = new_epochs.stop
+        stop = new_epochs.stop if randomize_each else np.max(new_epochs.data[:, 1])
     else:
         start, stop = start_stop
 
@@ -79,12 +104,16 @@ def randomize_epochs(
         if min_shift > max_shift:
             raise ValueError("start_stop must fully cover epoch intervals")
 
-        random_shift = np.random.uniform(min_shift, max_shift)
-        new_epochs._data = wrap_intervals((new_epochs.data + random_shift), start, stop)
+        if min_shift == max_shift:
+            new_epochs._data = _wrap_common_epoch_shift(new_epochs.data, start, stop)
+        else:
+            random_shift = np.random.uniform(min_shift, max_shift)
+            new_epochs._data = wrap_intervals(
+                new_epochs.data + random_shift, start, stop
+            )
 
-    if not new_epochs.isempty:
-        if np.any(new_epochs.data[:, 1] - new_epochs.data[:, 0] < 0):
-            raise ValueError("start must be less than or equal to stop")
+    if np.any(new_epochs.data[:, 1] < new_epochs.data[:, 0]):
+        raise ValueError("start must be less than or equal to stop")
 
     new_epochs._sort()
 

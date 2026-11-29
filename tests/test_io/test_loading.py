@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import scipy.io as sio
+from numpy.typing import NDArray
 
 from neuro_py.io.loading import (
     LFPLoader,
@@ -119,7 +120,18 @@ def test_load_trials_current_standard():
         assert result["trialsID"].tolist() == ["A", "B", "C"]
 
 
-def test_load_animal_behavior_basic():
+@pytest.mark.parametrize(
+    "trials",
+    [
+        np.array([[1.0, 2.0]]),
+        {"start": np.array([1.0]), "stop": np.array([2.0])},
+        {"starts": np.array([1.0]), "stops": np.array([2.0])},
+    ],
+    ids=["interval_matrix", "start_stop", "starts_stops"],
+)
+def test_load_animal_behavior_basic(
+    trials: NDArray[np.float64] | dict[str, NDArray[np.float64]],
+) -> None:
     """Test basic successful loading of animal behavior data."""
     with tempfile.TemporaryDirectory() as temp_dir:
         basepath = os.path.join(temp_dir, "session_behavior")
@@ -133,7 +145,7 @@ def test_load_animal_behavior_basic():
                 "z": np.array([0.0, 0.0, 0.0, 0.0]),
             },
             "linearized": np.array([0.0, 1.0, 2.0, 3.0]),
-            "trials": np.array([[1.0, 2.0]]),
+            "trials": trials,
             "states": np.array([[0, 1], [1, 0], [0, 1], [1, 0]]),
         }
 
@@ -175,8 +187,7 @@ def test_load_animal_behavior_basic():
         assert "states" not in df.columns
         assert (df["epochs"] == "task").all()
         assert (df["environment"] == "box").all()
-        if "trials" in df.columns:
-            assert df.loc[df["time"].between(1.0, 2.0), "trials"].eq(0).all()
+        np.testing.assert_array_equal(df["trials"], [np.nan, 0, 0, np.nan])
 
 
 def test_load_animal_behavior_filters_random_fields():
