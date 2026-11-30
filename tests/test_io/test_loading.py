@@ -4251,3 +4251,61 @@ def test_loadXML_parses_basic_fields():
         assert fs == 1250
         assert fs_dat == 20000
         assert shank_to_channel == {0: [0, 1], 1: [2, 3]}
+
+
+def test_load_events_curation_is_opt_in_and_consistent(tmp_path):
+    basepath = str(tmp_path / "session")
+    create_temp_mat_file(
+        basepath,
+        {
+            "session.my_events.events.mat": {
+                "my_events": {
+                    "timestamps": np.array([[1.0, 2.0], [3.0, 5.0], [7.0, 8.0]]),
+                    "peaks": np.array([1.5, 4.0, 7.5]),
+                    "amplitude": np.array([10.0, 20.0, 30.0]),
+                    "flagged": np.array([2]),
+                    "added": np.array([10.0]),
+                }
+            }
+        },
+    )
+    raw = load_events(basepath, "my_events", load_pandas=True)
+    assert raw["starts"].tolist() == [1.0, 3.0, 7.0]
+    curated = load_events(
+        basepath, "my_events", load_pandas=True, exclude_flagged=True, manual_events=True
+    )
+    assert curated["starts"].tolist() == [1.0, 7.0, 9.5]
+    assert curated["stops"].tolist() == [2.0, 8.0, 10.5]
+    assert curated["peaks"].tolist() == [1.5, 7.5, 10.0]
+    assert curated["amplitude"].iloc[:2].tolist() == [10.0, 30.0]
+    assert np.isnan(curated["amplitude"].iloc[2])
+    epochs = load_events(basepath, "my_events", exclude_flagged=True, manual_events=True)
+    np.testing.assert_allclose(epochs.data, curated[["starts", "stops"]].to_numpy())
+
+
+def test_load_events_single_event_and_no_duration_for_manual(tmp_path):
+    basepath = str(tmp_path / "session")
+    create_temp_mat_file(
+        basepath,
+        {
+            "session.my_events.events.mat": {
+                "my_events": {
+                    "timestamps": np.array([[1.0, 2.0]]),
+                    "peaks": np.array([1.5]),
+                    "flagged": np.array([1]),
+                    "added": np.array([5.0]),
+                }
+            }
+        },
+    )
+    raw = load_events(basepath, "my_events", load_pandas=True)
+    assert raw["peaks"].tolist() == [1.5]
+    with pytest.warns(UserWarning, match="without an existing event duration"):
+        curated = load_events(
+            basepath,
+            "my_events",
+            load_pandas=True,
+            exclude_flagged=True,
+            manual_events=True,
+        )
+    assert curated.empty
