@@ -24,25 +24,31 @@ def test_repeated_phase_display_preserves_values_and_missing_edges() -> None:
         np.testing.assert_array_equal(display_posterior[take], posterior)
 
 
-def test_phase_grid_reuses_exact_scoring_windows_without_extrapolation() -> None:
+def test_phase_grid_reuses_scoring_windows_and_decodes_across_boundaries() -> None:
     cycles = np.array([[1.0, 1.1], [2.0, 2.15]])
     config = ThetaSequenceConfig()
-    phase, left, right, supported = _phase_windows(cycles, config)
+    phase, left, right = _phase_windows(cycles, config)
     assert len(phase) == 25
     assert np.diff(phase) == pytest.approx(np.full(24, 360 / 25))
     for i, (start, stop) in enumerate(cycles):
         native_left, native_right = _windows(start, stop, config)
         centers = ((native_left + native_right) / 2 - start) / (stop - start)
-        requested = phase[supported[i]] / 360
-        expected = np.abs(centers[:, None] - requested).argmin(axis=0)
-        np.testing.assert_array_equal(left[i, supported[i]], native_left[expected])
-        np.testing.assert_array_equal(right[i, supported[i]], native_right[expected])
-        assert not supported[i, 0] and not supported[i, -1]
-        assert ((requested >= centers[0]) & (requested <= centers[-1])).all()
+        requested = phase / 360
+        inside = (requested >= centers[0] - 1e-10) & (requested <= centers[-1] + 1e-10)
+        expected = np.abs(centers[:, None] - requested[inside]).argmin(axis=0)
+        np.testing.assert_array_equal(left[i, inside], native_left[expected])
+        np.testing.assert_array_equal(right[i, inside], native_right[expected])
+        assert left[i, 0] < start < right[i, 0]
+        assert left[i, -1] < stop < right[i, -1]
+        grid_index = (left[i] - start) / config.bin_step_s
+        np.testing.assert_allclose(grid_index, np.rint(grid_index), atol=1e-10)
+        np.testing.assert_allclose(right[i] - left[i], config.bin_width_s)
 
 
 @pytest.mark.parametrize("dimensions", [1, 2])
-def test_phase_average_preserves_mass_and_missing_phase_edges(dimensions: int) -> None:
+def test_phase_average_preserves_mass_through_supported_boundaries(
+    dimensions: int,
+) -> None:
     config = ThetaSequenceConfig()
     t = np.arange(0, 4, 0.01)
     xy = t * 25 if dimensions == 1 else np.column_stack((t * 25, t * 4))
@@ -50,18 +56,12 @@ def test_phase_average_preserves_mass_and_missing_phase_edges(dimensions: int) -
     cycles = np.array([[1.0, 1.1], [2.0, 2.12], [3.0, 3.2]])
     decoder = ThetaSequenceDecoder(t, xy, spikes, config=config)
     edges = np.arange(-150.0, 151.0, 5.0)
-    phase, count, (ahead, lateral, joint, rate, error) = _cycle_phase_average(
+    _, count, (ahead, lateral, joint, rate, error) = _cycle_phase_average(
         decoder, cycles, config, edges, spikes
     )
     assert count == len(cycles)
     valid = np.isfinite(error)
-    assert not valid[[0, -1]].any()
-    assert valid[len(phase) // 2]
-    assert np.isnan(rate[[0, -1]]).all()
-    _, _, _, supported = _phase_windows(cycles, config)
-    minority = supported.sum(axis=0) == 1
-    assert minority.any()
-    assert np.isnan(rate[minority]).all() and np.isnan(ahead[minority]).all()
+    assert valid.all() and np.isfinite(rate).all()
     np.testing.assert_allclose(ahead[valid].sum(axis=1), 1)
     if dimensions == 2:
         assert lateral is not None and joint is not None
@@ -69,3 +69,18 @@ def test_phase_average_preserves_mass_and_missing_phase_edges(dimensions: int) -
         np.testing.assert_allclose(joint[valid].sum(axis=1), lateral[valid])
     else:
         assert lateral is None and joint is None
+
+
+def test_boundary_window_requires_running_support() -> None:
+    config = ThetaSequenceConfig()
+    t = np.arange(0, 4, 0.01)
+    spikes = [t[::2], t[::3]]
+    decoder = ThetaSequenceDecoder(t, t * 25, spikes, config=config)
+    cycles = np.array([[0.0, 0.12]])
+    edges = np.arange(-150.0, 151.0, 5.0)
+    _, count, (ahead, _, _, rate, _) = _cycle_phase_average(
+        decoder, cycles, config, edges, spikes
+    )
+    assert count == 1
+    assert np.isnan(ahead[0]).all() and np.isnan(rate[0])
+    assert np.isfinite(ahead[-1]).all() and np.isfinite(rate[-1])

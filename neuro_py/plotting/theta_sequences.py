@@ -22,20 +22,18 @@ from neuro_py.lfp import get_theta_channel
 from neuro_py.plotting.replay import plot_2d_replay
 
 _Float = NDArray[np.float64]
-_Bool = NDArray[np.bool_]
 _PHASE_BOUNDARIES = (0, 360, 720, 1080)
 
 
 def _phase_windows(
     cycles: _Float, config: ThetaSequenceConfig
-) -> tuple[_Float, _Float, _Float, _Bool]:
-    """Select the nearest scored window for each display phase within support."""
+) -> tuple[_Float, _Float, _Float]:
+    """Select scoring windows and extend their grid across phase boundaries."""
     durations = cycles[:, 1] - cycles[:, 0]
     n_phase = max(1, round(float(np.median(durations)) / config.bin_step_s))
     phase = (np.arange(n_phase, dtype=float) + 0.5) / n_phase
     left = np.empty((len(cycles), n_phase))
     right = np.empty_like(left)
-    supported = np.empty(left.shape, dtype=bool)
     for i, ((start, stop), duration) in enumerate(zip(cycles, durations)):
         starts, stops = _windows(start, stop, config)
         centers = ((starts + stops) / 2 - start) / duration
@@ -44,9 +42,15 @@ def _phase_windows(
         nearest = np.where(
             phase - centers[before] <= centers[after] - phase, before, after
         )
-        left[i], right[i] = starts[nearest], stops[nearest]
-        supported[i] = (phase >= centers[0] - 1e-10) & (phase <= centers[-1] + 1e-10)
-    return 360 * phase, left, right, supported
+        inside = (phase >= centers[0] - 1e-10) & (phase <= centers[-1] + 1e-10)
+        # Continue the same grid for the display, including windows that cross
+        # a saved cycle boundary. The decoder still checks running support.
+        step = config.bin_step_s
+        width = config.bin_width_s
+        extended = start + step * np.rint((phase * duration - width / 2) / step)
+        left[i] = np.where(inside, starts[nearest], extended)
+        right[i] = np.where(inside, stops[nearest], extended + width)
+    return 360 * phase, left, right
 
 
 def _posterior_norm(mass: _Float) -> PowerNorm:
@@ -532,10 +536,10 @@ def _cycle_phase_average(
     edges: _Float,
     firing_units: Sequence[_Float],
 ) -> tuple[_Float, int, tuple[_Float, _Float | None, _Float | None, _Float, _Float]]:
-    """Average native scoring windows in tracked-position and travel coordinates."""
+    """Average continuous decode windows by phase in travel coordinates."""
     if not len(cycles):
         raise ValueError("No scorable theta cycles to average")
-    degrees, starts, stops, in_phase = _phase_windows(cycles, config)
+    degrees, starts, stops = _phase_windows(cycles, config)
     n_time, n_grid = len(degrees), len(edges) - 1
     dimensions = len(decoder.spatial_axes)
     ahead = np.zeros((n_time, n_grid))
@@ -558,13 +562,12 @@ def _cycle_phase_average(
         decoded = decoder.decode_windows(
             lower, upper, reference_s=cycles[batch].mean(axis=1)[:, None]
         )
-        heading = decoded.travel_direction[:, 0]
-        supported = in_phase[batch] & decoded.supported
-        keep = supported.any(axis=1) & np.isfinite(heading).all(axis=1)
+        heading = decoded.travel_direction[:, n_time // 2]
+        keep = np.isfinite(heading).all(axis=1)
         posterior = decoded.posterior.reshape(len(lower), n_time, -1)[keep]
         occupancy = (posterior > 0).any(axis=(0, 1))
         coords = grid[occupancy]
-        valid = supported[keep]
+        valid = decoded.supported[keep]
         firing = np.searchsorted(pooled, upper[keep]) - np.searchsorted(
             pooled, lower[keep]
         )
