@@ -15,6 +15,7 @@ from matplotlib.patches import Circle
 from numpy.typing import NDArray
 from scipy.io import loadmat
 from scipy.signal import butter, sosfiltfilt
+from scipy.spatial.distance import cdist
 
 from neuro_py.ensemble import ThetaSequenceConfig, ThetaSequenceDecoder
 from neuro_py.io.loading import load_extracellular_metadata, loadLFP
@@ -669,10 +670,19 @@ def _plot_board_traversal(
     lfp_ax.set_ylabel("LFP (ADC counts)")
     lfp_ax.legend(loc="upper right", ncols=2, fontsize=8, frameon=False)
 
-    peaks = (decoder.place_field_peaks(ref) - origin) @ direction
+    track = (t >= start) & (t <= stop)
+    route = xy[track & np.isfinite(xy).all(axis=1)]
+    distance = cdist(grid, route).min(axis=1)
+    corridor = (distance <= 12).reshape(
+        tuple(len(axis) for axis in decoder.spatial_axes)
+    )
+    field_peaks = decoder.place_field_peaks(ref, spatial_mask=corridor)
+    if not np.isfinite(field_peaks).any():
+        field_peaks = decoder.place_field_peaks(ref)
+    peaks = (field_peaks - origin) @ direction
     spike_rows = [
         spikes[i][(spikes[i] >= start) & (spikes[i] < stop)] - start
-        for i in np.argsort(peaks)
+        for i in np.argsort(peaks, kind="stable")
     ]
     active = [row for row in spike_rows if len(row)]
     raster.eventplot(active, color="#1c2332", linewidths=0.8, linelengths=1.65)
@@ -686,7 +696,6 @@ def _plot_board_traversal(
         shading="nearest",
         vmax=float(np.nanquantile(mass, 0.993)),
     )
-    track = (t >= start) & (t <= stop)
     position_ax.plot(
         t[track] - start,
         (xy[track] - origin) @ direction,

@@ -138,6 +138,29 @@ def test_continuous_windows_preserve_tracking_gaps_and_empty_bins(
     assert fitted.place_field_peaks(2).shape == (len(spikes), 1)
 
 
+def test_place_field_peaks_can_be_restricted_to_sampled_2d_bins(
+    linear_session: tuple,
+) -> None:
+    t, x, spikes, _, config = linear_session
+    decoder = ThetaSequenceDecoder(
+        t, np.column_stack((x, x * 0.4)), spikes, config=config
+    )
+    global_peaks = decoder.place_field_peaks(2.0)
+    assert len(np.unique(global_peaks, axis=0)) > 1
+    x_axis, y_axis = decoder.spatial_axes
+    peak_x, peak_y = global_peaks[0]
+    mask = (x_axis[:, None] == peak_x) & (y_axis[None, :] == peak_y)
+    local_peaks = decoder.place_field_peaks(2.0, spatial_mask=mask)
+    np.testing.assert_array_equal(
+        local_peaks, np.tile([peak_x, peak_y], (len(spikes), 1))
+    )
+    assert np.isnan(
+        decoder.place_field_peaks(2.0, spatial_mask=np.zeros_like(mask))
+    ).all()
+    with pytest.raises(ValueError, match="spatial_mask"):
+        decoder.place_field_peaks(2.0, spatial_mask=mask.ravel())
+
+
 def test_continuous_windows_cannot_mix_held_out_blocks(linear_session: tuple) -> None:
     t, x, spikes, _, config = linear_session
     fitted = ThetaSequenceDecoder(

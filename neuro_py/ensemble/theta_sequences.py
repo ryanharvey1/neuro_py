@@ -853,26 +853,42 @@ class ThetaSequenceDecoder:
             signs = np.nan_to_num(np.sign(direction[:, 0])).astype(np.int64)
         return fold, signs, direction
 
-    def place_field_peaks(self, reference_s: float) -> _Float:
+    def place_field_peaks(
+        self, reference_s: float, *, spatial_mask: ArrayLike | None = None
+    ) -> _Float:
         """Return the position of each unit's rate-map peak.
 
         Parameters
         ----------
         reference_s : float
             Timestamp in seconds selecting the spatial map and, in 1D, travel direction.
+        spatial_mask : array_like of bool, optional
+            Restrict the peak search to these positions. The shape must match
+            `spatial_axes` in x[, y] order.
 
         Returns
         -------
         ndarray
-            Shape (n_units, n_dimensions), in centimeters. Missing maps yield NaNs.
+            Shape (n_units, n_dimensions), in centimeters. Missing maps or
+            masks with no sampled positions yield NaNs.
         """
         if not np.isfinite(reference_s):
             raise ValueError("The reference timestamp must be finite")
         fold, sign, _ = self._map_keys(np.array([reference_s]))
         model = self._maps.get((fold[0], sign[0]))
+        mask = None if spatial_mask is None else np.asarray(spatial_mask, dtype=bool)
+        if mask is not None and mask.shape != tuple(
+            len(axis) for axis in self.spatial_axes
+        ):
+            raise ValueError("spatial_mask must match the decoder's spatial axes")
         if model is None:
             return np.full((len(self._spikes), self._xy.shape[1]), np.nan)
-        return model.coordinates[np.argmax(model.log_rates, axis=1)]
+        if mask is None:
+            return model.coordinates[np.argmax(model.log_rates, axis=1)]
+        keep = mask.ravel()[model.mask]
+        if not keep.any():
+            return np.full((len(self._spikes), self._xy.shape[1]), np.nan)
+        return model.coordinates[keep][np.argmax(model.log_rates[:, keep], axis=1)]
 
     def decode_windows(
         self,
