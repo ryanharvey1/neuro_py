@@ -16,41 +16,23 @@ from scipy.io import loadmat
 from scipy.signal import butter, sosfiltfilt
 
 from neuro_py.ensemble import ThetaSequenceConfig, ThetaSequenceDecoder
-from neuro_py.ensemble.theta_sequences import _windows
 from neuro_py.io.loading import load_extracellular_metadata, loadLFP
 from neuro_py.lfp import get_theta_channel
 from neuro_py.plotting.replay import plot_2d_replay
 
 _Float = NDArray[np.float64]
-_PHASE_BOUNDARIES = (0, 360, 720, 1080)
+_THETA_CONTEXT_S = 0.180
 
 
-def _phase_windows(
+def _time_windows(
     cycles: _Float, config: ThetaSequenceConfig
 ) -> tuple[_Float, _Float, _Float]:
-    """Select scoring windows and extend their grid across phase boundaries."""
-    durations = cycles[:, 1] - cycles[:, 0]
-    n_phase = max(1, round(float(np.median(durations)) / config.bin_step_s))
-    phase = (np.arange(n_phase, dtype=float) + 0.5) / n_phase
-    left = np.empty((len(cycles), n_phase))
-    right = np.empty_like(left)
-    for i, ((start, stop), duration) in enumerate(zip(cycles, durations)):
-        starts, stops = _windows(start, stop, config)
-        centers = ((starts + stops) / 2 - start) / duration
-        after = np.searchsorted(centers, phase).clip(0, len(centers) - 1)
-        before = np.maximum(after - 1, 0)
-        nearest = np.where(
-            phase - centers[before] <= centers[after] - phase, before, after
-        )
-        inside = (phase >= centers[0] - 1e-10) & (phase <= centers[-1] + 1e-10)
-        # Continue the same grid for the display, including windows that cross
-        # a saved cycle boundary. The decoder still checks running support.
-        step = config.bin_step_s
-        width = config.bin_width_s
-        extended = start + step * np.rint((phase * duration - width / 2) / step)
-        left[i] = np.where(inside, starts[nearest], extended)
-        right[i] = np.where(inside, stops[nearest], extended + width)
-    return 360 * phase, left, right
+    """Extend the fixed-step scoring grid on either side of each saved peak."""
+    step, width = config.bin_step_s, config.bin_width_s
+    half_steps = round(_THETA_CONTEXT_S / step)
+    indices = np.arange(-half_steps, half_steps + 1, dtype=np.float64)
+    starts = cycles[:, :1] + step * (indices - width / (2 * step))
+    return 1000 * step * indices, starts, starts + width
 
 
 def _posterior_norm(mass: _Float) -> PowerNorm:
@@ -58,21 +40,9 @@ def _posterior_norm(mass: _Float) -> PowerNorm:
     return PowerNorm(gamma=0.72, vmin=0, vmax=0.9 * float(np.nanmax(mass)))
 
 
-def _repeat_phase_average(
-    phase: _Float, *profiles: _Float
-) -> tuple[_Float, tuple[_Float, ...]]:
-    """Repeat a single-cycle average along an unwrapped phase axis."""
-    starts = _PHASE_BOUNDARIES[:-1]
-    return np.concatenate([phase + start for start in starts]), tuple(
-        np.concatenate((profile,) * len(starts), axis=0) for profile in profiles
-    )
-
-
-def _format_repeated_phase_axis(ax: Axes) -> None:
-    ax.set_xlim(_PHASE_BOUNDARIES[0], _PHASE_BOUNDARIES[-1])
-    ax.set_xticks(_PHASE_BOUNDARIES)
-    for boundary in _PHASE_BOUNDARIES[1:-1]:
-        ax.axvline(boundary, color="0.65", lw=0.65, ls=":")
+def _format_triggered_axis(ax: Axes, time_ms: _Float) -> None:
+    ax.set_xlim(time_ms[0], time_ms[-1])
+    ax.axvline(0, color="#ed5a50", lw=0.75, alpha=0.9)
 
 
 def _choose_linear_example(
@@ -142,7 +112,7 @@ def plot_theta_sequence_linear(
     export_pdf: bool = False,
     cmap: str = "magma",
 ) -> None:
-    """Save a linear-track traversal and a saved-cycle phase average.
+    """Save a linear-track traversal and a saved-peak-triggered average.
 
     Parameters
     ----------
@@ -172,7 +142,7 @@ def plot_theta_sequence_linear(
     export_pdf : bool, optional
         Save a PDF alongside the figure.
     cmap : str, optional
-        Matplotlib colormap for the phase-averaged posterior.
+        Matplotlib colormap for the triggered mean posterior.
     """
     basepath = Path(basepath)
     t, x, unit_spikes = timestamps, position.ravel(), spike_times
@@ -199,7 +169,7 @@ def plot_theta_sequence_linear(
 
     firing_units = unit_spikes if anchor_spike_times is None else anchor_spike_times
     edges = np.arange(-63.75, 64, 2.5, dtype=np.float64)
-    phase, n_cycles, (average, _, _, spike_rate, error) = _cycle_phase_average(
+    time_ms, n_cycles, (average, _, _, spike_rate, error) = _cycle_time_average(
         decoder,
         cycles[scores.loc[scores.scorable, "cycle_id"].to_numpy(dtype=int)],
         config,
@@ -208,7 +178,7 @@ def plot_theta_sequence_linear(
     )
     print(
         f"Example {start:.3f}–{stop:.3f} s on the recording clock, "
-        f"{len(boundaries)} saved boundaries; phase average of {n_cycles} cycles",
+        f"{len(boundaries)} saved boundaries; triggered average of {n_cycles} cycles",
         flush=True,
     )
 
@@ -261,25 +231,22 @@ def plot_theta_sequence_linear(
             trace.axvline(boundary, color="#ed5a50", lw=0.65, alpha=0.75)
     fig.colorbar(image, ax=ax[2, 0], label="Posterior mass", pad=0.02)
 
-    phase, (spike_rate, error, average) = _repeat_phase_average(
-        phase, spike_rate, error, average
-    )
     ax[0, 1].set_title(
-        f"CA1so phase average · {n_cycles} cycles\nRepeated over three cycles",
+        f"CA1so-triggered average · {n_cycles} cycles",
         loc="left",
         fontweight="bold",
     )
-    ax[0, 1].plot(phase, spike_rate, color="#1c2332")
+    ax[0, 1].plot(time_ms, spike_rate, color="#1c2332")
     ax[0, 1].set_ylabel(
         "Spikes/s per unit"
         if anchor_spike_times is None
         else "Reference firing rate\n(Hz per unit)"
     )
-    ax[1, 1].plot(phase, error, color="#1c2332")
+    ax[1, 1].plot(time_ms, error, color="#1c2332")
     ax[1, 1].set_ylabel("Mean MAP error (cm)")
     rel = (edges[1:] + edges[:-1]) / 2
     image = ax[2, 1].pcolormesh(
-        phase,
+        time_ms,
         rel,
         average.T,
         shading="nearest",
@@ -288,12 +255,12 @@ def plot_theta_sequence_linear(
     )
     ax[2, 1].axhline(0, color="#92e5fa", lw=0.8, ls="--")
     ax[2, 1].set(
-        xlabel="Unwrapped CA1so theta phase (°)",
+        xlabel="Time from CA1so LFP peak (ms)",
         ylabel="Ahead / behind (cm)",
         ylim=(-50, 50),
     )
     for trace in ax[:, 1]:
-        _format_repeated_phase_axis(trace)
+        _format_triggered_axis(trace, time_ms)
     fig.colorbar(
         image, ax=ax[2, 1], label="Mean posterior mass", pad=0.02, extend="max"
     )
@@ -529,18 +496,18 @@ def _plot_board_continuous(
     plt.close(fig)
 
 
-def _cycle_phase_average(
+def _cycle_time_average(
     decoder: ThetaSequenceDecoder,
     cycles: _Float,
     config: ThetaSequenceConfig,
     edges: _Float,
     firing_units: Sequence[_Float],
 ) -> tuple[_Float, int, tuple[_Float, _Float | None, _Float | None, _Float, _Float]]:
-    """Average continuous decode windows by phase in travel coordinates."""
+    """Average continuous decode windows around saved peaks in travel coordinates."""
     if not len(cycles):
         raise ValueError("No scorable theta cycles to average")
-    degrees, starts, stops = _phase_windows(cycles, config)
-    n_time, n_grid = len(degrees), len(edges) - 1
+    time_ms, starts, stops = _time_windows(cycles, config)
+    n_time, n_grid = len(time_ms), len(edges) - 1
     dimensions = len(decoder.spatial_axes)
     ahead = np.zeros((n_time, n_grid))
     lateral = np.zeros_like(ahead) if dimensions == 2 else None
@@ -548,8 +515,7 @@ def _cycle_phase_average(
     rate = np.zeros(n_time)
     error = np.zeros(n_time)
     count = np.zeros(n_time)
-    rate_count = np.zeros(n_time)
-    phase = np.arange(n_time)[:, None]
+    frame = np.arange(n_time)[:, None]
     scale = edges[1] - edges[0]
     grid = np.stack(np.meshgrid(*decoder.spatial_axes, indexing="ij"), axis=-1).reshape(
         -1, dimensions
@@ -563,19 +529,17 @@ def _cycle_phase_average(
             lower, upper, reference_s=cycles[batch].mean(axis=1)[:, None]
         )
         heading = decoded.travel_direction[:, n_time // 2]
-        keep = np.isfinite(heading).all(axis=1)
+        keep = decoded.supported.all(axis=1) & np.isfinite(heading).all(axis=1)
         posterior = decoded.posterior.reshape(len(lower), n_time, -1)[keep]
         occupancy = (posterior > 0).any(axis=(0, 1))
         coords = grid[occupancy]
-        valid = decoded.supported[keep]
         firing = np.searchsorted(pooled, upper[keep]) - np.searchsorted(
             pooled, lower[keep]
         )
         rates = firing / ((upper[keep] - lower[keep]) * len(firing_units))
-        rate += np.where(valid, rates, 0).sum(axis=0)
-        rate_count += valid.sum(axis=0)
-        occupied = valid & (decoded.spike_count[keep] > 0)
-        n_cycles += int(occupied.any(axis=1).sum())
+        rate += rates.sum(axis=0)
+        occupied = decoded.spike_count[keep] > 0
+        n_cycles += int(keep.sum())
         for p, tracked, good, direction in zip(
             posterior[:, :, occupancy],
             decoded.tracked_position[keep],
@@ -588,7 +552,7 @@ def _cycle_phase_average(
             ).astype(int)
             in_x = good[:, None] & (xx >= 0) & (xx < n_grid)
             ahead += np.bincount(
-                (phase * n_grid + xx)[in_x], p[in_x], minlength=ahead.size
+                (frame * n_grid + xx)[in_x], p[in_x], minlength=ahead.size
             ).reshape(ahead.shape)
             if lateral is not None and joint is not None:
                 side = np.array([-direction[1], direction[0]])
@@ -599,9 +563,9 @@ def _cycle_phase_average(
                 in_y = good[:, None] & (yy >= 0) & (yy < n_grid)
                 in_both = in_x & in_y
                 lateral += np.bincount(
-                    (phase * n_grid + yy)[in_y], p[in_y], minlength=lateral.size
+                    (frame * n_grid + yy)[in_y], p[in_y], minlength=lateral.size
                 ).reshape(lateral.shape)
-                flat = (phase * n_grid + xx) * n_grid + yy
+                flat = (frame * n_grid + xx) * n_grid + yy
                 joint += np.bincount(
                     flat[in_both], p[in_both], minlength=joint.size
                 ).reshape(joint.shape)
@@ -611,27 +575,28 @@ def _cycle_phase_average(
                     coords[p[good].argmax(axis=1)] - tracked[good], axis=1
                 )
     if not n_cycles:
-        raise ValueError("No theta cycles with decodable phase windows")
-    enough_support = rate_count >= n_cycles / 2
-    norm = np.where(enough_support & (count > 0), count, np.nan)
+        raise ValueError(
+            "No theta cycles with complete running support around the peak"
+        )
+    norm = np.where(count > 0, count, np.nan)
     return (
-        degrees,
+        time_ms,
         n_cycles,
         (
             ahead / norm[:, None],
             None if lateral is None else lateral / norm[:, None],
             None if joint is None else joint / norm[:, None, None],
-            rate / np.where(enough_support, rate_count, np.nan),
+            rate / n_cycles,
             error / norm,
         ),
     )
 
 
-def _plot_board_phase_average(
+def _plot_board_time_average(
     out: Path,
     name: str,
     n_cycles: int,
-    phase: _Float,
+    time_ms: _Float,
     edges: _Float,
     average: tuple[_Float, _Float, _Float, _Float, _Float],
     *,
@@ -647,12 +612,8 @@ def _plot_board_phase_average(
     spatial = block[0, 1].subgridspec(3, 3)
     traces = [fig.add_subplot(temporal[0])]
     traces.extend(fig.add_subplot(temporal[i], sharex=traces[0]) for i in range(1, 4))
-    display_phase, (rate, error, ahead, lateral) = _repeat_phase_average(
-        phase, rate, error, ahead, lateral
-    )
-    traces[0].set_title("Phase average repeated over three cycles", loc="left")
-    traces[0].plot(display_phase, rate, color="#1c2332")
-    traces[1].plot(display_phase, error, color="#1c2332")
+    traces[0].plot(time_ms, rate, color="#1c2332")
+    traces[1].plot(time_ms, error, color="#1c2332")
     traces[0].set_ylabel(
         "Reference firing rate\n(Hz per unit)"
         if distinct_anchor
@@ -667,7 +628,7 @@ def _plot_board_phase_average(
         centers = (edges[:-1] + edges[1:]) / 2
         marginal_images.append(
             ax.pcolormesh(
-                display_phase,
+                time_ms,
                 centers,
                 profile.T,
                 cmap=cmap,
@@ -678,10 +639,10 @@ def _plot_board_phase_average(
         ax.axhline(0, color="#91e6f3", lw=0.9, ls="--")
         ax.set(ylim=(-44, 44), ylabel=ylabel)
     for ax in traces:
-        _format_repeated_phase_axis(ax)
+        _format_triggered_axis(ax, time_ms)
     for ax in traces[:-1]:
         ax.tick_params(labelbottom=False)
-    traces[-1].set_xlabel("Unwrapped CA1so theta phase (°)")
+    traces[-1].set_xlabel("Time from CA1so LFP peak (ms)")
     fig.colorbar(
         marginal_images[-1],
         ax=traces[2:],
@@ -692,10 +653,7 @@ def _plot_board_phase_average(
         extend="max",
     )
 
-    valid = np.flatnonzero(np.isfinite(joint).any(axis=(1, 2)))
-    indices = valid[
-        np.rint(np.linspace(0, len(valid) - 1, min(9, len(valid)))).astype(int)
-    ]
+    indices = np.searchsorted(np.rint(time_ms), np.arange(-80, 81, 20))
     norm = _posterior_norm(joint[indices])
     maps = []
     joint_images = []
@@ -715,7 +673,12 @@ def _plot_board_phase_average(
         ax.axhline(0, color="0.7", lw=0.45, alpha=0.4)
         ax.axvline(0, color="0.7", lw=0.45, alpha=0.4)
         ax.scatter(0, 0, marker="+", s=33, color="#91e6f3", linewidth=1)
-        ax.set(xlim=(-42, 42), ylim=(-42, 42), aspect="equal", title=f"{phase[k]:.0f}°")
+        ax.set(
+            xlim=(-42, 42),
+            ylim=(-42, 42),
+            aspect="equal",
+            title=f"{time_ms[k]:+.0f} ms",
+        )
         if j % 3 == 0:
             ax.set_ylabel("Right / left (cm)")
         else:
@@ -733,7 +696,7 @@ def _plot_board_phase_average(
         extend="max",
     )
     fig.suptitle(
-        f"{name} · CA1so phase average · {n_cycles:,} cycles", fontweight="bold"
+        f"{name} · CA1so-triggered 2D average · {n_cycles:,} cycles", fontweight="bold"
     )
     fig.savefig(out, dpi=160)
     if export_pdf:
@@ -757,7 +720,7 @@ def plot_theta_sequence_cheeseboard(
     export_pdf: bool = False,
     cmap: str = "magma",
 ) -> None:
-    """Save replay-style and saved-cycle phase views on a cheeseboard.
+    """Save replay-style and saved-peak-triggered views on a cheeseboard.
 
     Parameters
     ----------
@@ -775,7 +738,7 @@ def plot_theta_sequence_cheeseboard(
         Cycle table from `analyze_theta_sequences` with its default 20 ms
         windows stepped by 5 ms from the saved cycle start.
     out : Path
-        Directory for the continuous and phase-averaged figures.
+        Directory for the continuous and triggered figures.
     theta_channel : int
         Zero-based CA1so column of the interleaved LFP.
     epoch_name : str
@@ -789,7 +752,7 @@ def plot_theta_sequence_cheeseboard(
     export_pdf : bool, optional
         Save PDFs alongside the PNG figures.
     cmap : str, optional
-        Matplotlib colormap for the phase-averaged posterior.
+        Matplotlib colormap for the triggered mean posterior.
     """
     basepath = Path(basepath)
     t, xy, spikes = timestamps, position, spike_times
@@ -836,7 +799,7 @@ def plot_theta_sequence_cheeseboard(
 
     edges = np.arange(-74, 75, 4, dtype=np.float64)
     firing_units = spikes if anchor_spike_times is None else anchor_spike_times
-    phase, n_cycles, (ahead, lateral, joint, rate, error) = _cycle_phase_average(
+    time_ms, n_cycles, (ahead, lateral, joint, rate, error) = _cycle_time_average(
         decoder,
         cycles[scores.loc[scores.scorable, "cycle_id"].to_numpy(dtype=int)],
         config,
@@ -844,13 +807,13 @@ def plot_theta_sequence_cheeseboard(
         firing_units,
     )
     if lateral is None or joint is None:
-        raise ValueError("Cheeseboard phase average requires a two-dimensional map")
-    print(f"Phase average: {n_cycles} cycles", flush=True)
-    _plot_board_phase_average(
+        raise ValueError("Cheeseboard triggered average requires a two-dimensional map")
+    print(f"Triggered average: {n_cycles} cycles", flush=True)
+    _plot_board_time_average(
         out / "theta_triggered_2d.png",
         basepath.name,
         n_cycles,
-        phase,
+        time_ms,
         edges,
         (ahead, lateral, joint, rate, error),
         distinct_anchor=anchor_spike_times is not None,
