@@ -27,7 +27,7 @@ def main() -> None:
             cycles=task.cycles,
             anchor_spike_times=task.anchor_spike_times,
             phase_reference="Saved CA1so theta boundaries",
-            config=ThetaSequenceConfig(bin_step_s=0.005, align_to_trigger=True),
+            config=ThetaSequenceConfig(),
         )
         plot_theta_sequence_cheeseboard(
             task.basepath,

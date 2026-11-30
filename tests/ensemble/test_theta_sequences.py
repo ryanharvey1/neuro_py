@@ -31,6 +31,7 @@ def linear_session() -> tuple:
         flank = [1.88, 2.12] if 37 < field < 62 else []
         spikes.append(np.sort(np.r_[train, local, event, flank]))
     config = ThetaSequenceConfig(
+        bin_step_s=0.020,
         fold_block_s=5,
         n_folds=4,
         map_min_occupancy_s=0.01,
@@ -314,7 +315,7 @@ def test_population_triggers_return_missing_for_flat_calibration(
 
 
 def test_windows_count_shared_edges_once_and_coverage_uses_union() -> None:
-    left, right = _windows(1.0, 1.12, ThetaSequenceConfig())
+    left, right = _windows(1.0, 1.12, ThetaSequenceConfig(bin_step_s=0.020))
     spikes = [np.r_[left, right[-1]]]
     assert np.array_equal(_counts(spikes, left, right).ravel(), np.ones(6))
     assert _coverage(np.ones(6, dtype=bool), left, right, 0.12) == pytest.approx(1)
@@ -322,6 +323,16 @@ def test_windows_count_shared_edges_once_and_coverage_uses_union() -> None:
     valid = np.zeros(len(overlap[0]), dtype=bool)
     valid[[0, 1, -1]] = True
     assert _coverage(valid, *overlap, 0.12) == pytest.approx(0.045 / 0.12)
+
+
+def test_default_scores_with_overlapping_windows_from_saved_cycle_start() -> None:
+    config = ThetaSequenceConfig()
+    left, right = _windows(10.0, 10.123, config, trigger=None)
+    assert not config.align_to_trigger
+    assert left[0] == pytest.approx(10.0)
+    assert np.diff(left) == pytest.approx(np.full(len(left) - 1, 0.005))
+    assert right - left == pytest.approx(np.full(len(left), 0.020))
+    assert right[-1] == pytest.approx(10.120)
 
 
 def test_phase_subset_keeps_full_cycle_center(linear_session: tuple) -> None:

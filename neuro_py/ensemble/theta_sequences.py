@@ -19,7 +19,8 @@ class ThetaSequenceConfig:
     """Settings for cycle-wise decoding, in seconds, centimeters, and hertz.
 
     Set `bins_per_cycle` for equal-duration subdivisions of each cycle.
-    Otherwise `bin_width_s` and `bin_step_s` determine the windows.
+    Otherwise `bin_width_s` and `bin_step_s` determine the windows. The
+    default uses 20 ms windows stepped by 5 ms from the cycle start.
     Set `align_to_trigger=True` to center the fixed-width grid on the
     population firing trigger. Only complete windows within the scored
     interval are used, and coverage is relative to that interval.
@@ -31,7 +32,7 @@ class ThetaSequenceConfig:
     """
 
     bin_width_s: float = 0.020
-    bin_step_s: float = 0.020
+    bin_step_s: float = 0.005
     bins_per_cycle: int | None = None
     map_bin_cm: float | None = None
     map_sigma_cm: float | None = None
