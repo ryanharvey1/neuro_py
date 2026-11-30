@@ -3279,7 +3279,12 @@ def load_emg(
 
 
 def load_events(
-    basepath: str, epoch_name: str, load_pandas=False
+    basepath: str,
+    epoch_name: str,
+    load_pandas: bool = False,
+    *,
+    exclude_flagged: bool = False,
+    manual_events: bool = False,
 ) -> Union[nel.EpochArray, None, pd.DataFrame]:
     """
     Load events from basename.epoch_name.events.mat.
@@ -3289,39 +3294,74 @@ def load_events(
     basepath : str
         Path to the session folder.
     epoch_name : str
-        Name of epoch to load.
+        Event file suffix and top-level MATLAB structure name, for example
+        ``"my_events"`` for ``basename.my_events.events.mat``.
+    load_pandas : bool, optional
+        Return a DataFrame instead of an EpochArray, by default False.
+        Its interval columns are named ``starts`` and ``stops``.
+    exclude_flagged : bool, optional
+        Remove events listed in the MATLAB structure's one-based ``flagged``
+        indices, by default False.
+    manual_events : bool, optional
+        Add events at the peak times in ``added`` using the mean duration of
+        the remaining events, as in ``load_ripples_events``. By default False.
+        At least one remaining event is required to estimate the duration.
 
     Returns
     -------
-    events : nel.EpochArray or None or pd.DataFrame
+    nel.EpochArray or None or pd.DataFrame
         Events, or None if the file does not exist.
     """
-    filename = os.path.join(
-        basepath, os.path.basename(basepath) + "." + epoch_name + ".events.mat"
-    )
-    # check if filename exist
-    if not os.path.exists(filename):
+    basename = os.path.basename(os.path.normpath(basepath))
+    pattern = glob.escape(os.path.join(basepath, basename + "." + epoch_name))
+    matches = glob.glob(pattern + ".events.mat")
+    if not matches:
         return None
 
-    data = load_mat(filename)
+    data = load_mat(matches[0])[epoch_name]
+    timestamps = np.asarray(data["timestamps"], dtype=float)
+    if timestamps.size == 0:
+        timestamps = np.empty((0, 2))
+    elif timestamps.ndim == 1:
+        timestamps = timestamps.reshape(1, -1)
+    if timestamps.ndim != 2 or timestamps.shape[1] != 2:
+        raise ValueError("Event timestamps must have start and stop columns.")
+
+    n_events = len(timestamps)
+    event_df = pd.DataFrame(timestamps, columns=pd.Index(["starts", "stops"]))
+    for key, value in data.items():
+        if key in ("timestamps", "flagged", "added"):
+            continue
+        if not isinstance(value, (list, tuple, np.ndarray)):
+            # MATLAB simplifies a single event's vector fields to scalars.
+            if n_events == 1 and np.isscalar(value):
+                event_df[key] = value
+            continue
+        try:
+            values = np.asarray(value)
+        except ValueError:
+            continue
+        if values.ndim == 1 and values.size == n_events:
+            event_df[key] = values
+
+    if exclude_flagged:
+        flagged = np.asarray(data.get("flagged", []), dtype=int).reshape(-1)
+        event_df = event_df.drop(index=flagged - 1, errors="ignore").reset_index(
+            drop=True
+        )
+    if manual_events:
+        added = np.asarray(data.get("added", []), dtype=float).reshape(-1)
+        if added.size and event_df.empty:
+            warnings.warn(
+                "Cannot add manual events without an existing event duration."
+            )
+        elif added.size:
+            event_df = event_df.rename(columns={"starts": "start", "stops": "stop"})
+            if "peaks" not in event_df:
+                event_df["peaks"] = np.nan
+            event_df = _add_manual_events(event_df, added.tolist())
+            event_df = event_df.rename(columns={"start": "starts", "stop": "stops"})
 
     if load_pandas:
-        n_events = data[epoch_name]["timestamps"].shape[0]
-
-        event_df = pd.DataFrame(
-            data[epoch_name]["timestamps"],
-            columns=np.array(["starts", "stops"], dtype=object),
-        )
-        for key in data[epoch_name].keys():
-            value = data[epoch_name][key]
-            if not isinstance(value, (list, tuple, np.ndarray)):
-                continue
-            try:
-                values = np.asarray(value)
-            except ValueError:
-                continue
-            if values.ndim == 1 and values.size == n_events:
-                event_df[key] = values
         return event_df
-
-    return nel.EpochArray(data[epoch_name]["timestamps"])
+    return nel.EpochArray(event_df[["starts", "stops"]].to_numpy())
