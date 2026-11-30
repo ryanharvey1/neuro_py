@@ -1,5 +1,10 @@
+from pathlib import Path
+
+import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 import pytest
+from matplotlib.figure import Figure
 
 from neuro_py.ensemble import ThetaSequenceConfig, ThetaSequenceDecoder
 from neuro_py.ensemble.theta_sequences import _windows
@@ -7,7 +12,38 @@ from neuro_py.plotting.theta_sequences import (
     _cycle_time_average,
     _project_along_travel,
     _time_windows,
+    plot_theta_sequence_linear,
 )
+
+
+def test_linear_plot_without_output_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    t = np.arange(0, 4, 0.01)
+    spike_times = [t[20::3], t[40::2], t[55::4]]
+    cycles = np.array([[1.0, 1.1], [2.0, 2.12]])
+    scores = pd.DataFrame({"cycle_id": [0, 1], "scorable": [True, True]})
+    lfp_t = np.arange(0, 1, 0.001)
+    lfp = np.sin(2 * np.pi * 8 * lfp_t)
+    monkeypatch.setattr(
+        "neuro_py.plotting.theta_sequences._lfp_excerpt",
+        lambda *_: (lfp_t, lfp, lfp),
+    )
+    fig = plot_theta_sequence_linear(
+        tmp_path,
+        t,
+        t * 25,
+        spike_times,
+        cycles,
+        scores,
+        theta_channel=0,
+        example_interval=(1.0, 2.0),
+    )
+    assert isinstance(fig, Figure)
+    try:
+        assert not list(tmp_path.iterdir())
+    finally:
+        plt.close(fig)
 
 
 def test_time_grid_extends_score_windows_without_rescaling_cycle_length() -> None:

@@ -177,15 +177,15 @@ def plot_theta_sequence_linear(
     spike_times: Sequence[_Float],
     cycles: _Float,
     scores: pd.DataFrame,
-    out: Path,
+    out: Path | None = None,
     *,
     theta_channel: int,
     anchor_spike_times: Sequence[_Float] | None = None,
     example_interval: tuple[float, float] | None = None,
     export_pdf: bool = False,
     cmap: str = "magma",
-) -> None:
-    """Save a linear-track traversal and a saved-peak-triggered average.
+) -> Figure | None:
+    """Plot a linear-track traversal and a saved-peak-triggered average.
 
     Parameters
     ----------
@@ -202,8 +202,8 @@ def plot_theta_sequence_linear(
     scores : pandas.DataFrame
         Cycle table from `analyze_theta_sequences` with its default 20 ms
         windows stepped by 5 ms from the saved cycle start.
-    out : Path
-        Output figure path.
+    out : Path, optional
+        Output figure path. If omitted, return the figure.
     theta_channel : int
         Zero-based CA1so column of the interleaved LFP.
     anchor_spike_times : sequence of ndarray, optional
@@ -216,6 +216,11 @@ def plot_theta_sequence_linear(
         Save a PDF alongside the figure.
     cmap : str, optional
         Matplotlib colormap for the triggered mean posterior.
+
+    Returns
+    -------
+    Figure or None
+        The figure when no output path is supplied.
     """
     basepath = Path(basepath)
     t, x, unit_spikes = timestamps, position.ravel(), spike_times
@@ -315,11 +320,14 @@ def plot_theta_sequence_linear(
         cmap=cmap,
     )
     fig.suptitle(f"{basepath.name} · 20 ms windows stepped by 5 ms", fontweight="bold")
+    if out is None:
+        return fig
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, dpi=165)
     if export_pdf:
         fig.savefig(out.with_suffix(".pdf"), dpi=300)
     plt.close(fig)
+    return None
 
 
 def _choose_board_example(scores: pd.DataFrame, bouts: _Float) -> pd.DataFrame:
@@ -392,7 +400,6 @@ def _draw_sequence(
 
 
 def _plot_board_continuous(
-    out: Path,
     basepath: Path,
     t: _Float,
     xy: _Float,
@@ -402,8 +409,7 @@ def _plot_board_continuous(
     *,
     theta_channel: int,
     epoch_name: str,
-    export_pdf: bool = False,
-) -> None:
+) -> Figure:
     """Show a continuous LFP/raster excerpt with replay-style theta panels."""
     start, stop = episodes.start.iloc[0], episodes.stop.iloc[-1]
     coordinates = np.stack(
@@ -540,10 +546,7 @@ def _plot_board_continuous(
     plt.setp(colorbar.outline, visible=False)
     colorbar.ax.tick_params(labelsize=9, length=2)
     fig.suptitle(f"{basepath.name} · Consecutive theta cycles", fontweight="bold")
-    fig.savefig(out, dpi=160)
-    if export_pdf:
-        fig.savefig(out.with_suffix(".pdf"), dpi=300)
-    plt.close(fig)
+    return fig
 
 
 def _cycle_time_average(
@@ -752,7 +755,7 @@ def plot_theta_sequence_cheeseboard(
     spike_times: Sequence[_Float],
     cycles: _Float,
     scores: pd.DataFrame,
-    out: Path,
+    out: Path | None = None,
     *,
     theta_channel: int,
     epoch_name: str,
@@ -760,8 +763,8 @@ def plot_theta_sequence_cheeseboard(
     example_cycle_ids: Sequence[int] | None = None,
     export_pdf: bool = False,
     cmap: str = "magma",
-) -> None:
-    """Save a travel-projected overview and replay-style 2D views on a cheeseboard.
+) -> tuple[Figure, Figure] | None:
+    """Plot a travel-projected overview and replay-style 2D views on a cheeseboard.
 
     Parameters
     ----------
@@ -778,8 +781,8 @@ def plot_theta_sequence_cheeseboard(
     scores : pandas.DataFrame
         Cycle table from `analyze_theta_sequences` with its default 20 ms
         windows stepped by 5 ms from the saved cycle start.
-    out : Path
-        Directory for the continuous and triggered figures.
+    out : Path, optional
+        Output directory. If omitted, return the overview and individual sweeps.
     theta_channel : int
         Zero-based CA1so column of the interleaved LFP.
     epoch_name : str
@@ -794,6 +797,11 @@ def plot_theta_sequence_cheeseboard(
         Save PDFs alongside the PNG figures.
     cmap : str, optional
         Matplotlib colormap for the triggered mean posterior.
+
+    Returns
+    -------
+    tuple of Figure or None
+        Overview followed by individual sweeps when no output directory is supplied.
     """
     basepath = Path(basepath)
     t, xy, spikes = timestamps, position, spike_times
@@ -820,9 +828,7 @@ def plot_theta_sequence_cheeseboard(
                 "example_cycle_ids must identify consecutive running theta cycles"
             )
     times = example[["start", "stop"]].to_numpy()
-    out.mkdir(parents=True, exist_ok=True)
-    _plot_board_continuous(
-        out / "continuous_2d.png",
+    continuous = _plot_board_continuous(
         basepath,
         t,
         xy,
@@ -831,7 +837,6 @@ def plot_theta_sequence_cheeseboard(
         decoder,
         theta_channel=theta_channel,
         epoch_name=epoch_name,
-        export_pdf=export_pdf,
     )
     print(
         f"Continuous example: {times[0, 0]:.3f} to {times[-1, -1]:.3f} s on the recording clock, {len(times)} cycles",
@@ -873,7 +878,14 @@ def plot_theta_sequence_cheeseboard(
         cmap=cmap,
     )
     fig.suptitle(f"{basepath.name} · 20 ms windows stepped by 5 ms", fontweight="bold")
+    if out is None:
+        return fig, continuous
+    out.mkdir(parents=True, exist_ok=True)
+    continuous.savefig(out / "continuous_2d.png", dpi=160)
     fig.savefig(out / "theta_triggered_2d.png", dpi=165)
     if export_pdf:
+        continuous.savefig(out / "continuous_2d.pdf", dpi=300)
         fig.savefig(out / "theta_triggered_2d.pdf", dpi=300)
+    plt.close(continuous)
     plt.close(fig)
+    return None
