@@ -116,8 +116,9 @@ def test_cycle_source_comparison_keeps_available_sources() -> None:
         plt.close(fig)
 
 
+@pytest.mark.parametrize("route", [None, "outbound"])
 def test_linear_plot_without_output_path(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, route: str | None
 ) -> None:
     t = np.arange(0, 4, 0.01)
     spike_times = [t[20::3], t[40::2], t[55::4]]
@@ -137,6 +138,7 @@ def test_linear_plot_without_output_path(
         cycles,
         scores,
         theta_channel=0,
+        linear_route=None if route is None else [route] * len(t),
         example_interval=(1.0, 2.0),
     )
     assert isinstance(fig, Figure)

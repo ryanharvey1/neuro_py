@@ -473,6 +473,72 @@ def test_lfp_skips_segments_shorter_than_filter_padding(linear_session: tuple) -
     assert result.cycles.duration.median() == pytest.approx(1.0, abs=0.05)
 
 
+def test_external_linear_routes_choose_independent_maps_and_boundaries() -> None:
+    t = np.arange(0, 8, 0.01)
+    x = 30 * (t % 2)
+    routes = np.select(
+        [t < 2, t < 4, t < 6],
+        ["outbound", "inbound", "left branch"],
+        default=None,
+    )
+    spikes = [
+        t[np.r_[np.arange(18, 24), np.arange(280, 286), np.arange(537, 543)]],
+        t[np.r_[np.arange(24, 30), np.arange(286, 292), np.arange(543, 549)]],
+    ]
+    config = ThetaSequenceConfig(speed_sigma_s=0, map_sigma_cm=0, min_active_units=2)
+    fitted = ThetaSequenceDecoder(t, x, spikes, linear_route=routes, config=config)
+    peaks = [fitted.place_field_peaks(reference)[0, 0] for reference in (1, 3, 5)]
+    assert peaks[0] < peaks[1] < peaks[2]
+    assert np.isnan(fitted.place_field_peaks(7)).all()
+    decoded = fitted.decode_windows([1, 1.99, 3, 5, 7], [1.02, 2.01, 3.02, 5.02, 7.02])
+    np.testing.assert_array_equal(decoded.supported, [True, False, True, True, False])
+    np.testing.assert_array_equal(decoded.travel_direction[decoded.supported, 0], 1)
+
+    result = analyze_theta_sequences(
+        t,
+        x,
+        spikes,
+        cycles=[[0.15, 0.3], [1.95, 2.1], [2.78, 2.93], [5.35, 5.5], [7, 7.12]],
+        linear_route=routes,
+        config=config,
+    )
+    assert list(result.cycles.loc[[0, 2, 3], "linear_route"]) == [
+        "outbound",
+        "inbound",
+        "left branch",
+    ]
+    assert not result.cycles.loc[[1, 4], "eligible"].any()
+    assert result.cycles.loc[[1, 4], "linear_route"].isna().all()
+    positions = result.bins.groupby("cycle_id").position_x_cm.mean()
+    assert positions.loc[0] < positions.loc[2] < positions.loc[3]
+
+
+def test_external_linear_route_respects_lap_boundaries_with_same_label() -> None:
+    t = np.arange(0, 4, 0.01)
+    fitted = ThetaSequenceDecoder(
+        t,
+        30 * t,
+        [t[::5]],
+        linear_route=np.ones(len(t), dtype=int),
+        epochs=[[0, 2], [2, 4]],
+    )
+    decoded = fitted.decode_windows([1, 1.99, 3], [1.02, 2.01, 3.02])
+    np.testing.assert_array_equal(decoded.supported, [True, False, True])
+    np.testing.assert_array_equal(
+        fitted.place_field_peaks(1), fitted.place_field_peaks(3)
+    )
+
+
+def test_linear_route_requires_aligned_1d_labels() -> None:
+    t = np.arange(0, 2, 0.01)
+    with pytest.raises(ValueError, match="one label per 1D position"):
+        ThetaSequenceDecoder(t, t, [t[::2]], linear_route=["outbound"])
+    with pytest.raises(ValueError, match="one label per 1D position"):
+        analyze_theta_sequences(
+            t, np.column_stack((t, t)), [t[::2]], linear_route=np.ones(len(t))
+        )
+
+
 def test_lfp_and_independent_population_anchors(linear_session: tuple) -> None:
     t, x, spikes, _, config = linear_session
     lfp_t = np.arange(0, 10, 0.002)

@@ -369,6 +369,7 @@ def _fit_decoders(
     segments: list[tuple[int, int]],
     config: ThetaSequenceConfig,
     origin: float,
+    route_codes: _Int | None,
 ) -> tuple[tuple[_Float, ...], dict[tuple[int, int], _Decoder]]:
     width = config.map_bin_cm or (2.5 if xy.shape[1] == 1 else 3)
     sigma = config.map_sigma_cm
@@ -396,11 +397,19 @@ def _fit_decoders(
     indices = np.floor((xy[use] - low) / width).astype(int)
     flat[use] = np.ravel_multi_index(indices.T, shape)
     fold = blocks % config.n_folds
-    signs = (1, -1) if dims == 1 else (0,)
+    groups = (
+        np.unique(route_codes[use])
+        if route_codes is not None
+        else ((1, -1) if dims == 1 else (0,))
+    )
     decoders = {}
     spike_samples = [np.searchsorted(t, unit, side="right") - 1 for unit in spikes]
-    for sign in signs:
-        selected = use & ((direction[:, 0] * sign > 0) if sign else True)
+    for group in groups:
+        selected = use.copy()
+        if route_codes is not None:
+            selected &= route_codes == group
+        elif dims == 1:
+            selected &= direction[:, 0] * group > 0
         labels = fold * len(coords) + flat
         occupancy = np.bincount(
             labels[selected],
@@ -430,7 +439,7 @@ def _fit_decoders(
                 (*([sigma / width] * dims), 0),
             ).reshape(len(coords), len(spikes))
             rates = (smooth_counts[mask] / smooth_occ[mask, None]).T
-            decoders[k, sign] = _Decoder(
+            decoders[k, int(group)] = _Decoder(
                 np.log(np.maximum(rates, 1e-10)),
                 rates.sum(axis=0),
                 coords[mask],
@@ -669,6 +678,12 @@ class ThetaSequenceDecoder:
         One array of spike times in seconds per unit, on the position clock.
     epochs : array_like, shape (n_epochs, 2), optional
         Sorted, nonoverlapping intervals for map fitting and decoding.
+    linear_route : array_like, shape (n_samples,), optional
+        For 1D positions, externally assigned string or integer labels for
+        each position sample. Fit a separate map for each label, e.g. for
+        each direction, route, or compartment. Missing labels and label
+        changes break tracking and running support. By default, maps split
+        by the sign of smoothed linear velocity.
     config : ThetaSequenceConfig, optional
         Settings for behavior, map fitting, and the sliding window grid.
 
@@ -677,8 +692,8 @@ class ThetaSequenceDecoder:
     spatial_axes : tuple of ndarray
         Spatial bin centers in centimeters, in x[, y] order.
     running_intervals : ndarray, shape (n_intervals, 2)
-        Tracking-safe running intervals, split at block boundaries when
-        cross-validation is enabled.
+        Tracking-safe running intervals, split at route changes and at
+        block boundaries when cross-validation is enabled.
     """
 
     def __init__(
@@ -688,6 +703,7 @@ class ThetaSequenceDecoder:
         spike_times: Sequence[ArrayLike],
         *,
         epochs: ArrayLike | None = None,
+        linear_route: ArrayLike | None = None,
         config: ThetaSequenceConfig | None = None,
     ) -> None:
         self._config = config or ThetaSequenceConfig()
@@ -710,6 +726,18 @@ class ThetaSequenceDecoder:
         self._t, self._xy = t, xy
         self._spikes = _spike_arrays(spike_times)
         valid = np.asarray(np.isfinite(xy).all(axis=1), dtype=bool)
+        self._route_codes: _Int | None = None
+        self._route_labels: NDArray[np.object_] | None = None
+        if linear_route is not None:
+            labels = np.array(linear_route, dtype=object, copy=True)
+            if xy.shape[1] != 1 or labels.shape != t.shape:
+                raise ValueError(
+                    "linear_route requires one label per 1D position sample"
+                )
+            codes, _ = pd.factorize(labels)
+            self._route_codes = np.asarray(codes, dtype=np.int64)
+            self._route_labels = labels
+            valid &= self._route_codes >= 0
         max_gap = self._config.max_tracking_gap_s
         if epochs is None:
             segments = _segments(t, valid, max_gap)
@@ -721,6 +749,15 @@ class ThetaSequenceDecoder:
                     (a + lo, b + lo)
                     for a, b in _segments(t[lo:hi], valid[lo:hi], max_gap)
                 )
+        if self._route_codes is not None:
+            route_segments = []
+            for lo, hi in segments:
+                changes = np.flatnonzero(np.diff(self._route_codes[lo:hi])) + lo + 1
+                bounds = [lo, *changes, hi]
+                route_segments.extend(
+                    (a, b) for a, b in zip(bounds[:-1], bounds[1:]) if b - a >= 3
+                )
+            segments = route_segments
         self._origin = float(t[segments[0][0]]) if segments else float(t[0])
         self._speed, self._direction = _kinematics(
             t, xy, segments, self._config.speed_sigma_s
@@ -752,6 +789,7 @@ class ThetaSequenceDecoder:
             segments,
             self._config,
             self._origin,
+            self._route_codes,
         )
 
     @property
@@ -893,10 +931,15 @@ class ThetaSequenceDecoder:
         direction = np.divide(
             velocity, norm, out=np.full_like(velocity, np.nan), where=norm > 0
         )
-        signs = np.zeros(len(refs), dtype=np.int64)
-        if self._xy.shape[1] == 1:
-            signs = np.nan_to_num(np.sign(direction[:, 0])).astype(np.int64)
-        return fold, signs, direction
+        groups = np.zeros(len(refs), dtype=np.int64)
+        if self._route_codes is not None:
+            samples = np.searchsorted(self._t, refs, side="right") - 1
+            in_range = (samples >= 0) & (refs <= self._t[-1])
+            groups[:] = -1
+            groups[in_range] = self._route_codes[samples[in_range]]
+        elif self._xy.shape[1] == 1:
+            groups = np.nan_to_num(np.sign(direction[:, 0])).astype(np.int64)
+        return fold, groups, direction
 
     def place_field_peaks(
         self, reference_s: float, *, spatial_mask: ArrayLike | None = None
@@ -919,8 +962,8 @@ class ThetaSequenceDecoder:
         """
         if not np.isfinite(reference_s):
             raise ValueError("The reference timestamp must be finite")
-        fold, sign, _ = self._map_keys(np.array([reference_s]))
-        model = self._maps.get((fold[0], sign[0]))
+        fold, group, _ = self._map_keys(np.array([reference_s]))
+        model = self._maps.get((fold[0], group[0]))
         mask = None if spatial_mask is None else np.asarray(spatial_mask, dtype=bool)
         if mask is not None and mask.shape != tuple(
             len(axis) for axis in self.spatial_axes
@@ -979,7 +1022,7 @@ class ThetaSequenceDecoder:
         position = np.full((len(left), dims), np.nan)
         supported = np.zeros(len(left), dtype=bool)
         count = _counts(self._spikes, left, right)
-        fold, sign, direction = self._map_keys(refs)
+        fold, groups, direction = self._map_keys(refs)
         intervals = self._block_intervals
         if len(intervals):
             bout = np.searchsorted(intervals[:, 0], refs, side="right") - 1
@@ -989,8 +1032,8 @@ class ThetaSequenceDecoder:
                 & (right <= intervals[bout, 1])
                 & (refs <= intervals[bout, 1])
             )
-            for (k, sense), model in self._maps.items():
-                selected = np.flatnonzero(inside & (fold == k) & (sign == sense))
+            for (k, group), model in self._maps.items():
+                selected = np.flatnonzero(inside & (fold == k) & (groups == group))
                 if not len(selected):
                     continue
                 supported[selected] = True
@@ -1059,6 +1102,7 @@ def analyze_theta_sequences(
     cycles: ArrayLike | None = None,
     lfp: tuple[ArrayLike, ArrayLike] | None = None,
     epochs: ArrayLike | None = None,
+    linear_route: ArrayLike | None = None,
     head_direction: ArrayLike | None = None,
     anchor_spike_times: Sequence[ArrayLike] | None = None,
     population_window_s: float | None = None,
@@ -1089,6 +1133,15 @@ def analyze_theta_sequences(
     epochs : array_like, shape (n_epochs, 2), optional
         Sorted, nonoverlapping intervals that constrain both map training and
         cycle analysis. For remapping environments, call separately per map.
+    linear_route : array_like, shape (n_samples,), optional
+        Externally assigned string or integer map labels for 1D positions.
+        Use distinct labels for each direction, route, or compartment that
+        should have its own map. Missing labels are excluded and cycles
+        cannot span label changes. Use `epochs` to separate successive laps
+        that have the same label. The cycle table includes a `linear_route`
+        column when labels are supplied. By default, the sign of smoothed
+        linear velocity determines the map. Signed displacement still
+        uses the measured travel direction when labels are supplied.
     head_direction : array_like, shape (n_samples,), optional
         Absolute heading in radians counterclockwise from +x, for rotating
         2D offsets. Travel direction is used by default.
@@ -1148,7 +1201,12 @@ def analyze_theta_sequences(
     the scored interval, and the center refers to the full cycle.
     """
     fitted = ThetaSequenceDecoder(
-        timestamps, positions, spike_times, epochs=epochs, config=config
+        timestamps,
+        positions,
+        spike_times,
+        epochs=epochs,
+        linear_route=linear_route,
+        config=config,
     )
     config = fitted._config
     if population_window_s is not None:
@@ -1227,6 +1285,8 @@ def analyze_theta_sequences(
     ):
         raise ValueError("Requested shuffle cycle index is out of range")
     table = _make_cycle_table(intervals, xy.shape[1])
+    if fitted._route_labels is not None:
+        table["linear_route"] = pd.Series(None, index=table.index, dtype=object)
     triggers = fitted.population_triggers(
         intervals,
         calibration_cycles=trigger_calibration_cycles,
@@ -1275,6 +1335,9 @@ def analyze_theta_sequences(
         if bout < 0 or stop > bout_bounds[bout, 1]:
             continue
         table.at[cycle_id, "eligible"] = True
+        sample = fitted._bouts[bout][0]
+        if fitted._route_labels is not None:
+            table.at[cycle_id, "linear_route"] = fitted._route_labels[sample]
         midpoint = start + duration / 2
         table.at[cycle_id, "speed_cm_s"] = np.interp(midpoint, t, speed)
         start_block = interval_blocks[cycle_id]
@@ -1292,12 +1355,15 @@ def analyze_theta_sequences(
             if heading_vectors is None
             else _unit_direction(_at(midpoint, t, heading_vectors))
         )
-        sign = (
-            int(np.sign(travel[0]))
-            if xy.shape[1] == 1 and np.isfinite(travel[0])
-            else 0
-        )
-        decoder = decoders.get((fold, sign))
+        if fitted._route_codes is not None:
+            group = fitted._route_codes[sample]
+        else:
+            group = (
+                int(np.sign(travel[0]))
+                if xy.shape[1] == 1 and np.isfinite(travel[0])
+                else 0
+            )
+        decoder = decoders.get((fold, int(group)))
         table.at[cycle_id, "fold"] = fold
         if decoder is None:
             table.at[cycle_id, "status"] = "no_training_map"

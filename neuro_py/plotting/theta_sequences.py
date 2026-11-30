@@ -12,7 +12,7 @@ from matplotlib.colors import ListedColormap, Normalize, PowerNorm
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.patches import Circle
-from numpy.typing import NDArray
+from numpy.typing import ArrayLike, NDArray
 from scipy.io import loadmat
 from scipy.signal import butter, sosfiltfilt
 from scipy.spatial.distance import cdist
@@ -185,6 +185,8 @@ def plot_theta_sequence_linear(
     out: Path | None = None,
     *,
     theta_channel: int,
+    linear_route: ArrayLike | None = None,
+    epochs: ArrayLike | None = None,
     anchor_spike_times: Sequence[_Float] | None = None,
     example_interval: tuple[float, float] | None = None,
     export_pdf: bool = False,
@@ -211,6 +213,12 @@ def plot_theta_sequence_linear(
         Output figure path. If omitted, return the figure.
     theta_channel : int
         Zero-based CA1so column of the interleaved LFP.
+    linear_route : array_like, optional
+        Route labels aligned to position samples. Pass the same labels used
+        for the cycle scores.
+    epochs : array_like, optional
+        Map fitting and decoding intervals. Pass the same intervals used
+        for the cycle scores.
     anchor_spike_times : sequence of ndarray, optional
         Spike times on the recording clock for the firing rate trace.
         Defaults to the decoder's population.
@@ -230,7 +238,9 @@ def plot_theta_sequence_linear(
     basepath = Path(basepath)
     t, x, unit_spikes = timestamps, position.ravel(), spike_times
     config = ThetaSequenceConfig()
-    decoder = ThetaSequenceDecoder(t, x, unit_spikes, config=config)
+    decoder = ThetaSequenceDecoder(
+        t, x, unit_spikes, linear_route=linear_route, epochs=epochs, config=config
+    )
     bouts = decoder.running_intervals
     start, stop = (
         _choose_linear_example(bouts, scores)
