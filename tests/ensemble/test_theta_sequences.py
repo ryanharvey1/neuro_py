@@ -442,6 +442,37 @@ def test_compact_scores_match_existing_posterior_scores() -> None:
     )
 
 
+@pytest.mark.parametrize("dimensions", [1, 2])
+def test_posterior_moments_are_translation_invariant(dimensions: int) -> None:
+    posterior = np.array([[0.8, 0.2, 0], [0.2, 0.6, 0.2], [0, 0.2, 0.8]])
+    times = np.arange(3.0)
+    coords = np.column_stack((times, times * 2))[:, :dimensions]
+    offset = 1e9
+    means, spread, velocity, score = _moments(posterior, times, coords)
+    shifted = _moments(posterior, times, coords + offset)
+    np.testing.assert_allclose(shifted[0] - offset, means, atol=1e-7)
+    np.testing.assert_allclose(shifted[1], spread)
+    np.testing.assert_allclose(shifted[2], velocity)
+    assert shifted[3] == pytest.approx(score)
+
+
+def test_lfp_skips_segments_shorter_than_filter_padding(linear_session: tuple) -> None:
+    t, x, spikes, _, config = linear_session
+    lfp_t = np.arange(100) / 10
+    lfp = np.cos(2 * np.pi * lfp_t)
+    lfp[15:25] = np.nan
+    result = analyze_theta_sequences(
+        t,
+        x,
+        spikes,
+        lfp=(lfp_t, lfp),
+        config=replace(config, n_shuffles=0, theta_band_hz=(0.7, 1.5)),
+    )
+    assert len(result.cycles) > 2
+    assert (result.cycles.start >= lfp_t[25]).all()
+    assert result.cycles.duration.median() == pytest.approx(1.0, abs=0.05)
+
+
 def test_lfp_and_independent_population_anchors(linear_session: tuple) -> None:
     t, x, spikes, _, config = linear_session
     lfp_t = np.arange(0, 10, 0.002)

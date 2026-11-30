@@ -13,8 +13,8 @@ from neuro_py.plotting.theta_sequences import (
     _project_along_travel,
     _time_windows,
     plot_population_theta_sweeps,
-    plot_theta_sequence_linear,
     plot_theta_cycle_source_comparison,
+    plot_theta_sequence_linear,
 )
 
 
@@ -44,6 +44,26 @@ def test_population_plot_displays_raw_counts(
         plt.close(fig)
 
 
+@pytest.mark.parametrize(
+    ("landmarks", "message"),
+    [
+        ([], "start, trigger and stop"),
+        ([(1.0, 1.1, 1.1)], "interior peak"),
+        ([(1.0, 1.05, 1.1), (1.2, 1.25, 1.3)], "consecutive cycles"),
+        ([(3.95, 4.0, 4.05)], "within one running bout"),
+    ],
+)
+def test_population_plot_requires_valid_consecutive_cycles(
+    tmp_path: Path, landmarks: list[tuple[float, float, float]], message: str
+) -> None:
+    t = np.arange(0, 4, 0.01)
+    spikes = [t[::3], t[::4]]
+    decoder = ThetaSequenceDecoder(t, np.column_stack((25 * t, 4 * t)), spikes)
+    cycles = pd.DataFrame(landmarks, columns=["start", "trigger", "stop"])
+    with pytest.raises(ValueError, match=message):
+        plot_population_theta_sweeps(tmp_path, decoder, cycles, epoch_name="task")
+
+
 def test_cycle_source_comparison_shares_scale() -> None:
     t = np.arange(0, 4, 0.01)
     spikes = [t[20::3], t[40::2], t[55::4]]
@@ -61,6 +81,37 @@ def test_cycle_source_comparison_shares_scale() -> None:
             ax.collections[0].norm is panels[0].collections[0].norm for ax in panels
         )
         assert all(ax.get_ylim() == (-50, 50) for ax in panels)
+    finally:
+        plt.close(fig)
+
+
+def test_cycle_source_comparison_keeps_available_sources() -> None:
+    t = np.arange(0, 4, 0.01)
+    spikes = [t[20::3], t[40::2], t[55::4]]
+    decoder = ThetaSequenceDecoder(t, np.column_stack((25 * t, 4 * t)), spikes)
+    cycles = pd.DataFrame({"start": [1.0], "stop": [1.1], "scorable": [True]})
+    unsupported = cycles.assign(start=0.0, stop=0.1)
+    fig = plot_theta_cycle_source_comparison(
+        decoder, {"LFP": cycles, "Saved": unsupported, "Population": cycles.iloc[:0]}
+    )
+    try:
+        assert [ax.get_title() for ax in fig.axes[:3]] == [
+            "LFP\n1 cycles",
+            "Saved\n0 cycles",
+            "Population\n0 cycles",
+        ]
+        assert len(fig.axes) == 4
+        assert fig.axes[0].collections
+        assert not fig.axes[1].collections
+        assert not fig.axes[2].collections
+    finally:
+        plt.close(fig)
+
+    fig = plot_theta_cycle_source_comparison(decoder, {"Saved": unsupported})
+    try:
+        assert len(fig.axes) == 1
+        assert fig.axes[0].get_title() == "Saved\n0 cycles"
+        assert not fig.axes[0].collections
     finally:
         plt.close(fig)
 

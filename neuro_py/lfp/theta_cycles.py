@@ -290,6 +290,8 @@ def get_theta_channel(
         channel_tags = loading.load_channel_tags(basepath)
     except (IndexError, KeyError):
         channel_tags = {}
+    if not isinstance(channel_tags, dict):
+        channel_tags = {}
     # Channel tags retain MATLAB's indexing. Brain-region channels have
     # already been converted by load_brain_regions.
     tagged = (

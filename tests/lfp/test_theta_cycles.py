@@ -92,3 +92,16 @@ def test_theta_channel_converts_matlab_tags_once(
     )
 
     assert get_theta_channel("session") == 0
+
+
+def test_theta_channel_falls_back_when_matlab_channel_tags_are_empty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from neuro_py.lfp.theta_cycles import loading
+
+    monkeypatch.setattr(
+        loading, "load_brain_regions", lambda _: {"CA1so": {"channels": 2}}
+    )
+    monkeypatch.setattr(loading, "load_channel_tags", lambda _: np.empty((0, 0)))
+
+    assert get_theta_channel("session", preferred=2) == 2

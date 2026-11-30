@@ -27,6 +27,10 @@ _Float = NDArray[np.float64]
 _THETA_CONTEXT_S = 0.180
 
 
+class _NoAverageCycles(ValueError):
+    """No cycles contribute to a triggered average."""
+
+
 def _time_windows(
     cycles: _Float, config: ThetaSequenceConfig
 ) -> tuple[_Float, _Float, _Float]:
@@ -608,7 +612,7 @@ def plot_population_theta_sweeps(
         Fitted 2D decoder using the same inputs and settings as the cycle analysis.
         Its spike trains must also be the population used to define the cycles.
     cycles : pandas.DataFrame
-        Consecutive trough-to-trough rows from the cycle results table.
+        Consecutive trough-to-trough rows from one running bout.
     epoch_name : str
         Task name for the arena annotations.
 
@@ -617,12 +621,36 @@ def plot_population_theta_sweeps(
     Figure
         Figure with the filtered rate, raster and decoded sweep panels.
     """
+    if decoder._xy.shape[1] != 2:
+        raise ValueError("Population sweep examples require a 2D decoder")
+    columns = ["start", "trigger", "stop"]
+    if cycles.empty or not set(columns).issubset(cycles.columns):
+        raise ValueError(
+            "Supply consecutive cycles with start, trigger and stop columns"
+        )
+    landmarks = cycles[columns].to_numpy(dtype=float)
+    if (
+        not np.isfinite(landmarks).all()
+        or not (np.diff(landmarks, axis=1) > 0).all()
+        or not np.allclose(landmarks[1:, 0], landmarks[:-1, 2], rtol=0, atol=1e-6)
+    ):
+        raise ValueError("Supply consecutive cycles with an interior peak in each")
     t = decoder._t
-    start, stop = float(cycles.start.iloc[0]), float(cycles.stop.iloc[-1])
-    lo, hi = next((a, b) for a, b in decoder._bouts if t[a] <= start and stop <= t[b])
+    start, stop = landmarks[0, 0], landmarks[-1, 2]
+    bout = next(
+        ((a, b) for a, b in decoder._bouts if t[a] <= start and stop <= t[b]),
+        None,
+    )
+    if bout is None:
+        raise ValueError("Population sweep examples must lie within one running bout")
+    lo, hi = bout
     times, counts = _pooled_firing(decoder._spikes, t[lo], t[hi])
+    if len(times) < 3:
+        raise ValueError("The running bout is too short to plot a theta-band trace")
     dt = float(np.median(np.diff(times)))
     grid, _, filtered = _regular_theta_trace(times, counts, dt, decoder._config)
+    if not len(grid):
+        raise ValueError("The running bout is too short to plot a theta-band trace")
     return _plot_board_continuous(
         Path(basepath),
         t,
@@ -649,7 +677,8 @@ def plot_theta_cycle_source_comparison(
     decoder : ThetaSequenceDecoder
         Fitted decoder shared across cycle sources.
     sources : mapping of str to pandas.DataFrame
-        Panel titles and corresponding cycle tables from the analysis.
+        Panel titles and corresponding cycle tables from the analysis. A source
+        without supported cycles is shown as an empty panel.
     cmap : str, optional
         Colormap shared by all panels.
 
@@ -658,15 +687,23 @@ def plot_theta_cycle_source_comparison(
     Figure
         Posterior averages on shared axes and a common color scale.
     """
+    if not sources:
+        raise ValueError("Supply at least one cycle source")
     edges = np.arange(-74, 75, 4, dtype=np.float64)
-    panels = []
+    time_ms, _, _ = _time_windows(np.empty((0, 2), dtype=np.float64), decoder._config)
+    panels: list[tuple[str, int, _Float | None]] = []
     for label, table in sources.items():
         cycles = table.loc[table.scorable, ["start", "stop"]].to_numpy(dtype=float)
-        time_ms, count, (mass, _, _) = _cycle_time_average(
-            decoder, cycles, decoder._config, edges, decoder._spikes
-        )
-        panels.append((label, time_ms, count, mass))
-    norm = _posterior_norm(np.stack([mass for _, _, _, mass in panels]))
+        try:
+            _, count, (mass, _, _) = _cycle_time_average(
+                decoder, cycles, decoder._config, edges, decoder._spikes
+            )
+        except _NoAverageCycles:
+            panels.append((label, 0, None))
+        else:
+            panels.append((label, count, mass))
+    populated = [mass for _, _, mass in panels if mass is not None]
+    norm = _posterior_norm(np.stack(populated)) if populated else None
     fig, axes = plt.subplots(
         1,
         len(panels),
@@ -676,26 +713,28 @@ def plot_theta_cycle_source_comparison(
         figsize=(4.1 * len(panels), 3.25),
         layout="constrained",
     )
-    for ax, (label, time_ms, count, mass) in zip(axes[0], panels):
-        ax.pcolormesh(
-            time_ms,
-            (edges[:-1] + edges[1:]) / 2,
-            mass.T,
-            shading="nearest",
-            cmap=cmap,
-            norm=norm,
-        )
+    for ax, (label, count, mass) in zip(axes[0], panels):
+        if mass is not None:
+            ax.pcolormesh(
+                time_ms,
+                (edges[:-1] + edges[1:]) / 2,
+                mass.T,
+                shading="nearest",
+                cmap=cmap,
+                norm=norm,
+            )
         ax.axhline(0, color="#92e5fa", lw=0.8, ls="--")
         _format_triggered_axis(ax, time_ms)
         ax.set(title=f"{label}\n{count:,} cycles", ylim=(-50, 50))
     axes[0, 0].set_ylabel("Ahead / behind (cm)")
     fig.supxlabel("Time from cycle start (ms)")
-    fig.colorbar(
-        ScalarMappable(norm=norm, cmap=cmap),
-        ax=list(axes[0]),
-        label="Mean posterior mass",
-        extend="max",
-    )
+    if norm is not None:
+        fig.colorbar(
+            ScalarMappable(norm=norm, cmap=cmap),
+            ax=list(axes[0]),
+            label="Mean posterior mass",
+            extend="max",
+        )
     return fig
 
 
@@ -708,7 +747,9 @@ def _cycle_time_average(
 ) -> tuple[_Float, int, tuple[_Float, _Float, _Float]]:
     """Average continuous decode windows around cycle starts in travel coordinates."""
     if not len(cycles):
-        raise ValueError("No scorable theta cycles to average")
+        raise _NoAverageCycles("No scorable theta cycles to average")
+    if not decoder.spatial_axes:
+        raise _NoAverageCycles("No fitted spatial maps")
     time_ms, starts, stops = _time_windows(cycles, config)
     n_time, n_grid = len(time_ms), len(edges) - 1
     dimensions = len(decoder.spatial_axes)
@@ -761,8 +802,8 @@ def _cycle_time_average(
                     coords[p[good].argmax(axis=1)] - tracked[good], axis=1
                 )
     if not n_cycles:
-        raise ValueError(
-            "No theta cycles with complete running support around the peak"
+        raise _NoAverageCycles(
+            "No theta cycles with complete running support around the cycle start"
         )
     norm = np.where(count > 0, count, np.nan)
     return (

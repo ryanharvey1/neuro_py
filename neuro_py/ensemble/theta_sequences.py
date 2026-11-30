@@ -29,6 +29,9 @@ class ThetaSequenceConfig:
     cycle using normalized elapsed time. Set `n_shuffles` to test spike order.
     `n_folds=1` fits all eligible training data. Values above one enable
     blocked cross-validation using `fold_block_s`-second blocks.
+    Order p-values from full-data maps are descriptive because those maps
+    can include the spikes being tested. Use blocked cross-validation for
+    inference on spike order.
     """
 
     bin_width_s: float = 0.020
@@ -207,6 +210,11 @@ def _regular_theta_trace(
     grid = np.arange(times[0], times[-1], dt)
     trace = np.interp(grid, times, signal)
     sos = butter(3, config.theta_band_hz, btype="bandpass", fs=1 / dt, output="sos")
+    # Match the default padding for SciPy's forward-backward SOS filter.
+    correction = min(np.count_nonzero(sos[:, 2] == 0), np.count_nonzero(sos[:, 5] == 0))
+    padlen = 3 * (2 * len(sos) + 1 - correction)
+    if len(grid) <= padlen:
+        return grid[:0], trace[:0], trace[:0]
     return grid, trace, sosfiltfilt(sos, trace)
 
 
@@ -231,6 +239,8 @@ def _oscillation_cycles(
             continue
         times = t[lo:hi]
         grid, trace, filtered = _regular_theta_trace(times, signal[lo:hi], dt, config)
+        if not len(grid):
+            continue
         if proxy:
             freq, power = welch(
                 trace, fs=1 / dt, nperseg=min(len(trace), round(2 / dt))
@@ -473,8 +483,10 @@ def _moments(
     times = times - times[0]
     mean_t = (valid * times).sum(axis=-1, keepdims=True) / np.maximum(weights, 1)
     dt = np.where(valid, times - mean_t, 0)
-    squared_radius = (coords**2).sum(axis=-1)
-    means = posterior @ coords
+    origin = coords[0]
+    centered_coords = coords - origin
+    squared_radius = (centered_coords**2).sum(axis=-1)
+    means = posterior @ centered_coords
     second = posterior @ squared_radius
     spread = np.sqrt(np.maximum(0, second - (means**2).sum(axis=-1)))
     means_zero = np.where(valid[..., None], means, 0)
@@ -486,7 +498,7 @@ def _moments(
         velocity = cov / var_t[..., None]
         score = (cov**2).sum(axis=-1) / (var_t * np.maximum(var_x, 0))
     score = np.where((var_x > 0) & (var_t > 0), np.clip(score, 0, 1), np.nan)
-    return means, spread, velocity, score
+    return means + origin, spread, velocity, score
 
 
 def _coverage(valid: _Bool, starts: _Float, stops: _Float, duration: float) -> _Float:
@@ -1124,8 +1136,13 @@ def analyze_theta_sequences(
     and its flanks use a map fit without the blocks in its fold.
     Signed 1D scores use direction-specific maps. The order test preserves
     unit spike totals and the pooled spike timing profile in the scored
-    interval. When using a fraction of the cycle, count and coverage columns
-    describe that interval and the center still refers to the full cycle.
+    interval. With full-data maps, these p-values describe the observed
+    order conditional on maps that can include the tested spikes. Use
+    blocked cross-validation for inferential order p-values. When candidate
+    boundaries or score alignment depend on spiking, use anchor units
+    disjoint from the decoder units. For sub-cycle scoring, count and
+    coverage columns describe the scored interval, and the center refers
+    to the full cycle.
     """
     fitted = ThetaSequenceDecoder(
         timestamps, positions, spike_times, epochs=epochs, config=config
