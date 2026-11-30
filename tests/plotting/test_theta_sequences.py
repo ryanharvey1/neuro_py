@@ -3,7 +3,25 @@ import pytest
 
 from neuro_py.ensemble import ThetaSequenceConfig, ThetaSequenceDecoder
 from neuro_py.ensemble.theta_sequences import _windows
-from neuro_py.plotting.theta_sequences import _cycle_phase_average, _phase_windows
+from neuro_py.plotting.theta_sequences import (
+    _cycle_phase_average,
+    _phase_windows,
+    _repeat_phase_average,
+)
+
+
+def test_repeated_phase_display_preserves_values_and_missing_edges() -> None:
+    phase = np.array([45.0, 135.0, 225.0, 315.0])
+    rate = np.array([np.nan, 2.0, 1.0, np.nan])
+    posterior = np.column_stack((rate, rate / 2))
+    display_phase, (display_rate, display_posterior) = _repeat_phase_average(
+        phase, rate, posterior
+    )
+    np.testing.assert_array_equal(display_phase, np.arange(45.0, 1080.0, 90.0))
+    for repeat in range(3):
+        take = slice(repeat * len(phase), (repeat + 1) * len(phase))
+        np.testing.assert_array_equal(display_rate[take], rate)
+        np.testing.assert_array_equal(display_posterior[take], posterior)
 
 
 def test_phase_grid_reuses_exact_scoring_windows_without_extrapolation() -> None:

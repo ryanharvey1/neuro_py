@@ -23,6 +23,7 @@ from neuro_py.plotting.replay import plot_2d_replay
 
 _Float = NDArray[np.float64]
 _Bool = NDArray[np.bool_]
+_PHASE_BOUNDARIES = (0, 360, 720, 1080)
 
 
 def _phase_windows(
@@ -51,6 +52,23 @@ def _phase_windows(
 def _posterior_norm(mass: _Float) -> PowerNorm:
     """Bring out weaker posterior mass with a fixed, labeled display scale."""
     return PowerNorm(gamma=0.72, vmin=0, vmax=0.9 * float(np.nanmax(mass)))
+
+
+def _repeat_phase_average(
+    phase: _Float, *profiles: _Float
+) -> tuple[_Float, tuple[_Float, ...]]:
+    """Repeat a single-cycle average along an unwrapped phase axis."""
+    starts = _PHASE_BOUNDARIES[:-1]
+    return np.concatenate([phase + start for start in starts]), tuple(
+        np.concatenate((profile,) * len(starts), axis=0) for profile in profiles
+    )
+
+
+def _format_repeated_phase_axis(ax: Axes) -> None:
+    ax.set_xlim(_PHASE_BOUNDARIES[0], _PHASE_BOUNDARIES[-1])
+    ax.set_xticks(_PHASE_BOUNDARIES)
+    for boundary in _PHASE_BOUNDARIES[1:-1]:
+        ax.axvline(boundary, color="0.65", lw=0.65, ls=":")
 
 
 def _choose_linear_example(
@@ -239,8 +257,13 @@ def plot_theta_sequence_linear(
             trace.axvline(boundary, color="#ed5a50", lw=0.65, alpha=0.75)
     fig.colorbar(image, ax=ax[2, 0], label="Posterior mass", pad=0.02)
 
+    phase, (spike_rate, error, average) = _repeat_phase_average(
+        phase, spike_rate, error, average
+    )
     ax[0, 1].set_title(
-        f"CA1so phase average · {n_cycles} cycles", loc="left", fontweight="bold"
+        f"CA1so phase average · {n_cycles} cycles\nRepeated over three cycles",
+        loc="left",
+        fontweight="bold",
     )
     ax[0, 1].plot(phase, spike_rate, color="#1c2332")
     ax[0, 1].set_ylabel(
@@ -261,12 +284,12 @@ def plot_theta_sequence_linear(
     )
     ax[2, 1].axhline(0, color="#92e5fa", lw=0.8, ls="--")
     ax[2, 1].set(
-        xlabel="CA1so theta phase (°)",
+        xlabel="Unwrapped CA1so theta phase (°)",
         ylabel="Ahead / behind (cm)",
-        xlim=(0, 360),
-        xticks=np.arange(0, 361, 90),
         ylim=(-50, 50),
     )
+    for trace in ax[:, 1]:
+        _format_repeated_phase_axis(trace)
     fig.colorbar(
         image, ax=ax[2, 1], label="Mean posterior mass", pad=0.02, extend="max"
     )
@@ -595,7 +618,7 @@ def _cycle_phase_average(
             ahead / norm[:, None],
             None if lateral is None else lateral / norm[:, None],
             None if joint is None else joint / norm[:, None, None],
-        rate / np.where(enough_support, rate_count, np.nan),
+            rate / np.where(enough_support, rate_count, np.nan),
             error / norm,
         ),
     )
@@ -621,8 +644,12 @@ def _plot_board_phase_average(
     spatial = block[0, 1].subgridspec(3, 3)
     traces = [fig.add_subplot(temporal[0])]
     traces.extend(fig.add_subplot(temporal[i], sharex=traces[0]) for i in range(1, 4))
-    traces[0].plot(phase, rate, color="#1c2332")
-    traces[1].plot(phase, error, color="#1c2332")
+    display_phase, (rate, error, ahead, lateral) = _repeat_phase_average(
+        phase, rate, error, ahead, lateral
+    )
+    traces[0].set_title("Phase average repeated over three cycles", loc="left")
+    traces[0].plot(display_phase, rate, color="#1c2332")
+    traces[1].plot(display_phase, error, color="#1c2332")
     traces[0].set_ylabel(
         "Reference firing rate\n(Hz per unit)"
         if distinct_anchor
@@ -637,7 +664,7 @@ def _plot_board_phase_average(
         centers = (edges[:-1] + edges[1:]) / 2
         marginal_images.append(
             ax.pcolormesh(
-                phase,
+                display_phase,
                 centers,
                 profile.T,
                 cmap=cmap,
@@ -648,10 +675,10 @@ def _plot_board_phase_average(
         ax.axhline(0, color="#91e6f3", lw=0.9, ls="--")
         ax.set(ylim=(-44, 44), ylabel=ylabel)
     for ax in traces:
-        ax.set(xlim=(0, 360), xticks=np.arange(0, 361, 90))
+        _format_repeated_phase_axis(ax)
     for ax in traces[:-1]:
         ax.tick_params(labelbottom=False)
-    traces[-1].set_xlabel("CA1so theta phase (°)")
+    traces[-1].set_xlabel("Unwrapped CA1so theta phase (°)")
     fig.colorbar(
         marginal_images[-1],
         ax=traces[2:],
