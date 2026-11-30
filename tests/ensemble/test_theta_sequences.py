@@ -136,6 +136,12 @@ def test_continuous_windows_preserve_tracking_gaps_and_empty_bins(
     assert np.isnan(result.posterior[1]).all()
     assert fitted.decode_continuous(1.0, 1.01).posterior.shape[0] == 0
     assert fitted.place_field_peaks(2).shape == (len(spikes), 1)
+    speed = fitted.smoothed_speed_cm_s
+    assert speed.shape == t.shape
+    inside = (t >= 1.0) & (t <= 2.0)
+    assert np.all(speed[inside] >= config.run_speed_cm_s)
+    speed[inside] = 0
+    assert np.all(fitted.smoothed_speed_cm_s[inside] >= config.run_speed_cm_s)
 
 
 def test_place_field_peaks_can_be_restricted_to_sampled_2d_bins(

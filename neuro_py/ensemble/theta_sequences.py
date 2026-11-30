@@ -719,6 +719,11 @@ class ThetaSequenceDecoder:
         """Return a copy of the running intervals split at map boundaries."""
         return self._block_intervals.copy()
 
+    @property
+    def smoothed_speed_cm_s(self) -> _Float:
+        """Return smoothed speed in cm/s on the input position timestamps."""
+        return self._speed.copy()
+
     @staticmethod
     def _edges(starts: ArrayLike, stops: ArrayLike) -> tuple[_Float, _Float]:
         left, right = np.asarray(starts, dtype=float), np.asarray(stops, dtype=float)

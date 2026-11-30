@@ -47,6 +47,31 @@ def _format_triggered_axis(ax: Axes, time_ms: _Float) -> None:
     ax.axvline(0, color="#ed5a50", lw=0.75, alpha=0.9)
 
 
+def _comparison_figure() -> tuple[Figure, tuple[Axes, ...], tuple[Axes, ...]]:
+    fig = plt.figure(figsize=(12, 7.35), layout="constrained")
+    grid = fig.add_gridspec(
+        4, 2, width_ratios=(2.1, 1), height_ratios=(1, 1.4, 0.7, 1.8)
+    )
+    lfp = fig.add_subplot(grid[0, 0])
+    firing = fig.add_subplot(grid[0, 1])
+    left = (lfp, *(fig.add_subplot(grid[i, 0], sharex=lfp) for i in range(1, 4)))
+    right = (
+        firing,
+        fig.add_subplot(grid[1:3, 1], sharex=firing),
+        fig.add_subplot(grid[3, 1], sharex=firing),
+    )
+    for ax in (*left[:-1], *right[:-1]):
+        ax.tick_params(labelbottom=False)
+    return fig, left, right
+
+
+def _plot_running_speed(ax: Axes, time_s: _Float, speed: _Float, cutoff: float) -> None:
+    ax.plot(time_s, speed, color="#00758a", lw=1.35)
+    ax.axhline(cutoff, color="0.45", lw=0.8, ls="--", label=f"{cutoff:g} cm/s cutoff")
+    ax.set(ylabel="Speed (cm/s)", ylim=(0, max(float(np.nanmax(speed)), cutoff) * 1.12))
+    ax.legend(loc="upper right", fontsize=8, frameon=False)
+
+
 def _plot_triggered_average(
     fig: Figure,
     axes: Sequence[Axes],
@@ -230,24 +255,18 @@ def plot_theta_sequence_linear(
         flush=True,
     )
 
-    fig, ax = plt.subplots(
-        3,
-        2,
-        figsize=(12, 6.7),
-        layout="constrained",
-        sharex="col",
-        gridspec_kw={"width_ratios": (2.1, 1), "height_ratios": (1, 1.4, 1.8)},
-    )
-    ax[0, 0].set_title(
+    fig, left, right = _comparison_figure()
+    lfp_ax, raster, speed_ax, position_ax = left
+    lfp_ax.set_title(
         "Continuous example · one traversal", loc="left", fontweight="bold"
     )
-    ax[0, 0].plot(lfp_t, raw, color="0.66", lw=0.65, label="Raw")
-    ax[0, 0].plot(lfp_t, filtered, color="#1c2332", lw=1.15, label="4–12 Hz")
-    ax[0, 0].set_ylabel("LFP (ADC counts)")
-    ax[0, 0].legend(loc="upper right", ncols=2, fontsize=8, frameon=False)
+    lfp_ax.plot(lfp_t, raw, color="0.66", lw=0.65, label="Raw")
+    lfp_ax.plot(lfp_t, filtered, color="#1c2332", lw=1.15, label="4–12 Hz")
+    lfp_ax.set_ylabel("LFP (ADC counts)")
+    lfp_ax.legend(loc="upper right", ncols=2, fontsize=8, frameon=False)
     for u, spikes in enumerate(unit_spikes):
         selected = spikes[(spikes >= start) & (spikes < stop)]
-        ax[1, 0].scatter(
+        raster.scatter(
             selected - start,
             np.full(len(selected), place_peaks[u]),
             s=3,
@@ -255,33 +274,39 @@ def plot_theta_sequence_linear(
             alpha=0.65,
             linewidths=0,
         )
-    ax[1, 0].plot(t[track] - start, x[track], color="#00758a", lw=1.6)
-    ax[1, 0].set_ylabel("Place-field peak (cm)")
-    image = ax[2, 0].pcolormesh(
+    raster.plot(t[track] - start, x[track], color="#00758a", lw=1.6)
+    raster.set_ylabel("Place-field peak (cm)")
+    image = position_ax.pcolormesh(
         example_time - start,
         spatial,
         example_posterior.T,
         shading="nearest",
         cmap="inferno",
-        vmax=np.nanquantile(example_posterior, 0.993),
+        vmax=float(np.nanquantile(example_posterior, 0.993)),
     )
-    ax[2, 0].plot(
+    position_ax.plot(
         t[track] - start, x[track], color="#92e5fa", lw=1.25, label="Tracked position"
     )
-    ax[2, 0].set(
+    position_ax.set(
         xlabel="Time in excerpt (s)",
         ylabel="Decoded position (cm)",
         xlim=(0, stop - start),
     )
-    ax[2, 0].legend(loc="upper right", fontsize=8, frameon=True, facecolor="white")
-    for trace in ax[:, 0]:
+    position_ax.legend(loc="upper right", fontsize=8, frameon=True, facecolor="white")
+    _plot_running_speed(
+        speed_ax,
+        t[track] - start,
+        decoder.smoothed_speed_cm_s[track],
+        config.run_speed_cm_s,
+    )
+    for trace in left:
         for boundary in boundaries:
             trace.axvline(boundary, color="#ed5a50", lw=0.65, alpha=0.75)
-    fig.colorbar(image, ax=ax[2, 0], label="Posterior mass", pad=0.02)
+    fig.colorbar(image, ax=position_ax, label="Posterior mass", pad=0.02)
 
     _plot_triggered_average(
         fig,
-        list(ax[:, 1]),
+        right,
         time_ms,
         n_cycles,
         edges,
@@ -629,6 +654,7 @@ def _plot_board_traversal(
     decoder: ThetaSequenceDecoder,
     example_interval: tuple[float, float],
     theta_channel: int,
+    run_speed_cm_s: float,
 ) -> None:
     """Show the continuous 2D decode projected onto one travel axis."""
     lo, hi = example_interval
@@ -660,7 +686,7 @@ def _plot_board_traversal(
         4.0,
     )
 
-    lfp_ax, raster, position_ax = axes
+    lfp_ax, raster, speed_ax, position_ax = axes
     lfp_t, raw, filtered = _lfp_excerpt(basepath, start, stop, theta_channel)
     lfp_ax.set_title(
         "Continuous example · projected along travel", loc="left", fontweight="bold"
@@ -710,6 +736,9 @@ def _plot_board_traversal(
     )
     position_ax.legend(loc="upper right", fontsize=8, frameon=True, facecolor="white")
     boundaries = np.unique(cycles.ravel())
+    _plot_running_speed(
+        speed_ax, t[track] - start, decoder.smoothed_speed_cm_s[track], run_speed_cm_s
+    )
     for ax in axes:
         for peak in boundaries[(boundaries >= start) & (boundaries <= stop)]:
             ax.axvline(peak - start, color="#ed5a50", lw=0.65, alpha=0.75)
@@ -819,17 +848,10 @@ def plot_theta_sequence_cheeseboard(
         firing_units,
     )
     print(f"Triggered average: {n_cycles} cycles", flush=True)
-    fig, ax = plt.subplots(
-        3,
-        2,
-        figsize=(12, 6.7),
-        layout="constrained",
-        sharex="col",
-        gridspec_kw={"width_ratios": (2.1, 1), "height_ratios": (1, 1.4, 1.8)},
-    )
+    fig, left, right = _comparison_figure()
     _plot_board_traversal(
         fig,
-        list(ax[:, 0]),
+        left,
         basepath,
         t,
         xy,
@@ -838,10 +860,11 @@ def plot_theta_sequence_cheeseboard(
         decoder,
         (float(times[0, 0]), float(times[-1, -1])),
         theta_channel,
+        config.run_speed_cm_s,
     )
     _plot_triggered_average(
         fig,
-        list(ax[:, 1]),
+        right,
         time_ms,
         n_cycles,
         edges,
