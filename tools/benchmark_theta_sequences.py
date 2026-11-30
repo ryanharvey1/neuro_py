@@ -91,19 +91,14 @@ def load_task_inputs(
                 behavior = behavior.assign(track_pca=projected)
                 dimensions = ("track_pca",)
     pos = behavior[list(dimensions)].to_numpy()
-    spikes, cells = load_spikes(
-        str(basepath),
-        brainRegion="CA1",
-        putativeCellType=r"[Pp]yr",
-    )
-    if spikes is None or cells is None:
-        raise ValueError(f"No CA1 pyramidal population in {basepath.name}")
+    spikes, _ = load_spikes(str(basepath), brainRegion="CA1")
+    if spikes is None:
+        raise ValueError(f"No CA1 units in {basepath.name}")
     units = [np.asarray(unit, dtype=float) for unit in spikes.data]
     units = [unit[(unit >= start) & (unit < stop)] for unit in units]
-    use = np.array([len(unit) >= 50 for unit in units])
-    selected = [unit for unit, keep in zip(units, use) if keep]
+    selected = [unit for unit in units if len(unit)]
     if not selected:
-        raise ValueError(f"No CA1 pyramidal units with 50 task spikes in {basepath}")
+        raise ValueError(f"No CA1 units fired during the task in {basepath}")
     theta = load_theta_cycles(str(basepath))
     theta = theta[(theta.start >= start) & (theta.stop <= stop)]
     if theta.empty:
@@ -116,8 +111,8 @@ def load_task_inputs(
         "epoch_start_s": start,
         "epoch_stop_s": stop,
         "coordinate_columns": dimensions,
-        "ca1_pyramidal_units": len(units),
-        "units_with_50_task_spikes": len(selected),
+        "ca1_units": len(units),
+        "active_ca1_units": len(selected),
         "theta_channel": str(theta.theta_channel.iloc[0]),
     }
     return ThetaTask(
@@ -459,7 +454,12 @@ def benchmark(cache: Path, out: Path, n_tests: int, n_shuffles: int) -> None:
         (only_20 if len(only_20) else candidates).nsmallest(1, "score_change"),
     ):
         examples.extend(i for i in rank.cycle_id if i not in examples)
-    label = f"{metadata['session']}  |  {metadata['units_with_50_task_spikes']} CA1 pyramidal units"
+    population = (
+        f"{metadata['active_ca1_units']} active CA1 units"
+        if "active_ca1_units" in metadata
+        else f"{metadata['units_with_50_task_spikes']} CA1 pyramidal units"
+    )
+    label = f"{metadata['session']}  |  {population}"
     out.mkdir(parents=True, exist_ok=True)
     a.cycles.to_csv(out / "20ms_step_cycles.csv", index=False)
     b.cycles.to_csv(out / "5ms_step_cycles.csv", index=False)

@@ -80,6 +80,7 @@ def plot_theta_sequence_linear(
     out: Path,
     *,
     theta_channel: int,
+    example_interval: tuple[float, float] | None = None,
     export_pdf: bool = False,
 ) -> None:
     """Save a linear-track traversal and a population-triggered average.
@@ -102,6 +103,9 @@ def plot_theta_sequence_linear(
         Output figure path.
     theta_channel : int
         Zero-based column of the interleaved LFP.
+    example_interval : tuple of float, optional
+        Start and stop of the continuous example in recording seconds.
+        By default, select a passage by its signed ordering scores.
     export_pdf : bool, optional
         Save a PDF alongside the figure.
     """
@@ -111,7 +115,11 @@ def plot_theta_sequence_linear(
     width, step = config.bin_width_s, config.bin_step_s
     decoder = ThetaSequenceDecoder(t, x, unit_spikes, config=config)
     bouts = decoder.running_intervals
-    start, stop = _choose_linear_example(bouts, scores)
+    start, stop = (
+        _choose_linear_example(bouts, scores)
+        if example_interval is None
+        else example_interval
+    )
 
     midpoint = (start + stop) / 2
     example = decoder.decode_continuous(start, stop, reference_s=midpoint)
