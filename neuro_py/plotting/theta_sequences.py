@@ -1,6 +1,6 @@
 """Visualize decoded theta sequences on linear tracks and open arenas."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -18,6 +18,7 @@ from scipy.signal import butter, sosfiltfilt
 from scipy.spatial.distance import cdist
 
 from neuro_py.ensemble import ThetaSequenceConfig, ThetaSequenceDecoder
+from neuro_py.ensemble.theta_sequences import _pooled_firing, _regular_theta_trace
 from neuro_py.io.loading import load_extracellular_metadata, loadLFP
 from neuro_py.lfp import get_theta_channel
 from neuro_py.plotting.replay import plot_2d_replay
@@ -407,15 +408,15 @@ def _plot_board_continuous(
     episodes: pd.DataFrame,
     decoder: ThetaSequenceDecoder,
     *,
-    theta_channel: int,
+    theta_channel: int | None,
     epoch_name: str,
+    population_signal: tuple[_Float, _Float] | None = None,
 ) -> Figure:
     """Show a continuous LFP/raster excerpt with replay-style theta panels."""
     start, stop = episodes.start.iloc[0], episodes.stop.iloc[-1]
     coordinates = np.stack(
         np.meshgrid(*decoder.spatial_axes, indexing="ij"), axis=-1
     ).reshape(-1, 2)
-    lfp_t, raw, theta = _lfp_excerpt(basepath, start, stop, theta_channel)
     duration = stop - start
     x, y = decoder.spatial_axes
     dx, dy = x[1] - x[0] if len(x) > 1 else 3, y[1] - y[0] if len(y) > 1 else 3
@@ -447,9 +448,33 @@ def _plot_board_continuous(
     footer = grid[-1, 0].subgridspec(1, 2, width_ratios=(3, 2))
     signal = fig.add_subplot(grid[0, 0])
     raster = fig.add_subplot(grid[1, 0], sharex=signal)
-    signal.plot(lfp_t, raw, color="0.66", lw=0.6, label="Raw LFP")
-    signal.plot(lfp_t, theta, color="#1c2332", lw=1.1, label="4–12 Hz")
-    signal.set_ylabel("LFP (ADC)")
+    if population_signal is None:
+        if theta_channel is None:
+            raise ValueError("An LFP channel is required without a population signal")
+        lfp_t, raw, theta = _lfp_excerpt(basepath, start, stop, theta_channel)
+        signal.plot(lfp_t, raw, color="0.66", lw=0.6, label="Raw LFP")
+        signal.plot(lfp_t, theta, color="#1c2332", lw=1.1, label="4–12 Hz")
+        signal.set_ylabel("LFP (ADC)")
+    else:
+        firing_t, filtered = population_signal
+        in_excerpt = (firing_t >= start) & (firing_t <= stop)
+        signal.plot(
+            firing_t[in_excerpt] - start,
+            filtered[in_excerpt],
+            color="#1c2332",
+            lw=1.4,
+            label="Theta-band pooled firing",
+        )
+        for j, peak in enumerate(episodes.trigger):
+            signal.axvline(
+                peak - start,
+                color="#b23b64",
+                lw=0.9,
+                label="Peak trigger" if j == 0 else None,
+            )
+        signal.axvline(0, color="0.73", lw=0.65, label="Trough boundary")
+        signal.axvline(duration, color="0.73", lw=0.65)
+        signal.set_ylabel("Filtered rate (spikes/s)")
     signal.legend(loc="upper right", fontsize=8, ncols=2, frameon=False)
     signal.tick_params(labelbottom=False)
     active = [unit[(unit >= start) & (unit < stop)] - start for unit in spikes]
@@ -549,6 +574,114 @@ def _plot_board_continuous(
     return fig
 
 
+def plot_population_theta_sweeps(
+    basepath: str | Path,
+    decoder: ThetaSequenceDecoder,
+    cycles: pd.DataFrame,
+    *,
+    epoch_name: str,
+) -> Figure:
+    """Plot the firing trace and time-colored 2D posteriors for population cycles.
+
+    Parameters
+    ----------
+    basepath : str or Path
+        Recording folder for the arena and reward annotations.
+    decoder : ThetaSequenceDecoder
+        Fitted 2D decoder using the same inputs and settings as the cycle analysis.
+        Its spike trains must also be the population used to define the cycles.
+    cycles : pandas.DataFrame
+        Consecutive trough-to-trough rows from the cycle results table.
+    epoch_name : str
+        Task name for the arena annotations.
+
+    Returns
+    -------
+    Figure
+        Figure with the filtered rate, raster and decoded sweep panels.
+    """
+    t = decoder._t
+    start, stop = float(cycles.start.iloc[0]), float(cycles.stop.iloc[-1])
+    lo, hi = next((a, b) for a, b in decoder._bouts if t[a] <= start and stop <= t[b])
+    times, counts = _pooled_firing(decoder._spikes, t[lo], t[hi])
+    dt = float(np.median(np.diff(times)))
+    grid, _, filtered = _regular_theta_trace(times, counts, dt, decoder._config)
+    return _plot_board_continuous(
+        Path(basepath),
+        t,
+        decoder._xy,
+        decoder._spikes,
+        cycles,
+        decoder,
+        theta_channel=None,
+        epoch_name=epoch_name,
+        population_signal=(grid, filtered / 0.005),
+    )
+
+
+def plot_theta_cycle_source_comparison(
+    decoder: ThetaSequenceDecoder,
+    sources: Mapping[str, pd.DataFrame],
+    *,
+    cmap: str = "magma",
+) -> Figure:
+    """Compare cycle-start-triggered travel-aligned posterior averages.
+
+    Parameters
+    ----------
+    decoder : ThetaSequenceDecoder
+        Fitted decoder shared across cycle sources.
+    sources : mapping of str to pandas.DataFrame
+        Panel titles and corresponding cycle tables from the analysis.
+    cmap : str, optional
+        Colormap shared by all panels.
+
+    Returns
+    -------
+    Figure
+        Posterior averages on shared axes and a common color scale.
+    """
+    edges = np.arange(-74, 75, 4, dtype=np.float64)
+    panels = []
+    for label, table in sources.items():
+        cycles = table.loc[table.scorable, ["start", "stop"]].to_numpy(dtype=float)
+        time_ms, count, (mass, _, _) = _cycle_time_average(
+            decoder, cycles, decoder._config, edges, decoder._spikes
+        )
+        panels.append((label, time_ms, count, mass))
+    norm = _posterior_norm(np.stack([mass for _, _, _, mass in panels]))
+    fig, axes = plt.subplots(
+        1,
+        len(panels),
+        squeeze=False,
+        sharex=True,
+        sharey=True,
+        figsize=(4.1 * len(panels), 3.25),
+        layout="constrained",
+    )
+    for ax, (label, time_ms, count, mass) in zip(axes[0], panels):
+        ax.pcolormesh(
+            time_ms,
+            (edges[:-1] + edges[1:]) / 2,
+            mass.T,
+            shading="nearest",
+            cmap=cmap,
+            norm=norm,
+        )
+        ax.axhline(0, color="#92e5fa", lw=0.8, ls="--")
+        _format_triggered_axis(ax, time_ms)
+        ax.set(title=f"{label}\n{count:,} cycles", ylim=(-50, 50))
+    axes[0, 0].set_ylabel("Ahead / behind (cm)")
+    fig.supxlabel("Time from cycle start (ms)")
+    fig.colorbar(
+        ScalarMappable(norm=norm, cmap=cmap),
+        ax=list(axes[0]),
+        label="Mean posterior mass",
+        extend="max",
+    )
+    return fig
+
+
 def _cycle_time_average(
     decoder: ThetaSequenceDecoder,
     cycles: _Float,
@@ -556,7 +689,7 @@ def _cycle_time_average(
     edges: _Float,
     firing_units: Sequence[_Float],
 ) -> tuple[_Float, int, tuple[_Float, _Float, _Float]]:
-    """Average continuous decode windows around saved peaks in travel coordinates."""
+    """Average continuous decode windows around cycle starts in travel coordinates."""
     if not len(cycles):
         raise ValueError("No scorable theta cycles to average")
     time_ms, starts, stops = _time_windows(cycles, config)

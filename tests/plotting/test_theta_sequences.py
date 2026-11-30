@@ -13,7 +13,29 @@ from neuro_py.plotting.theta_sequences import (
     _project_along_travel,
     _time_windows,
     plot_theta_sequence_linear,
+    plot_theta_cycle_source_comparison,
 )
+
+
+def test_cycle_source_comparison_shares_scale() -> None:
+    t = np.arange(0, 4, 0.01)
+    spikes = [t[20::3], t[40::2], t[55::4]]
+    decoder = ThetaSequenceDecoder(t, np.column_stack((25 * t, 4 * t)), spikes)
+    cycles = pd.DataFrame({"start": [1.0], "stop": [1.1], "scorable": [True]})
+    fig = plot_theta_cycle_source_comparison(
+        decoder, {"LFP": cycles, "Saved": cycles, "Population": cycles}
+    )
+    try:
+        panels = fig.axes[:3]
+        assert [ax.get_title() for ax in panels] == [
+            f"{label}\n1 cycles" for label in ("LFP", "Saved", "Population")
+        ]
+        assert all(
+            ax.collections[0].norm is panels[0].collections[0].norm for ax in panels
+        )
+        assert all(ax.get_ylim() == (-50, 50) for ax in panels)
+    finally:
+        plt.close(fig)
 
 
 def test_linear_plot_without_output_path(

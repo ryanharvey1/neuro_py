@@ -201,6 +201,15 @@ def _kinematics(
     return speed, direction
 
 
+def _regular_theta_trace(
+    times: _Float, signal: _Float, dt: float, config: ThetaSequenceConfig
+) -> tuple[_Float, _Float, _Float]:
+    grid = np.arange(times[0], times[-1], dt)
+    trace = np.interp(grid, times, signal)
+    sos = butter(3, config.theta_band_hz, btype="bandpass", fs=1 / dt, output="sos")
+    return grid, trace, sosfiltfilt(sos, trace)
+
+
 def _oscillation_cycles(
     t: _Float,
     signal: _Float,
@@ -216,14 +225,12 @@ def _oscillation_cycles(
     dt = float(np.median(np.diff(t)))
     if 0.5 / dt <= config.theta_band_hz[1]:
         raise ValueError("Oscillation sample rate must exceed twice the theta band")
-    sos = butter(3, config.theta_band_hz, btype="bandpass", fs=1 / dt, output="sos")
     cycles = []
     for lo, hi in _segments(t, np.isfinite(signal), 1.5 * dt):
         if (hi - lo) * dt < (2 if proxy else 1):
             continue
         times = t[lo:hi]
-        grid = np.arange(times[0], times[-1], dt)
-        trace = np.interp(grid, times, signal[lo:hi])
+        grid, trace, filtered = _regular_theta_trace(times, signal[lo:hi], dt, config)
         if proxy:
             freq, power = welch(
                 trace, fs=1 / dt, nperseg=min(len(trace), round(2 / dt))
@@ -235,7 +242,6 @@ def _oscillation_cycles(
             total = power[background].sum()
             if total == 0 or power[in_band].sum() / total < 0.3:
                 continue
-        filtered = sosfiltfilt(sos, trace)
         if np.ptp(filtered) <= np.finfo(float).eps:
             continue
         edge_s = 1 / config.theta_band_hz[0]
@@ -264,6 +270,14 @@ def _oscillation_cycles(
     return np.asarray(cycles, dtype=float).reshape(-1, 3 if trough_to_trough else 2)
 
 
+def _pooled_firing(
+    spikes: Sequence[_Float], start: float, stop: float
+) -> tuple[_Float, _Float]:
+    edges = np.arange(start, stop, 0.005, dtype=np.float64)
+    pooled = _counts(spikes, edges[:-1], edges[1:]).sum(axis=1)
+    return edges[:-1] + 0.0025, pooled.astype(float)
+
+
 def _spike_cycles(
     spikes: Sequence[_Float],
     t: _Float,
@@ -274,14 +288,13 @@ def _spike_cycles(
 ) -> _Float:
     periods = []
     for lo, hi in segments:
-        edges = np.arange(t[lo], t[hi - 1], 0.005)
-        if len(edges) < 3:
+        times, pooled = _pooled_firing(spikes, t[lo], t[hi - 1])
+        if len(times) < 3:
             continue
-        pooled = _counts(spikes, edges[:-1], edges[1:]).sum(axis=1)
         periods.append(
             _oscillation_cycles(
-                edges[:-1] + 0.0025,
-                pooled.astype(float),
+                times,
+                pooled,
                 config,
                 proxy=True,
                 trough_to_trough=trough_to_trough,
