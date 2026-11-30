@@ -10,10 +10,8 @@ from matplotlib.axes import Axes
 from matplotlib.cm import ScalarMappable
 from matplotlib.colors import ListedColormap, Normalize, PowerNorm
 from matplotlib.figure import Figure
-from matplotlib.gridspec import GridSpecFromSubplotSpec
 from matplotlib.lines import Line2D
 from matplotlib.patches import Circle
-from matplotlib.ticker import MaxNLocator
 from numpy.typing import NDArray
 from scipy.io import loadmat
 from scipy.signal import butter, sosfiltfilt
@@ -46,6 +44,52 @@ def _posterior_norm(mass: _Float) -> PowerNorm:
 def _format_triggered_axis(ax: Axes, time_ms: _Float) -> None:
     ax.set_xlim(time_ms[0], time_ms[-1])
     ax.axvline(0, color="#ed5a50", lw=0.75, alpha=0.9)
+
+
+def _plot_triggered_average(
+    fig: Figure,
+    axes: Sequence[Axes],
+    time_ms: _Float,
+    n_cycles: int,
+    edges: _Float,
+    average: tuple[_Float, _Float, _Float],
+    *,
+    distinct_anchor: bool,
+    cmap: str,
+) -> None:
+    """Draw the same travel-aligned summary for either spatial decoder."""
+    ahead, rate, error = average
+    firing_ax, error_ax, position_ax = axes
+    firing_ax.set_title(
+        f"CA1so-triggered average · {n_cycles:,} cycles", loc="left", fontweight="bold"
+    )
+    firing_ax.plot(time_ms, rate, color="#1c2332")
+    firing_ax.set_ylabel(
+        "Reference firing rate\n(Hz per unit)"
+        if distinct_anchor
+        else "Spikes/s per unit"
+    )
+    error_ax.plot(time_ms, error, color="#1c2332")
+    error_ax.set_ylabel("Mean MAP error (cm)")
+    image = position_ax.pcolormesh(
+        time_ms,
+        (edges[1:] + edges[:-1]) / 2,
+        ahead.T,
+        shading="nearest",
+        cmap=cmap,
+        norm=_posterior_norm(ahead),
+    )
+    position_ax.axhline(0, color="#92e5fa", lw=0.8, ls="--")
+    position_ax.set(
+        xlabel="Time from CA1so LFP peak (ms)",
+        ylabel="Ahead / behind (cm)",
+        ylim=(-50, 50),
+    )
+    for ax in axes:
+        _format_triggered_axis(ax, time_ms)
+    fig.colorbar(
+        image, ax=position_ax, label="Mean posterior mass", pad=0.02, extend="max"
+    )
 
 
 def _choose_linear_example(
@@ -172,7 +216,7 @@ def plot_theta_sequence_linear(
 
     firing_units = unit_spikes if anchor_spike_times is None else anchor_spike_times
     edges = np.arange(-63.75, 64, 2.5, dtype=np.float64)
-    time_ms, n_cycles, (average, _, spike_rate, error) = _cycle_time_average(
+    time_ms, n_cycles, average = _cycle_time_average(
         decoder,
         cycles[scores.loc[scores.scorable, "cycle_id"].to_numpy(dtype=int)],
         config,
@@ -234,38 +278,15 @@ def plot_theta_sequence_linear(
             trace.axvline(boundary, color="#ed5a50", lw=0.65, alpha=0.75)
     fig.colorbar(image, ax=ax[2, 0], label="Posterior mass", pad=0.02)
 
-    ax[0, 1].set_title(
-        f"CA1so-triggered average · {n_cycles} cycles",
-        loc="left",
-        fontweight="bold",
-    )
-    ax[0, 1].plot(time_ms, spike_rate, color="#1c2332")
-    ax[0, 1].set_ylabel(
-        "Spikes/s per unit"
-        if anchor_spike_times is None
-        else "Reference firing rate\n(Hz per unit)"
-    )
-    ax[1, 1].plot(time_ms, error, color="#1c2332")
-    ax[1, 1].set_ylabel("Mean MAP error (cm)")
-    rel = (edges[1:] + edges[:-1]) / 2
-    image = ax[2, 1].pcolormesh(
+    _plot_triggered_average(
+        fig,
+        list(ax[:, 1]),
         time_ms,
-        rel,
-        average.T,
-        shading="nearest",
+        n_cycles,
+        edges,
+        average,
+        distinct_anchor=anchor_spike_times is not None,
         cmap=cmap,
-        norm=_posterior_norm(average),
-    )
-    ax[2, 1].axhline(0, color="#92e5fa", lw=0.8, ls="--")
-    ax[2, 1].set(
-        xlabel="Time from CA1so LFP peak (ms)",
-        ylabel="Ahead / behind (cm)",
-        ylim=(-50, 50),
-    )
-    for trace in ax[:, 1]:
-        _format_triggered_axis(trace, time_ms)
-    fig.colorbar(
-        image, ax=ax[2, 1], label="Mean posterior mass", pad=0.02, extend="max"
     )
     fig.suptitle(f"{basepath.name} · 20 ms windows stepped by 5 ms", fontweight="bold")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -505,7 +526,7 @@ def _cycle_time_average(
     config: ThetaSequenceConfig,
     edges: _Float,
     firing_units: Sequence[_Float],
-) -> tuple[_Float, int, tuple[_Float, _Float | None, _Float, _Float]]:
+) -> tuple[_Float, int, tuple[_Float, _Float, _Float]]:
     """Average continuous decode windows around saved peaks in travel coordinates."""
     if not len(cycles):
         raise ValueError("No scorable theta cycles to average")
@@ -513,7 +534,6 @@ def _cycle_time_average(
     n_time, n_grid = len(time_ms), len(edges) - 1
     dimensions = len(decoder.spatial_axes)
     ahead = np.zeros((n_time, n_grid))
-    lateral = np.zeros_like(ahead) if dimensions == 2 else None
     rate = np.zeros(n_time)
     error = np.zeros(n_time)
     count = np.zeros(n_time)
@@ -556,16 +576,6 @@ def _cycle_time_average(
             ahead += np.bincount(
                 (frame * n_grid + xx)[in_x], p[in_x], minlength=ahead.size
             ).reshape(ahead.shape)
-            if lateral is not None:
-                side = np.array([-direction[1], direction[0]])
-                y = coords @ side - (tracked @ side)[:, None]
-                yy = np.floor(
-                    (np.where(good[:, None], y, edges[0]) - edges[0]) / scale
-                ).astype(int)
-                in_y = good[:, None] & (yy >= 0) & (yy < n_grid)
-                lateral += np.bincount(
-                    (frame * n_grid + yy)[in_y], p[in_y], minlength=lateral.size
-                ).reshape(lateral.shape)
             if good.any():
                 count[good] += 1
                 error[good] += np.linalg.norm(
@@ -581,191 +591,120 @@ def _cycle_time_average(
         n_cycles,
         (
             ahead / norm[:, None],
-            None if lateral is None else lateral / norm[:, None],
             rate / n_cycles,
             error / norm,
         ),
     )
 
 
-def _plot_board_sweep_detail(
+def _project_along_travel(
+    posterior: _Float,
+    coordinates: _Float,
+    direction: _Float,
+    origin: _Float,
+    bin_cm: float,
+) -> tuple[_Float, _Float]:
+    """Sum 2D posterior mass onto a fixed direction without losing silent frames."""
+    distance = (coordinates - origin) @ direction
+    spatial_bins = np.floor(distance / bin_cm + 0.5).astype(np.int64)
+    first, last = int(spatial_bins.min()), int(spatial_bins.max())
+    centers = np.arange(first, last + 1, dtype=np.float64) * bin_cm
+    mass = np.full((len(posterior), len(centers)), np.nan)
+    for i in np.flatnonzero(np.isfinite(posterior[:, 0])):
+        mass[i] = np.bincount(
+            spatial_bins - first, weights=posterior[i], minlength=len(centers)
+        )
+    return centers, mass
+
+
+def _plot_board_traversal(
     fig: Figure,
-    panel: GridSpecFromSubplotSpec,
+    axes: Sequence[Axes],
+    basepath: Path,
+    t: _Float,
+    xy: _Float,
+    spikes: Sequence[_Float],
+    cycles: _Float,
     decoder: ThetaSequenceDecoder,
-    examples: pd.DataFrame,
-    cmap: str,
+    example_interval: tuple[float, float],
+    theta_channel: int,
 ) -> None:
-    """Show one illustrative cycle in arena coordinates at native resolution."""
-    ranked = examples.sort_values("sequence_r2", ascending=False, kind="stable")
-    for cycle_id, start, stop in ranked[["cycle_id", "start", "stop"]].itertuples(
-        index=False, name=None
-    ):
-        decoded = decoder.decode_continuous(start, stop, reference_s=(start + stop) / 2)
-        occupied = np.flatnonzero(decoded.supported & (decoded.spike_count > 0))
-        if len(occupied) >= 3:
-            break
-    else:
-        ax = fig.add_subplot(panel[:, :])
-        ax.text(
-            0.5, 0.5, "No example with three decoded windows", ha="center", va="center"
-        )
-        ax.set_axis_off()
-        return
-
-    x, y = decoder.spatial_axes
-    dx, dy = x[1] - x[0] if len(x) > 1 else 3, y[1] - y[0] if len(y) > 1 else 3
-    extent = (x[0] - dx / 2, x[-1] + dx / 2, y[0] - dy / 2, y[-1] + dy / 2)
-    coords = np.stack(np.meshgrid(x, y, indexing="ij"), axis=-1).reshape(-1, 2)
-    posterior = decoded.posterior.reshape(len(decoded.times), len(coords))
-    path = posterior @ coords
-    elapsed_ms = (decoded.times - start) * 1000
-    snapshots = occupied[[0, len(occupied) // 2, -1]]
-    modes = coords[posterior[snapshots].argmax(axis=1)]
-    points = np.vstack((path[occupied], modes, decoded.tracked_position[occupied]))
-    lo, hi = points.min(axis=0), points.max(axis=0)
-    center = (lo + hi) / 2
-    radius = max(20, float((hi - lo).max()) / 2 + 8)
-    xlim = (center[0] - radius, center[0] + radius)
-    ylim = (center[1] - radius, center[1] + radius)
-
-    colors = ScalarMappable(norm=Normalize(0, (stop - start) * 1000), cmap="cool")
-    sequence = fig.add_subplot(panel[0, :])
-    sequence.set_facecolor("0.96")
-    sequence.plot(*decoded.tracked_position.T, color="0.55", lw=1.5, ls="--")
-    _draw_sequence(sequence, decoded.posterior, path, elapsed_ms, extent, colors)
-    sequence.set(
-        xlim=xlim,
-        ylim=ylim,
-        aspect="equal",
-        xlabel="Arena x (cm)",
-        ylabel="Arena y (cm)",
-        title=f"Individual sweep · cycle {cycle_id}",
+    """Show the continuous 2D decode projected onto one travel axis."""
+    lo, hi = example_interval
+    ref = (lo + hi) / 2
+    bouts = decoder.running_intervals
+    covering = bouts[(bouts[:, 0] <= lo) & (hi <= bouts[:, 1])]
+    if not len(covering):
+        raise ValueError("The cheeseboard example must lie within one running bout")
+    bout_start, bout_stop = covering[0]
+    width = max(hi - lo, min(1.55, bout_stop - bout_start))
+    start = max(bout_start, min(ref - width / 2, bout_stop - width))
+    stop = start + width
+    decoded = decoder.decode_continuous(start, stop, reference_s=ref)
+    supported = np.flatnonzero(decoded.supported)
+    if not len(supported) or not (decoded.spike_count[supported] > 0).any():
+        raise ValueError("The cheeseboard example has no decoded windows with spikes")
+    direction = decoded.travel_direction[supported[0]]
+    if not np.isfinite(direction).all():
+        raise ValueError("The cheeseboard example has no travel direction")
+    origin = np.array([np.interp(start, t, coord) for coord in xy.T], dtype=np.float64)
+    grid = np.stack(np.meshgrid(*decoder.spatial_axes, indexing="ij"), axis=-1).reshape(
+        -1, 2
     )
-    sequence.legend(
-        handles=[
-            Line2D([], [], color="#171717", lw=1.05, label="Posterior mean"),
-            Line2D([], [], color="0.55", lw=1.5, ls="--", label="Tracked path"),
-        ],
-        loc="upper left",
-        fontsize=8,
-        frameon=False,
-    )
-    fig.colorbar(
-        colors,
-        ax=sequence,
-        location="bottom",
-        shrink=0.70,
-        pad=0.02,
-        label="Time since cycle start (ms)",
+    centers, mass = _project_along_travel(
+        decoded.posterior.reshape(len(decoded.times), len(grid)),
+        grid,
+        direction,
+        origin,
+        4.0,
     )
 
-    norm = Normalize(0, float(np.nanmax(decoded.posterior[snapshots])))
-    axes = []
-    for j, frame in enumerate(snapshots):
-        ax = fig.add_subplot(panel[1, j])
-        axes.append(ax)
-        ax.imshow(
-            decoded.posterior[frame].T,
-            origin="lower",
-            extent=extent,
-            cmap=cmap,
-            norm=norm,
-            interpolation="nearest",
-        )
-        ax.scatter(
-            *decoded.tracked_position[frame],
-            facecolor="white",
-            edgecolor="0.35",
-            s=18,
-            linewidth=0.7,
-        )
-        ax.set(
-            xlim=xlim, ylim=ylim, aspect="equal", title=f"{elapsed_ms[frame]:.0f} ms"
-        )
-        ax.tick_params(labelsize=8, labelleft=j == 0)
-    fig.colorbar(
-        ScalarMappable(norm=norm, cmap=cmap),
-        ax=axes,
-        shrink=0.80,
-        pad=0.02,
-        label="Posterior mass",
+    lfp_ax, raster, position_ax = axes
+    lfp_t, raw, filtered = _lfp_excerpt(basepath, start, stop, theta_channel)
+    lfp_ax.set_title(
+        "Continuous example · projected along travel", loc="left", fontweight="bold"
     )
+    lfp_ax.plot(lfp_t, raw, color="0.66", lw=0.65, label="Raw")
+    lfp_ax.plot(lfp_t, filtered, color="#1c2332", lw=1.15, label="4–12 Hz")
+    lfp_ax.set_ylabel("LFP (ADC counts)")
+    lfp_ax.legend(loc="upper right", ncols=2, fontsize=8, frameon=False)
 
+    peaks = (decoder.place_field_peaks(ref) - origin) @ direction
+    spike_rows = [
+        spikes[i][(spikes[i] >= start) & (spikes[i] < stop)] - start
+        for i in np.argsort(peaks)
+    ]
+    active = [row for row in spike_rows if len(row)]
+    raster.eventplot(active, color="#1c2332", linewidths=0.8, linelengths=1.65)
+    raster.set(ylabel="Active CA1 units", ylim=(-2, len(active) + 1))
 
-def _plot_board_time_average(
-    out: Path,
-    name: str,
-    n_cycles: int,
-    time_ms: _Float,
-    edges: _Float,
-    average: tuple[_Float, _Float, _Float, _Float],
-    decoder: ThetaSequenceDecoder,
-    examples: pd.DataFrame,
-    *,
-    distinct_anchor: bool = False,
-    export_pdf: bool = False,
-    cmap: str,
-) -> None:
-    """Pair population marginals with the 2D posterior from one example cycle."""
-    ahead, lateral, rate, error = average
-    fig = plt.figure(figsize=(13.4, 8.0), layout="constrained")
-    block = fig.add_gridspec(1, 2, width_ratios=(1, 1.25))
-    temporal = block[0, 0].subgridspec(4, 1, height_ratios=(0.7, 0.7, 1.4, 1.4))
-    spatial = block[0, 1].subgridspec(2, 3, height_ratios=(2.6, 1))
-    traces = [fig.add_subplot(temporal[0])]
-    traces.extend(fig.add_subplot(temporal[i], sharex=traces[0]) for i in range(1, 4))
-    traces[0].set_title(
-        f"CA1so-triggered average · {n_cycles:,} cycles", loc="left", fontweight="bold"
+    image = position_ax.pcolormesh(
+        decoded.times - start,
+        centers,
+        mass.T,
+        cmap="inferno",
+        shading="nearest",
+        vmax=float(np.nanquantile(mass, 0.993)),
     )
-    traces[0].plot(time_ms, rate, color="#1c2332")
-    traces[1].plot(time_ms, error, color="#1c2332")
-    traces[0].set_ylabel(
-        "Reference firing rate\n(Hz per unit)"
-        if distinct_anchor
-        else "Firing rate\n(Hz per unit)"
+    track = (t >= start) & (t <= stop)
+    position_ax.plot(
+        t[track] - start,
+        (xy[track] - origin) @ direction,
+        color="#92e5fa",
+        lw=1.25,
+        label="Tracked position",
     )
-    traces[1].set_ylabel("MAP error (cm)")
-    norm = _posterior_norm(np.stack((ahead, lateral)))
-    marginal_images = []
-    for ax, profile, ylabel in zip(
-        traces[2:], (ahead, lateral), ("Behind / ahead (cm)", "Right / left (cm)")
-    ):
-        centers = (edges[:-1] + edges[1:]) / 2
-        marginal_images.append(
-            ax.pcolormesh(
-                time_ms,
-                centers,
-                profile.T,
-                cmap=cmap,
-                shading="nearest",
-                norm=norm,
-            )
-        )
-        ax.axhline(0, color="#91e6f3", lw=0.9, ls="--")
-        ax.set(ylim=(-44, 44), ylabel=ylabel)
-    for ax in traces:
-        _format_triggered_axis(ax, time_ms)
-    for ax in traces[:-1]:
-        ax.tick_params(labelbottom=False)
-    traces[-1].set_xlabel("Time from CA1so LFP peak (ms)")
-    fig.colorbar(
-        marginal_images[-1],
-        ax=traces[2:],
-        label="Mean mass per 4 cm bin",
-        location="bottom",
-        shrink=0.73,
-        pad=0.08,
-        extend="max",
-        ticks=MaxNLocator(nbins=5),
-        format="%.2f",
+    position_ax.set(
+        xlabel="Time in excerpt (s)",
+        ylabel="Position along travel (cm)",
+        xlim=(0, width),
     )
-
-    _plot_board_sweep_detail(fig, spatial, decoder, examples, cmap)
-    fig.suptitle(f"{name} · Cheeseboard theta sequences", fontweight="bold")
-    fig.savefig(out, dpi=160)
-    if export_pdf:
-        fig.savefig(out.with_suffix(".pdf"), dpi=300)
-    plt.close(fig)
+    position_ax.legend(loc="upper right", fontsize=8, frameon=True, facecolor="white")
+    boundaries = np.unique(cycles.ravel())
+    for ax in axes:
+        for peak in boundaries[(boundaries >= start) & (boundaries <= stop)]:
+            ax.axvline(peak - start, color="#ed5a50", lw=0.65, alpha=0.75)
+    fig.colorbar(image, ax=position_ax, label="Posterior mass", pad=0.02)
 
 
 def plot_theta_sequence_cheeseboard(
@@ -784,7 +723,7 @@ def plot_theta_sequence_cheeseboard(
     export_pdf: bool = False,
     cmap: str = "magma",
 ) -> None:
-    """Save replay-style and saved-peak-triggered views on a cheeseboard.
+    """Save a travel-projected overview and replay-style 2D views on a cheeseboard.
 
     Parameters
     ----------
@@ -863,26 +802,46 @@ def plot_theta_sequence_cheeseboard(
 
     edges = np.arange(-74, 75, 4, dtype=np.float64)
     firing_units = spikes if anchor_spike_times is None else anchor_spike_times
-    time_ms, n_cycles, (ahead, lateral, rate, error) = _cycle_time_average(
+    time_ms, n_cycles, average = _cycle_time_average(
         decoder,
         cycles[scores.loc[scores.scorable, "cycle_id"].to_numpy(dtype=int)],
         config,
         edges,
         firing_units,
     )
-    if lateral is None:
-        raise ValueError("Cheeseboard triggered average requires a two-dimensional map")
     print(f"Triggered average: {n_cycles} cycles", flush=True)
-    _plot_board_time_average(
-        out / "theta_triggered_2d.png",
-        basepath.name,
-        n_cycles,
-        time_ms,
-        edges,
-        (ahead, lateral, rate, error),
+    fig, ax = plt.subplots(
+        3,
+        2,
+        figsize=(12, 6.7),
+        layout="constrained",
+        sharex="col",
+        gridspec_kw={"width_ratios": (2.1, 1), "height_ratios": (1, 1.4, 1.8)},
+    )
+    _plot_board_traversal(
+        fig,
+        list(ax[:, 0]),
+        basepath,
+        t,
+        xy,
+        spikes,
+        cycles,
         decoder,
-        example,
+        (float(times[0, 0]), float(times[-1, -1])),
+        theta_channel,
+    )
+    _plot_triggered_average(
+        fig,
+        list(ax[:, 1]),
+        time_ms,
+        n_cycles,
+        edges,
+        average,
         distinct_anchor=anchor_spike_times is not None,
-        export_pdf=export_pdf,
         cmap=cmap,
     )
+    fig.suptitle(f"{basepath.name} · 20 ms windows stepped by 5 ms", fontweight="bold")
+    fig.savefig(out / "theta_triggered_2d.png", dpi=165)
+    if export_pdf:
+        fig.savefig(out / "theta_triggered_2d.pdf", dpi=300)
+    plt.close(fig)
