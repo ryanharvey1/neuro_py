@@ -462,6 +462,13 @@ def test_lfp_and_independent_population_anchors(linear_session: tuple) -> None:
         t, x, spikes, anchor_spike_times=anchors, config=config
     )
     assert proxy.cycle_source == "spikes" and len(proxy.cycles) > 90
+    assert (proxy.cycles.start < proxy.cycles.trigger).all()
+    assert (proxy.cycles.trigger < proxy.cycles.stop).all()
+    assert proxy.cycles.duration.median() == pytest.approx(0.125, abs=0.005)
+    interior = proxy.cycles.query("start > 2 and stop < 8")
+    assert len(interior) > 5
+    np.testing.assert_allclose(interior.trigger % 0.125, 0.01, atol=0.008)
+    np.testing.assert_allclose(interior.start % 0.125, 0.0725, atol=0.008)
     centered = analyze_theta_sequences(
         t,
         x,

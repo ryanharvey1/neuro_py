@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike, NDArray
 from scipy.ndimage import gaussian_filter, gaussian_filter1d
-from scipy.signal import butter, hilbert, sosfiltfilt, welch
+from scipy.signal import butter, find_peaks, hilbert, sosfiltfilt, welch
 
 _Float = NDArray[np.float64]
 _Int = NDArray[np.int64]
@@ -104,7 +104,8 @@ class ThetaPopulationTriggers:
 
     `times` gives trigger timestamps in seconds in input cycle order.
     `phase_fraction` is the estimated peak phase as a fraction of elapsed
-    cycle time. `phase_centers` and `firing_rate_hz_per_unit` describe the
+    cycle time, or NaN when each trough-to-trough cycle has its own peak.
+    `phase_centers` and `firing_rate_hz_per_unit` describe the
     circularly smoothed calibration profile. `n_calibration_cycles` counts
     the eligible cycles used to fit it. Missing trigger times are NaN.
     """
@@ -206,6 +207,7 @@ def _oscillation_cycles(
     config: ThetaSequenceConfig,
     *,
     proxy: bool,
+    trough_to_trough: bool = False,
 ) -> _Float:
     if t.ndim != 1 or signal.shape != t.shape or len(t) < 3:
         raise ValueError("LFP requires matching 1D timestamps and signal")
@@ -236,6 +238,15 @@ def _oscillation_cycles(
         filtered = sosfiltfilt(sos, trace)
         if np.ptp(filtered) <= np.finfo(float).eps:
             continue
+        edge_s = 1 / config.theta_band_hz[0]
+        if trough_to_trough:
+            troughs = find_peaks(-filtered)[0]
+            for start, stop in zip(troughs[:-1], troughs[1:]):
+                if grid[start] < grid[0] + edge_s or grid[stop] > grid[-1] - edge_s:
+                    continue
+                peak = start + 1 + np.argmax(filtered[start + 1 : stop])
+                cycles.append((grid[start], grid[peak], grid[stop]))
+            continue
         phase = np.unwrap(np.angle(hilbert(filtered)))
         levels = np.floor(phase / (2 * np.pi))
         forward = np.maximum.accumulate(levels)
@@ -244,14 +255,13 @@ def _oscillation_cycles(
         crossings = grid[idx - 1] + dt * (target - phase[idx - 1]) / (
             phase[idx] - phase[idx - 1]
         )
-        edge_s = 1 / config.theta_band_hz[0]
         keep = (
             (np.diff(forward[idx]) == 1)
             & (crossings[:-1] >= grid[0] + edge_s)
             & (crossings[1:] <= grid[-1] - edge_s)
         )
         cycles.extend(zip(crossings[:-1][keep], crossings[1:][keep]))
-    return np.asarray(cycles, dtype=float).reshape(-1, 2)
+    return np.asarray(cycles, dtype=float).reshape(-1, 3 if trough_to_trough else 2)
 
 
 def _spike_cycles(
@@ -259,6 +269,8 @@ def _spike_cycles(
     t: _Float,
     segments: list[tuple[int, int]],
     config: ThetaSequenceConfig,
+    *,
+    trough_to_trough: bool,
 ) -> _Float:
     periods = []
     for lo, hi in segments:
@@ -272,9 +284,14 @@ def _spike_cycles(
                 pooled.astype(float),
                 config,
                 proxy=True,
+                trough_to_trough=trough_to_trough,
             )
         )
-    return np.concatenate(periods) if periods else np.empty((0, 2))
+    return (
+        np.concatenate(periods)
+        if periods
+        else np.empty((0, 3 if trough_to_trough else 2))
+    )
 
 
 def _counts(spikes: Sequence[_Float], starts: _Float, stops: _Float) -> _Int:
@@ -1059,7 +1076,8 @@ def analyze_theta_sequences(
     population_window_s : float, optional
         Full width in seconds of windows centered on theta-band population
         firing peaks during running. Supply with neither `cycles` nor `lfp`.
-        If omitted, spike-derived windows span consecutive phase crossings.
+        If omitted, spike-derived windows span consecutive troughs, with the
+        intervening theta-band firing peak as each window's trigger.
         Overlapping candidates are skipped in chronological order.
     phase_reference : str, optional
         Source convention for supplied boundaries, e.g. "CA1so peak to peak".
@@ -1120,6 +1138,7 @@ def analyze_theta_sequences(
     spikes = fitted._spikes
     speed, direction = fitted._speed, fitted._direction
     bouts = fitted._bouts
+    population_peaks = None
     if cycles is not None:
         intervals = _intervals(cycles, "cycles")
         source = "supplied"
@@ -1136,13 +1155,23 @@ def analyze_theta_sequences(
         anchor = (
             spikes if anchor_spike_times is None else _spike_arrays(anchor_spike_times)
         )
-        intervals = _spike_cycles(anchor, t, [(a, b + 1) for a, b in bouts], config)
-        source, reference = "spikes", "pooled firing phase-zero crossings"
-        if population_window_s is not None:
+        landmarks = _spike_cycles(
+            anchor,
+            t,
+            [(a, b + 1) for a, b in bouts],
+            config,
+            trough_to_trough=population_window_s is None,
+        )
+        source = "spikes"
+        if population_window_s is None:
+            intervals = landmarks[:, [0, 2]]
+            population_peaks = landmarks[:, 1]
+            reference = "theta-band population firing trough to trough"
+        else:
             half = population_window_s / 2
             windows: list[tuple[float, float]] = []
             bounds = fitted._bounds
-            for peak in np.unique(intervals):
+            for peak in np.unique(landmarks):
                 start, stop = float(peak - half), float(peak + half)
                 bout = int(np.searchsorted(bounds[:, 0], start, side="right")) - 1
                 if (
@@ -1173,6 +1202,9 @@ def analyze_theta_sequences(
     if population_window_s is not None:
         triggers.times = intervals.mean(axis=1)
         triggers.phase_fraction = 0.5
+    elif population_peaks is not None:
+        triggers.times = population_peaks
+        triggers.phase_fraction = np.nan
     table["trigger"] = triggers.times
     posteriors: dict[int, _Float] = {}
     frame_tables = []
