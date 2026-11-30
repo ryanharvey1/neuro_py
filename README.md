@@ -56,6 +56,15 @@ Pull requests are welcome. For major changes, please open an issue first to disc
 
 Please make sure to update tests as appropriate.
 
+Install the development dependencies and enable the Git hook to run the full type check before each push.
+
+```shell
+python -m pip install -e ".[all,dev]"
+git config --local core.hooksPath .githooks
+```
+
+The hook uses `python` from your active environment. To select a specific interpreter for this clone, set `git config --local neuro-py.typecheckPython /path/to/python`.
+
 ## Authors
 
 - [@ryanharvey1](https://www.github.com/ryanharvey1)

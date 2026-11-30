@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+
+cd "$(git rev-parse --show-toplevel)"
+python=${NEURO_PY_TYPECHECK_PYTHON:-$(git config --get neuro-py.typecheckPython || printf '%s\n' python)}
+
+required_ty=$(sed -n 's/^[[:space:]]*"ty==\([^"]*\)".*/\1/p' pyproject.toml)
+if [ -z "$required_ty" ]; then
+    echo "Could not read the ty pin from pyproject.toml." >&2
+    exit 1
+fi
+
+if ! installed_ty=$("$python" -c 'from importlib.metadata import version; print(version("ty"))') ||
+    [ "$installed_ty" != "$required_ty" ]; then
+    echo "Activate the development environment with ty $required_ty or set neuro-py.typecheckPython." >&2
+    exit 1
+fi
+
+prefix=$("$python" -c 'import sys; print(sys.prefix)')
+exec "$python" -m ty check --python "$prefix"

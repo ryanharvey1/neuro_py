@@ -485,7 +485,7 @@ def _plot_board_continuous(
         ticks=[0, 40, 80, max_ms],
         label="Elapsed time within theta cycle (ms)",
     )
-    colorbar.outline.set_visible(False)
+    plt.setp(colorbar.outline, visible=False)
     colorbar.ax.tick_params(labelsize=9, length=2)
     fig.suptitle(f"{basepath.name} · Consecutive theta cycles", fontweight="bold")
     fig.savefig(out, dpi=160)

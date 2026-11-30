@@ -398,7 +398,7 @@ def _windows(
     start: float, stop: float, config: ThetaSequenceConfig
 ) -> tuple[_Float, _Float]:
     if config.bins_per_cycle is not None:
-        edges = np.linspace(start, stop, config.bins_per_cycle + 1)
+        edges = np.linspace(start, stop, config.bins_per_cycle + 1, dtype=np.float64)
         return edges[:-1], edges[1:]
     return _sliding_windows(start, stop, config.bin_width_s, config.bin_step_s)
 
