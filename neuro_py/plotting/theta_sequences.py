@@ -80,7 +80,6 @@ def plot_theta_sequence_linear(
     out: Path,
     *,
     theta_channel: int,
-    epoch_start_s: float = 0,
     export_pdf: bool = False,
 ) -> None:
     """Save a linear-track traversal and a population-triggered average.
@@ -90,21 +89,19 @@ def plot_theta_sequence_linear(
     basepath : str or Path
         CellExplorer recording folder containing the LFP.
     timestamps : ndarray
-        Position timestamps in seconds relative to the task onset.
+        Position timestamps in seconds on the recording clock.
     position : ndarray
         Linearized track position in cm, shaped (n,) or (n, 1).
     spike_times : sequence of ndarray
-        One array of task-relative spike times per unit.
+        One array of spike times in seconds per unit on the recording clock.
     cycles : ndarray
-        Saved task-relative theta intervals in seconds.
+        Saved theta intervals in seconds on the recording clock.
     scores : pandas.DataFrame
         Cycle table from `analyze_theta_sequences` with a 5 ms step.
     out : Path
         Output figure path.
     theta_channel : int
         Zero-based column of the interleaved LFP.
-    epoch_start_s : float, optional
-        Task onset in seconds on the original recording clock.
     export_pdf : bool, optional
         Save a PDF alongside the figure.
     """
@@ -125,9 +122,7 @@ def plot_theta_sequence_linear(
     place_peaks = decoder.place_field_peaks(midpoint)[:, 0]
     boundaries = np.unique(cycles.ravel())
     boundaries = boundaries[(boundaries >= start) & (boundaries <= stop)] - start
-    lfp_t, raw, filtered = _lfp_excerpt(
-        basepath, start + epoch_start_s, stop + epoch_start_s, theta_channel
-    )
+    lfp_t, raw, filtered = _lfp_excerpt(basepath, start, stop, theta_channel)
     track = (t >= start) & (t <= stop)
 
     # Estimate one population firing phase from the usable saved cycles.
@@ -175,7 +170,7 @@ def plot_theta_sequence_linear(
         raise ValueError("No theta triggers with complete running support")
     average = total / np.where(count > 0, count, np.nan)[:, None]
     print(
-        f"Example {start:.3f}–{stop:.3f} s from task onset, "
+        f"Example {start:.3f}–{stop:.3f} s on the recording clock, "
         f"{len(boundaries)} saved boundaries; average of {triggers} triggers; "
         f"population peak at {firing.phase_fraction:.2f} of saved cycle",
         flush=True,
@@ -346,7 +341,6 @@ def _plot_board_continuous(
     decoder: ThetaSequenceDecoder,
     *,
     theta_channel: int,
-    epoch_start_s: float,
     epoch_name: str,
     export_pdf: bool = False,
 ) -> None:
@@ -359,9 +353,7 @@ def _plot_board_continuous(
         np.meshgrid(*decoder.spatial_axes, indexing="ij"), axis=-1
     ).reshape(-1, 2)
     path = posterior @ coordinates
-    lfp_t, raw, theta = _lfp_excerpt(
-        basepath, start + epoch_start_s, stop + epoch_start_s, theta_channel
-    )
+    lfp_t, raw, theta = _lfp_excerpt(basepath, start, stop, theta_channel)
     duration = stop - start
     x, y = decoder.spatial_axes
     dx, dy = x[1] - x[0] if len(x) > 1 else 3, y[1] - y[0] if len(y) > 1 else 3
@@ -400,7 +392,7 @@ def _plot_board_continuous(
     signal.tick_params(labelbottom=False)
     active = [unit[(unit >= start) & (unit < stop)] - start for unit in spikes]
     rows = [unit for unit in active if len(unit)]
-    raster.eventplot(rows, color="#242b37", linewidths=0.65, linelengths=0.8)
+    raster.eventplot(rows, color="#242b37", linewidths=0.9, linelengths=1.8)
     raster.set(
         xlim=(0, duration),
         ylim=(-2, len(rows) + 6),
@@ -687,7 +679,6 @@ def plot_theta_sequence_cheeseboard(
     *,
     theta_channel: int,
     epoch_name: str,
-    epoch_start_s: float = 0,
     example_cycle_ids: Sequence[int] | None = None,
     export_pdf: bool = False,
 ) -> None:
@@ -698,13 +689,13 @@ def plot_theta_sequence_cheeseboard(
     basepath : str or Path
         CellExplorer recording folder containing the LFP and behavior.
     timestamps : ndarray
-        Position timestamps in seconds relative to the task onset.
+        Position timestamps in seconds on the recording clock.
     position : ndarray
         Tracked coordinates in cm, shaped (n, 2).
     spike_times : sequence of ndarray
-        One array of task-relative spike times per unit.
+        One array of spike times in seconds per unit on the recording clock.
     cycles : ndarray
-        Saved task-relative theta intervals in seconds.
+        Saved theta intervals in seconds on the recording clock.
     scores : pandas.DataFrame
         Cycle table from `analyze_theta_sequences` with a 5 ms step.
     out : Path
@@ -713,8 +704,6 @@ def plot_theta_sequence_cheeseboard(
         Zero-based column of the interleaved LFP.
     epoch_name : str
         Task name used to find board and reward annotations.
-    epoch_start_s : float, optional
-        Task onset in seconds on the original recording clock.
     example_cycle_ids : sequence of int, optional
         Consecutive saved cycle IDs for the continuous example. The default
         selects an excerpt by 2D ordering score.
@@ -756,12 +745,11 @@ def plot_theta_sequence_cheeseboard(
         example,
         decoder,
         theta_channel=theta_channel,
-        epoch_start_s=epoch_start_s,
         epoch_name=epoch_name,
         export_pdf=export_pdf,
     )
     print(
-        f"Continuous example: {times[0, 0]:.3f} to {times[-1, -1]:.3f} s from task onset, {len(times)} cycles",
+        f"Continuous example: {times[0, 0]:.3f} to {times[-1, -1]:.3f} s on the recording clock, {len(times)} cycles",
         flush=True,
     )
 

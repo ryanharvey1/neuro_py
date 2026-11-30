@@ -25,7 +25,7 @@ from neuro_py.io.loading import (
 
 @dataclass
 class ThetaTask:
-    """Recorded inputs for one task epoch, in seconds from task onset."""
+    """Recorded inputs for one task epoch, in seconds on the recording clock."""
 
     basepath: Path
     time: np.ndarray
@@ -99,7 +99,7 @@ def load_task_inputs(
     if spikes is None or cells is None:
         raise ValueError(f"No CA1 pyramidal population in {basepath.name}")
     units = [np.asarray(unit, dtype=float) for unit in spikes.data]
-    units = [unit[(unit >= start) & (unit < stop)] - start for unit in units]
+    units = [unit[(unit >= start) & (unit < stop)] for unit in units]
     use = np.array([len(unit) >= 50 for unit in units])
     selected = [unit for unit, keep in zip(units, use) if keep]
     if not selected:
@@ -122,10 +122,10 @@ def load_task_inputs(
     }
     return ThetaTask(
         basepath,
-        t - start,
+        t,
         pos,
         selected,
-        theta[["start", "stop"]].to_numpy() - start,
+        theta[["start", "stop"]].to_numpy(),
         metadata,
     )
 
@@ -137,20 +137,21 @@ def extract(
     out: Path,
     linear_coordinate: str | None = None,
 ) -> None:
-    """Export task inputs for the archived benchmark command."""
+    """Export task-relative inputs for the archived benchmark command."""
     task = load_task_inputs(
         basepath,
         environment,
         occurrence=occurrence,
         linear_coordinate=linear_coordinate,
     )
+    start = task.metadata["epoch_start_s"]
     np.savez_compressed(
         out,
-        time=task.time,
+        time=task.time - start,
         position=task.position,
-        spike_times=np.concatenate(task.spikes),
+        spike_times=np.concatenate(task.spikes) - start,
         unit_sizes=[len(unit) for unit in task.spikes],
-        cycles=task.cycles,
+        cycles=task.cycles - start,
         metadata=json.dumps(task.metadata),
     )
     print(json.dumps(task.metadata), flush=True)

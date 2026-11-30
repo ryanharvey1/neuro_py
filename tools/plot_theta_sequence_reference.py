@@ -38,7 +38,6 @@ def main() -> None:
             result.cycles,
             out,
             theta_channel=int(task.metadata["theta_channel"]) - 1,
-            epoch_start_s=task.metadata["epoch_start_s"],
             export_pdf=True,
         )
 
