@@ -27,11 +27,9 @@ class ThetaSequenceConfig:
     `map_bin_cm` and `map_sigma_cm` default to 2.5 and 4 in 1D, and 3
     and 3 in 2D. `score_fraction` selects a prespecified portion of each
     cycle using normalized elapsed time. Set `n_shuffles` to test spike order.
-    `n_folds=1` fits all eligible training data. Values above one enable
-    blocked cross-validation using `fold_block_s`-second blocks.
-    Order p-values from full-data maps are descriptive because those maps
-    can include the spikes being tested. Use blocked cross-validation for
-    inference on spike order.
+    `n_folds=1` fits all eligible running data by default and supports the
+    fixed-map shuffle. Values above one optionally use `fold_block_s`-second
+    blocks to assess sensitivity to fitting the maps on separate data.
     """
 
     bin_width_s: float = 0.020
@@ -1131,18 +1129,23 @@ def analyze_theta_sequences(
     Notes
     -----
     Rate maps use occupancy-normalized, Gaussian-smoothed spike counts
-    with a uniform prior on sampled bins. Maps use all eligible task training
-    samples by default. With blocked cross-validation enabled, each cycle
-    and its flanks use a map fit without the blocks in its fold.
-    Signed 1D scores use direction-specific maps. The order test preserves
-    unit spike totals and the pooled spike timing profile in the scored
-    interval. With full-data maps, these p-values describe the observed
-    order conditional on maps that can include the tested spikes. Use
-    blocked cross-validation for inferential order p-values. When candidate
-    boundaries or score alignment depend on spiking, use anchor units
-    disjoint from the decoder units. For sub-cycle scoring, count and
-    coverage columns describe the scored interval, and the center refers
-    to the full cycle.
+    with a uniform prior on sampled bins. Maps use all eligible running data
+    by default. Signed 1D scores use direction-specific maps.
+
+    The shuffle p-value measures how often shuffled neuron labels yield a
+    sequence R² at least as high as the observed R², with a plus-one
+    correction. Shuffles keep the fitted rate maps, pooled spike times,
+    and each neuron's spike total in the scored interval fixed. The result
+    describes the observed order relative to this fixed-map null. The
+    default maps can include the tested spikes, so the p-value does not
+    establish generalization to independent data.
+
+    Folds are optional for decoding and for the fixed-map shuffle. Set
+    `n_folds > 1` to check sensitivity to excluding each cycle's fold
+    from map fitting. When candidate boundaries or score alignment depend
+    on spiking, use anchor units disjoint from the decoder units for the
+    shuffle. For sub-cycle scoring, count and coverage columns describe
+    the scored interval, and the center refers to the full cycle.
     """
     fitted = ThetaSequenceDecoder(
         timestamps, positions, spike_times, epochs=epochs, config=config
