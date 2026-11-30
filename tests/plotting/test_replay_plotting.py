@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from neuro_py.plotting.replay import make_replay, plot_2d_replay
-from tools.plot_theta_sequence_cheeseboard import _draw_sequence
+from neuro_py.plotting.theta_sequences import _draw_sequence
 
 
 def test_plot_2d_replay_returns_fig_ax_and_stable_image_count():
