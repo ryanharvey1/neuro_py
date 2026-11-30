@@ -32,6 +32,7 @@ class ThetaTask:
     position: np.ndarray
     spikes: list[np.ndarray]
     cycles: np.ndarray
+    anchor_spike_times: list[np.ndarray] | None
     metadata: dict
 
 
@@ -91,14 +92,18 @@ def load_task_inputs(
                 behavior = behavior.assign(track_pca=projected)
                 dimensions = ("track_pca",)
     pos = behavior[list(dimensions)].to_numpy()
-    spikes, _ = load_spikes(str(basepath), brainRegion="CA1")
-    if spikes is None:
+    spikes, cell_metrics = load_spikes(str(basepath), brainRegion="CA1")
+    if spikes is None or cell_metrics is None:
         raise ValueError(f"No CA1 units in {basepath.name}")
     units = [np.asarray(unit, dtype=float) for unit in spikes.data]
     units = [unit[(unit >= start) & (unit < stop)] for unit in units]
     selected = [unit for unit in units if len(unit)]
     if not selected:
         raise ValueError(f"No CA1 units fired during the task in {basepath}")
+    pyramidal = cell_metrics.putativeCellType.str.contains("pyr", case=False, na=False)
+    anchor_spike_times = [
+        unit for unit, is_pyr in zip(units, pyramidal) if is_pyr and len(unit)
+    ]
     theta = load_theta_cycles(str(basepath))
     theta = theta[(theta.start >= start) & (theta.stop <= stop)]
     if theta.empty:
@@ -121,6 +126,7 @@ def load_task_inputs(
         pos,
         selected,
         theta[["start", "stop"]].to_numpy(),
+        anchor_spike_times or None,
         metadata,
     )
 

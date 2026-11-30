@@ -20,6 +20,14 @@ from neuro_py.io.loading import load_extracellular_metadata, loadLFP
 from neuro_py.plotting.replay import plot_2d_replay
 
 _Float = NDArray[np.float64]
+_Int = NDArray[np.int64]
+
+
+def _firing_counts(pooled_spikes: _Float, centers: _Float, width: float) -> _Int:
+    """Count pooled spikes in half-open windows around each center."""
+    return np.searchsorted(pooled_spikes, centers + width / 2) - np.searchsorted(
+        pooled_spikes, centers - width / 2
+    )
 
 
 def _choose_linear_example(
@@ -80,6 +88,7 @@ def plot_theta_sequence_linear(
     out: Path,
     *,
     theta_channel: int,
+    anchor_spike_times: Sequence[_Float] | None = None,
     example_interval: tuple[float, float] | None = None,
     export_pdf: bool = False,
 ) -> None:
@@ -103,6 +112,9 @@ def plot_theta_sequence_linear(
         Output figure path.
     theta_channel : int
         Zero-based column of the interleaved LFP.
+    anchor_spike_times : sequence of ndarray, optional
+        Spike times on the recording clock for the firing phase and rate
+        trace. Defaults to the decoder's population.
     example_interval : tuple of float, optional
         Start and stop of the continuous example in recording seconds.
         By default, select a passage by its signed ordering scores.
@@ -144,7 +156,13 @@ def plot_theta_sequence_linear(
         )
     ]
     firing = decoder.population_triggers(
-        cycles[candidates.cycle_id.to_numpy(dtype=int)]
+        cycles[candidates.cycle_id.to_numpy(dtype=int)], spike_times=anchor_spike_times
+    )
+    firing_units = unit_spikes if anchor_spike_times is None else anchor_spike_times
+    pooled_anchor = (
+        None
+        if anchor_spike_times is None
+        else np.sort(np.concatenate(anchor_spike_times))
     )
 
     offset = step * np.arange(-36, 37)
@@ -167,7 +185,12 @@ def plot_theta_sequence_linear(
         p, spikes = decoded.posterior, decoded.spike_count
         position = decoded.tracked_position[:, 0]
         sign = decoded.travel_direction[0, 0]
-        spike_rate += spikes / (width * len(unit_spikes))
+        firing_counts = (
+            spikes
+            if pooled_anchor is None
+            else _firing_counts(pooled_anchor, times, width)
+        )
+        spike_rate += firing_counts / (width * len(firing_units))
         triggers += 1
         for j in np.flatnonzero(spikes):
             along = sign * (spatial - position[j])
@@ -238,7 +261,11 @@ def plot_theta_sequence_linear(
         f"Theta-triggered average · {triggers} cycles", loc="left", fontweight="bold"
     )
     ax[0, 1].plot(milliseconds, spike_rate / triggers, color="#1c2332")
-    ax[0, 1].set_ylabel("Spikes/s per unit")
+    ax[0, 1].set_ylabel(
+        "Spikes/s per unit"
+        if pooled_anchor is None
+        else "Anchor firing rate\n(Hz per unit)"
+    )
     ax[1, 1].plot(
         milliseconds, error / np.where(count > 0, count, np.nan), color="#1c2332"
     )
@@ -496,11 +523,12 @@ def _plot_board_continuous(
 
 def _board_triggered_average(
     decoder: ThetaSequenceDecoder,
-    n_units: int,
+    n_firing_units: int,
     anchors: _Float,
     offset: _Float,
     edges: _Float,
     width: float,
+    firing_counts: _Int | None = None,
 ) -> tuple[tuple[_Float, _Float, _Float, _Float, _Float], int]:
     """Average posteriors after translating and rotating each trigger to travel."""
     n_time, n_grid = len(offset), len(edges) - 1
@@ -517,7 +545,8 @@ def _board_triggered_average(
     )
     n_cycles = 0
     for left in range(0, len(anchors), 12):
-        batch = anchors[left : left + 12]
+        batch_slice = slice(left, left + 12)
+        batch = anchors[batch_slice]
         times = batch[:, None] + offset
         decoded = decoder.decode_windows(
             times - width / 2, times + width / 2, reference_s=batch[:, None]
@@ -528,7 +557,10 @@ def _board_triggered_average(
         occupancy = (posterior > 0).any(axis=(0, 1))
         coords = grid[occupancy]
         activity = decoded.spike_count[keep]
-        rate += activity.sum(axis=0) / (width * n_units)
+        firing_activity = (
+            activity if firing_counts is None else firing_counts[batch_slice][keep]
+        )
+        rate += firing_activity.sum(axis=0) / (width * n_firing_units)
         n_cycles += int(keep.sum())
         for p, tracked, frame_spikes, direction in zip(
             posterior[:, :, occupancy],
@@ -581,6 +613,7 @@ def _plot_board_triggered(
     edges: _Float,
     average: tuple[_Float, _Float, _Float, _Float, _Float],
     *,
+    distinct_anchor: bool = False,
     export_pdf: bool = False,
 ) -> None:
     """Show the two spatial marginals and full 2D snapshots on the same clock."""
@@ -594,7 +627,11 @@ def _plot_board_triggered(
     traces.extend(fig.add_subplot(temporal[i], sharex=traces[0]) for i in range(1, 4))
     traces[0].plot(t, rate, color="#1c2332")
     traces[1].plot(t, error, color="#1c2332")
-    traces[0].set_ylabel("Firing rate\n(Hz per unit)")
+    traces[0].set_ylabel(
+        "Anchor firing rate\n(Hz per unit)"
+        if distinct_anchor
+        else "Firing rate\n(Hz per unit)"
+    )
     traces[1].set_ylabel("MAP error (cm)")
     vmax = np.nanmax([ahead, lateral])
     marginal_images = []
@@ -687,6 +724,7 @@ def plot_theta_sequence_cheeseboard(
     *,
     theta_channel: int,
     epoch_name: str,
+    anchor_spike_times: Sequence[_Float] | None = None,
     example_cycle_ids: Sequence[int] | None = None,
     export_pdf: bool = False,
 ) -> None:
@@ -712,6 +750,9 @@ def plot_theta_sequence_cheeseboard(
         Zero-based column of the interleaved LFP.
     epoch_name : str
         Task name used to find board and reward annotations.
+    anchor_spike_times : sequence of ndarray, optional
+        Spike times on the recording clock for the firing phase and rate
+        trace. Defaults to the decoder's population.
     example_cycle_ids : sequence of int, optional
         Consecutive saved cycle IDs for the continuous example. The default
         selects an excerpt by 2D ordering score.
@@ -763,7 +804,7 @@ def plot_theta_sequence_cheeseboard(
 
     candidates = scores[scores.eligible & scores.duration.between(0.1, 0.2)]
     firing = decoder.population_triggers(
-        cycles[candidates.cycle_id.to_numpy(dtype=int)]
+        cycles[candidates.cycle_id.to_numpy(dtype=int)], spike_times=anchor_spike_times
     )
     offset = np.arange(-36, 37, dtype=np.float64) * config.bin_step_s
     window = offset[-1] + config.bin_width_s / 2
@@ -774,8 +815,21 @@ def plot_theta_sequence_cheeseboard(
     if not len(anchors):
         raise ValueError("No theta triggers with complete running support")
     edges = np.arange(-74, 75, 4, dtype=np.float64)
+    firing_units = spikes if anchor_spike_times is None else anchor_spike_times
+    firing_counts = None
+    if anchor_spike_times is not None:
+        pooled_anchor = np.sort(np.concatenate(anchor_spike_times))
+        firing_counts = _firing_counts(
+            pooled_anchor, anchors[:, None] + offset, config.bin_width_s
+        )
     average, n_cycles = _board_triggered_average(
-        decoder, len(spikes), anchors, offset, edges, config.bin_width_s
+        decoder,
+        len(firing_units),
+        anchors,
+        offset,
+        edges,
+        config.bin_width_s,
+        firing_counts,
     )
     print(
         f"Triggered average: {n_cycles} cycles, firing peak at {firing.phase_fraction:.2f} of saved cycle",
@@ -788,5 +842,6 @@ def plot_theta_sequence_cheeseboard(
         offset,
         edges,
         average,
+        distinct_anchor=anchor_spike_times is not None,
         export_pdf=export_pdf,
     )

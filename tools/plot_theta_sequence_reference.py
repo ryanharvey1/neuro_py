@@ -27,6 +27,7 @@ def main() -> None:
             task.position,
             task.spikes,
             cycles=task.cycles,
+            anchor_spike_times=task.anchor_spike_times,
             config=ThetaSequenceConfig(bin_step_s=0.005),
         )
         plot_theta_sequence_linear(
@@ -38,6 +39,7 @@ def main() -> None:
             result.cycles,
             out,
             theta_channel=int(task.metadata["theta_channel"]) - 1,
+            anchor_spike_times=task.anchor_spike_times,
             export_pdf=True,
         )
 
