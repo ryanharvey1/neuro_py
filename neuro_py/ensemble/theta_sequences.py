@@ -20,6 +20,9 @@ class ThetaSequenceConfig:
 
     Set `bins_per_cycle` for equal-duration subdivisions of each cycle.
     Otherwise `bin_width_s` and `bin_step_s` determine the windows.
+    Set `align_to_trigger=True` to center the fixed-width grid on the
+    population firing trigger. Only complete windows within the scored
+    interval are used, and coverage is relative to that interval.
     `map_bin_cm` and `map_sigma_cm` default to 2.5 and 4 in 1D, and 3
     and 3 in 2D. `score_fraction` selects a prespecified portion of each
     cycle using normalized elapsed time. Set `n_shuffles` to test spike order.
@@ -49,6 +52,7 @@ class ThetaSequenceConfig:
     min_coverage: float = 0.5
     n_shuffles: int = 0
     seed: int = 0
+    align_to_trigger: bool = False
 
     def __post_init__(self) -> None:
         positive = (
@@ -79,6 +83,8 @@ class ThetaSequenceConfig:
             or (self.map_sigma_cm is not None and not 0 <= self.map_sigma_cm < np.inf)
         ):
             raise ValueError("Invalid temporal, spatial, or coverage settings")
+        if self.align_to_trigger and self.bins_per_cycle is not None:
+            raise ValueError("align_to_trigger requires fixed-width windows")
         for value, minimum in (
             (self.n_folds, 1),
             (self.min_active_units, 1),
@@ -395,11 +401,19 @@ def _fit_decoders(
 
 
 def _windows(
-    start: float, stop: float, config: ThetaSequenceConfig
+    start: float,
+    stop: float,
+    config: ThetaSequenceConfig,
+    *,
+    trigger: float | None = None,
 ) -> tuple[_Float, _Float]:
     if config.bins_per_cycle is not None:
         edges = np.linspace(start, stop, config.bins_per_cycle + 1, dtype=np.float64)
         return edges[:-1], edges[1:]
+    if trigger is not None:
+        first_edge = trigger - config.bin_width_s / 2
+        steps = np.ceil((start - first_edge - 1e-10) / config.bin_step_s)
+        start = max(start, first_edge + float(steps) * config.bin_step_s)
     return _sliding_windows(start, stop, config.bin_width_s, config.bin_step_s)
 
 
@@ -1177,7 +1191,13 @@ def analyze_theta_sequences(
             else start + config.score_fraction[1] * duration
         )
         score_duration = score_stop - score_start
-        left, right = _windows(score_start, score_stop, config)
+        trigger = None
+        if config.align_to_trigger:
+            trigger = float(triggers.times[cycle_id])
+            if not np.isfinite(trigger):
+                table.at[cycle_id, "status"] = "no_population_trigger"
+                continue
+        left, right = _windows(score_start, score_stop, config, trigger=trigger)
         cycle_counts = _counts(spikes, np.array([score_start]), np.array([score_stop]))[
             0
         ]

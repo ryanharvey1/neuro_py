@@ -28,7 +28,8 @@ def main() -> None:
             task.spikes,
             cycles=task.cycles,
             anchor_spike_times=task.anchor_spike_times,
-            config=ThetaSequenceConfig(bin_step_s=0.005),
+            phase_reference="Saved CA1so theta boundaries",
+            config=ThetaSequenceConfig(bin_step_s=0.005, align_to_trigger=True),
         )
         plot_theta_sequence_linear(
             task.basepath,
@@ -38,7 +39,7 @@ def main() -> None:
             task.cycles,
             result.cycles,
             out,
-            theta_channel=int(task.metadata["theta_channel"]) - 1,
+            theta_channel=task.theta_channel,
             anchor_spike_times=task.anchor_spike_times,
             export_pdf=True,
         )

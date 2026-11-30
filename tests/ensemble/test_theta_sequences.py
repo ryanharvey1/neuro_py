@@ -258,6 +258,43 @@ def test_population_triggers_return_missing_for_silent_calibration(
     assert np.isnan(triggers.phase_fraction) and np.isnan(triggers.times).all()
 
 
+@pytest.mark.parametrize("step", [0.02, 0.005])
+def test_trigger_scoring_centers_windows_on_the_peak(
+    linear_session: tuple, step: float
+) -> None:
+    t, x, spikes, cycles, config = linear_session
+    result = analyze_theta_sequences(
+        t,
+        x,
+        spikes,
+        cycles=cycles,
+        config=replace(config, n_shuffles=0, bin_step_s=step, align_to_trigger=True),
+        anchor_spike_times=[np.array([2.035])],
+        trigger_calibration_cycles=cycles[:1],
+    )
+    frames = result.bins.query("cycle_id == 0")
+    offsets = frames.time_from_trigger.to_numpy()
+    assert np.isclose(offsets, 0).any()
+    assert np.allclose(np.diff(offsets), step)
+    assert frames.start.min() >= cycles[0, 0]
+    assert frames.stop.max() <= cycles[0, 1]
+    assert frames.start.min() > cycles[0, 0]
+
+
+def test_trigger_scoring_marks_unavailable_reference(linear_session: tuple) -> None:
+    t, x, spikes, cycles, config = linear_session
+    result = analyze_theta_sequences(
+        t,
+        x,
+        spikes,
+        cycles=cycles,
+        config=replace(config, n_shuffles=0, align_to_trigger=True),
+        anchor_spike_times=[np.empty(0)],
+    )
+    assert result.cycles.loc[0, "status"] == "no_population_trigger"
+    assert result.bins.empty
+
+
 @pytest.mark.parametrize("origin", [0, 1e6])
 def test_population_triggers_return_missing_for_flat_calibration(
     linear_session: tuple, origin: float

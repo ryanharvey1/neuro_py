@@ -21,6 +21,7 @@ from neuro_py.io.loading import (
     load_spikes,
     load_theta_cycles,
 )
+from neuro_py.lfp import get_theta_channel
 
 
 @dataclass
@@ -32,7 +33,8 @@ class ThetaTask:
     position: np.ndarray
     spikes: list[np.ndarray]
     cycles: np.ndarray
-    anchor_spike_times: list[np.ndarray] | None
+    anchor_spike_times: list[np.ndarray]
+    theta_channel: int
     metadata: dict
 
 
@@ -104,11 +106,25 @@ def load_task_inputs(
     anchor_spike_times = [
         unit for unit, is_pyr in zip(units, pyramidal) if is_pyr and len(unit)
     ]
+    if not anchor_spike_times:
+        raise ValueError(
+            f"No active CA1 pyramidal units to set the theta reference in {basepath}"
+        )
     theta = load_theta_cycles(str(basepath))
     theta = theta[(theta.start >= start) & (theta.stop <= stop)]
     if theta.empty:
         raise ValueError(
             f"No saved theta cycles for task {epoch['name']!r} in {basepath}"
+        )
+    saved_channels = theta.theta_channel.unique()
+    if len(saved_channels) != 1:
+        raise ValueError(f"Expected one saved theta channel in {basepath}")
+    theta_channel = get_theta_channel(
+        str(basepath), tag="CA1so", preferred=int(saved_channels[0]) - 1
+    )
+    if theta_channel is None:
+        raise ValueError(
+            f"Saved theta cycles must come from a good CA1so channel in {basepath}"
         )
     metadata = {
         "session": basepath.name,
@@ -126,7 +142,8 @@ def load_task_inputs(
         pos,
         selected,
         theta[["start", "stop"]].to_numpy(),
-        anchor_spike_times or None,
+        anchor_spike_times,
+        theta_channel,
         metadata,
     )
 

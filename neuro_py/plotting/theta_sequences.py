@@ -17,6 +17,7 @@ from scipy.signal import butter, sosfiltfilt
 
 from neuro_py.ensemble import ThetaSequenceConfig, ThetaSequenceDecoder
 from neuro_py.io.loading import load_extracellular_metadata, loadLFP
+from neuro_py.lfp import get_theta_channel
 from neuro_py.plotting.replay import plot_2d_replay
 
 _Float = NDArray[np.float64]
@@ -55,6 +56,10 @@ def _lfp_excerpt(
     channel: int,
 ) -> tuple[_Float, _Float, _Float]:
     """Read and filter only the requested time slice of the interleaved LFP."""
+    if get_theta_channel(str(basepath), tag="CA1so", preferred=channel) is None:
+        raise ValueError(
+            f"LFP channel {channel} must be a good CA1so channel in {basepath}"
+        )
     meta = load_extracellular_metadata(str(basepath))
     fs, n = float(meta["srLfp"]), int(meta["nChannels"])
     lo, hi = max(0, int((start - 1.0) * fs)), int((stop + 1.0) * fs)
@@ -111,7 +116,7 @@ def plot_theta_sequence_linear(
     out : Path
         Output figure path.
     theta_channel : int
-        Zero-based column of the interleaved LFP.
+        Zero-based CA1so column of the interleaved LFP.
     anchor_spike_times : sequence of ndarray, optional
         Spike times on the recording clock for the firing phase and rate
         trace. Defaults to the decoder's population.
@@ -156,7 +161,9 @@ def plot_theta_sequence_linear(
         )
     ]
     firing = decoder.population_triggers(
-        cycles[candidates.cycle_id.to_numpy(dtype=int)], spike_times=anchor_spike_times
+        cycles[candidates.cycle_id.to_numpy(dtype=int)],
+        calibration_cycles=cycles,
+        spike_times=anchor_spike_times,
     )
     firing_units = unit_spikes if anchor_spike_times is None else anchor_spike_times
     pooled_anchor = (
@@ -747,7 +754,7 @@ def plot_theta_sequence_cheeseboard(
     out : Path
         Directory for the continuous and triggered figures.
     theta_channel : int
-        Zero-based column of the interleaved LFP.
+        Zero-based CA1so column of the interleaved LFP.
     epoch_name : str
         Task name used to find board and reward annotations.
     anchor_spike_times : sequence of ndarray, optional
@@ -804,7 +811,9 @@ def plot_theta_sequence_cheeseboard(
 
     candidates = scores[scores.eligible & scores.duration.between(0.1, 0.2)]
     firing = decoder.population_triggers(
-        cycles[candidates.cycle_id.to_numpy(dtype=int)], spike_times=anchor_spike_times
+        cycles[candidates.cycle_id.to_numpy(dtype=int)],
+        calibration_cycles=cycles,
+        spike_times=anchor_spike_times,
     )
     offset = np.arange(-36, 37, dtype=np.float64) * config.bin_step_s
     window = offset[-1] + config.bin_width_s / 2
