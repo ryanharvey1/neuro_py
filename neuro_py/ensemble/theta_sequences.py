@@ -1,0 +1,1321 @@
+"""Decode and quantify spatial sequences within individual theta cycles."""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+from numpy.typing import ArrayLike, NDArray
+from scipy.ndimage import gaussian_filter, gaussian_filter1d
+from scipy.signal import butter, hilbert, sosfiltfilt, welch
+
+_Float = NDArray[np.float64]
+_Int = NDArray[np.int64]
+_Bool = NDArray[np.bool_]
+
+
+@dataclass(frozen=True)
+class ThetaSequenceConfig:
+    """Settings for cycle-wise decoding, in seconds, centimeters, and hertz.
+
+    Set `bins_per_cycle` for equal-duration subdivisions of each cycle.
+    Otherwise `bin_width_s` and `bin_step_s` determine the windows.
+    `map_bin_cm` and `map_sigma_cm` default to 2.5 and 4 in 1D, and 3
+    and 3 in 2D. `score_fraction` selects a prespecified portion of each
+    cycle using normalized elapsed time. Set `n_shuffles` to test spike order.
+    `n_folds=1` fits all eligible training data. Values above one enable
+    blocked cross-validation using `fold_block_s`-second blocks.
+    """
+
+    bin_width_s: float = 0.020
+    bin_step_s: float = 0.020
+    bins_per_cycle: int | None = None
+    map_bin_cm: float | None = None
+    map_sigma_cm: float | None = None
+    map_min_occupancy_s: float = 0.020
+    map_speed_cm_s: float = 4
+    run_speed_cm_s: float = 10
+    speed_sigma_s: float = 0.250
+    min_run_s: float = 0.5
+    max_tracking_gap_s: float = 0.1
+    fold_block_s: float = 30
+    n_folds: int = 1
+    center_window_s: float = 0.125
+    cycle_duration_s: tuple[float, float] = (0.080, 0.200)
+    score_fraction: tuple[float, float] = (0, 1)
+    theta_band_hz: tuple[float, float] = (6, 12)
+    min_active_units: int = 5
+    min_valid_bins: int = 3
+    min_coverage: float = 0.5
+    n_shuffles: int = 0
+    seed: int = 0
+
+    def __post_init__(self) -> None:
+        positive = (
+            self.bin_width_s,
+            self.bin_step_s,
+            self.max_tracking_gap_s,
+            self.fold_block_s,
+            self.center_window_s,
+            *self.cycle_duration_s,
+            *self.theta_band_hz,
+        )
+        nonnegative = (
+            self.map_min_occupancy_s,
+            self.map_speed_cm_s,
+            self.run_speed_cm_s,
+            self.speed_sigma_s,
+            self.min_run_s,
+        )
+        if (
+            any(not np.isfinite(x) or x <= 0 for x in positive)
+            or any(not np.isfinite(x) or x < 0 for x in nonnegative)
+            or self.bin_step_s > self.bin_width_s
+            or self.cycle_duration_s[0] >= self.cycle_duration_s[1]
+            or not 0 <= self.score_fraction[0] < self.score_fraction[1] <= 1
+            or self.theta_band_hz[0] >= self.theta_band_hz[1]
+            or not 0 < self.min_coverage <= 1
+            or (self.map_bin_cm is not None and not 0 < self.map_bin_cm < np.inf)
+            or (self.map_sigma_cm is not None and not 0 <= self.map_sigma_cm < np.inf)
+        ):
+            raise ValueError("Invalid temporal, spatial, or coverage settings")
+        for value, minimum in (
+            (self.n_folds, 1),
+            (self.min_active_units, 1),
+            (self.min_valid_bins, 3),
+            (self.n_shuffles, 0),
+            (self.seed, 0),
+            (self.bins_per_cycle if self.bins_per_cycle is not None else 3, 3),
+        ):
+            if not isinstance(value, (int, np.integer)) or value < minimum:
+                raise ValueError("Invalid integer configuration value")
+
+
+@dataclass
+class ThetaPopulationTriggers:
+    """Population firing landmarks aligned to existing theta cycles.
+
+    `times` gives trigger timestamps in seconds in input cycle order.
+    `phase_fraction` is the estimated peak phase as a fraction of elapsed
+    cycle time. `phase_centers` and `firing_rate_hz_per_unit` describe the
+    circularly smoothed calibration profile. `n_calibration_cycles` counts
+    the eligible cycles used to fit it. Missing trigger times are NaN.
+    """
+
+    times: _Float
+    phase_fraction: float
+    phase_centers: _Float
+    firing_rate_hz_per_unit: _Float
+    n_calibration_cycles: int
+
+
+@dataclass
+class ThetaSequenceResult:
+    """Cycle scores, decoded frames, and optional full spatial posteriors.
+
+    `cycles` contains every supplied or detected interval in input order.
+    `bins` contains the decoded frames keyed by `cycle_id`. Maps use
+    `spatial_axes` order (x, then y), and each retained posterior has shape
+    (time, x[, y]). Rows for empty spike windows are NaN. Center and frame
+    columns are present for both methods when a cycle has a usable map.
+    `population_triggers` describes the alignment landmark. The cycle
+    column `trigger` is its timestamp and the frame column
+    `time_from_trigger` is the elapsed time relative to it, both in seconds.
+    """
+
+    cycles: pd.DataFrame
+    bins: pd.DataFrame
+    spatial_axes: tuple[_Float, ...]
+    posteriors: dict[int, _Float]
+    cycle_source: str
+    phase_reference: str
+    config: ThetaSequenceConfig
+    population_triggers: ThetaPopulationTriggers | None = None
+
+
+def _intervals(values: ArrayLike, name: str) -> _Float:
+    intervals = np.asarray(values, dtype=float)
+    if not intervals.size:
+        return np.empty((0, 2))
+    if (
+        intervals.ndim != 2
+        or intervals.shape[1] != 2
+        or not np.isfinite(intervals).all()
+        or np.any(intervals[:, 1] <= intervals[:, 0])
+        or np.any(intervals[1:, 0] < intervals[:-1, 1])
+    ):
+        raise ValueError(
+            f"{name} must be sorted, finite, nonoverlapping (start, stop) pairs"
+        )
+    return intervals
+
+
+def _runs(mask: _Bool) -> list[tuple[int, int]]:
+    edges = np.flatnonzero(np.diff(mask, prepend=False, append=False))
+    return list(zip(edges[::2], edges[1::2]))
+
+
+def _segments(t: _Float, valid: _Bool, max_gap: float) -> list[tuple[int, int]]:
+    segments = []
+    for lo, hi in _runs(valid):
+        breaks = np.flatnonzero(np.diff(t[lo:hi]) > max_gap) + lo + 1
+        bounds = [lo, *breaks, hi]
+        segments.extend((a, b) for a, b in zip(bounds[:-1], bounds[1:]) if b - a >= 3)
+    return segments
+
+
+def _kinematics(
+    t: _Float,
+    xy: _Float,
+    segments: list[tuple[int, int]],
+    sigma_s: float,
+) -> tuple[_Float, _Float]:
+    speed = np.full(len(t), np.nan)
+    direction = np.full_like(xy, np.nan)
+    for lo, hi in segments:
+        times = t[lo:hi]
+        period = np.median(np.diff(times))
+        grid = np.linspace(
+            times[0], times[-1], 1 + round((times[-1] - times[0]) / period)
+        )
+        velocity = np.column_stack(
+            [np.gradient(np.interp(grid, times, coord), grid) for coord in xy[lo:hi].T]
+        )
+        magnitude = np.linalg.norm(velocity, axis=1)
+        if sigma_s:
+            sigma = sigma_s / (grid[1] - grid[0])
+            magnitude = gaussian_filter1d(magnitude, sigma)
+            velocity = gaussian_filter1d(velocity, sigma, axis=0)
+        speed[lo:hi] = np.interp(times, grid, magnitude)
+        direction[lo:hi] = np.column_stack(
+            [np.interp(times, grid, coord) for coord in velocity.T]
+        )
+    return speed, direction
+
+
+def _oscillation_cycles(
+    t: _Float,
+    signal: _Float,
+    config: ThetaSequenceConfig,
+    *,
+    proxy: bool,
+) -> _Float:
+    if t.ndim != 1 or signal.shape != t.shape or len(t) < 3:
+        raise ValueError("LFP requires matching 1D timestamps and signal")
+    if not np.isfinite(t).all() or np.any(np.diff(t) <= 0):
+        raise ValueError("LFP timestamps must be finite and strictly increasing")
+    dt = float(np.median(np.diff(t)))
+    if 0.5 / dt <= config.theta_band_hz[1]:
+        raise ValueError("Oscillation sample rate must exceed twice the theta band")
+    sos = butter(3, config.theta_band_hz, btype="bandpass", fs=1 / dt, output="sos")
+    cycles = []
+    for lo, hi in _segments(t, np.isfinite(signal), 1.5 * dt):
+        if (hi - lo) * dt < (2 if proxy else 1):
+            continue
+        times = t[lo:hi]
+        grid = np.arange(times[0], times[-1], dt)
+        trace = np.interp(grid, times, signal[lo:hi])
+        if proxy:
+            freq, power = welch(
+                trace, fs=1 / dt, nperseg=min(len(trace), round(2 / dt))
+            )
+            in_band = (freq >= config.theta_band_hz[0]) & (
+                freq <= config.theta_band_hz[1]
+            )
+            background = (freq >= 2) & (freq <= 30)
+            total = power[background].sum()
+            if total == 0 or power[in_band].sum() / total < 0.3:
+                continue
+        filtered = sosfiltfilt(sos, trace)
+        if np.ptp(filtered) <= np.finfo(float).eps:
+            continue
+        phase = np.unwrap(np.angle(hilbert(filtered)))
+        levels = np.floor(phase / (2 * np.pi))
+        forward = np.maximum.accumulate(levels)
+        idx = np.flatnonzero(np.diff(forward) == 1) + 1
+        target = forward[idx] * 2 * np.pi
+        crossings = grid[idx - 1] + dt * (target - phase[idx - 1]) / (
+            phase[idx] - phase[idx - 1]
+        )
+        edge_s = 1 / config.theta_band_hz[0]
+        keep = (
+            (np.diff(forward[idx]) == 1)
+            & (crossings[:-1] >= grid[0] + edge_s)
+            & (crossings[1:] <= grid[-1] - edge_s)
+        )
+        cycles.extend(zip(crossings[:-1][keep], crossings[1:][keep]))
+    return np.asarray(cycles, dtype=float).reshape(-1, 2)
+
+
+def _spike_cycles(
+    spikes: Sequence[_Float],
+    t: _Float,
+    segments: list[tuple[int, int]],
+    config: ThetaSequenceConfig,
+) -> _Float:
+    periods = []
+    for lo, hi in segments:
+        edges = np.arange(t[lo], t[hi - 1], 0.005)
+        if len(edges) < 3:
+            continue
+        pooled = _counts(spikes, edges[:-1], edges[1:]).sum(axis=1)
+        periods.append(
+            _oscillation_cycles(
+                edges[:-1] + 0.0025,
+                pooled.astype(float),
+                config,
+                proxy=True,
+            )
+        )
+    return np.concatenate(periods) if periods else np.empty((0, 2))
+
+
+def _counts(spikes: Sequence[_Float], starts: _Float, stops: _Float) -> _Int:
+    """Count sorted spike times in half-open windows, including overlaps."""
+    return np.column_stack(
+        [
+            np.searchsorted(unit, stops) - np.searchsorted(unit, starts)
+            for unit in spikes
+        ]
+    ).astype(np.int64, copy=False)
+
+
+def _spike_arrays(values: Sequence[ArrayLike]) -> list[_Float]:
+    arrays = [np.sort(np.asarray(unit, dtype=float)) for unit in values]
+    if not arrays or any(
+        unit.ndim != 1 or not np.isfinite(unit).all() for unit in arrays
+    ):
+        raise ValueError("Supply one finite 1D spike-time array per unit")
+    return arrays
+
+
+@dataclass
+class _Decoder:
+    log_rates: _Float
+    total_rates: _Float
+    coordinates: _Float
+    mask: _Bool
+
+    def posterior(self, counts: _Int, widths: _Float) -> _Float:
+        logp = counts @ self.log_rates - widths[..., None] * self.total_rates
+        logp -= logp.max(axis=-1, keepdims=True)
+        np.exp(logp, out=logp)
+        logp /= logp.sum(axis=-1, keepdims=True)
+        logp[counts.sum(axis=-1) == 0] = np.nan
+        return logp
+
+
+def _block_ids(times: _Float, origin: float, width: float) -> _Int:
+    blocks = np.floor((times - origin) / width).astype(np.int64)
+    # Use the same geometric edges as window containment, including at large origins.
+    return (
+        blocks
+        + (times >= origin + (blocks + 1) * width)
+        - (times < origin + blocks * width)
+    )
+
+
+def _fit_decoders(
+    t: _Float,
+    xy: _Float,
+    spikes: Sequence[_Float],
+    speed: _Float,
+    direction: _Float,
+    segments: list[tuple[int, int]],
+    config: ThetaSequenceConfig,
+    origin: float,
+) -> tuple[tuple[_Float, ...], dict[tuple[int, int], _Decoder]]:
+    width = config.map_bin_cm or (2.5 if xy.shape[1] == 1 else 3)
+    sigma = config.map_sigma_cm
+    if sigma is None:
+        sigma = 4 if xy.shape[1] == 1 else 3
+    dwell = np.zeros(len(t))
+    cross_validate = config.n_folds > 1
+    blocks = (
+        _block_ids(t, origin, config.fold_block_s)
+        if cross_validate
+        else np.zeros(len(t), dtype=np.int64)
+    )
+    for lo, hi in segments:
+        good = blocks[lo : hi - 1] == blocks[lo + 1 : hi]
+        dwell[lo : hi - 1] = np.diff(t[lo:hi]) * good
+    use = (dwell > 0) & (speed >= config.map_speed_cm_s)
+    if not use.any():
+        return (), {}
+    dims = xy.shape[1]
+    low = np.floor(xy[use].min(axis=0) / width) * width
+    shape = tuple(np.floor((xy[use].max(axis=0) - low) / width).astype(int) + 1)
+    axes = tuple(a + width * (np.arange(n) + 0.5) for a, n in zip(low, shape))
+    coords = np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1).reshape(-1, dims)
+    flat = np.zeros(len(t), dtype=np.int64)
+    indices = np.floor((xy[use] - low) / width).astype(int)
+    flat[use] = np.ravel_multi_index(indices.T, shape)
+    fold = blocks % config.n_folds
+    signs = (1, -1) if dims == 1 else (0,)
+    decoders = {}
+    spike_samples = [np.searchsorted(t, unit, side="right") - 1 for unit in spikes]
+    for sign in signs:
+        selected = use & ((direction[:, 0] * sign > 0) if sign else True)
+        labels = fold * len(coords) + flat
+        occupancy = np.bincount(
+            labels[selected],
+            weights=dwell[selected],
+            minlength=config.n_folds * len(coords),
+        ).reshape(config.n_folds, -1)
+        counts = np.empty((config.n_folds, len(coords), len(spikes)))
+        for u, samples in enumerate(spike_samples):
+            samples = samples[samples >= 0]
+            counts[:, :, u] = np.bincount(
+                labels[samples[selected[samples]]],
+                minlength=config.n_folds * len(coords),
+            ).reshape(config.n_folds, -1)
+        total_occ = occupancy.sum(axis=0)
+        total_counts = counts.sum(axis=0)
+        for k in range(config.n_folds):
+            train_occ = total_occ - occupancy[k] if cross_validate else total_occ
+            mask = (train_occ > 0) & (train_occ >= config.map_min_occupancy_s)
+            if mask.sum() < 2:
+                continue
+            train_counts = total_counts - counts[k] if cross_validate else total_counts
+            smooth_occ = gaussian_filter(
+                train_occ.reshape(shape), sigma / width
+            ).ravel()
+            smooth_counts = gaussian_filter(
+                train_counts.reshape((*shape, len(spikes))),
+                (*([sigma / width] * dims), 0),
+            ).reshape(len(coords), len(spikes))
+            rates = (smooth_counts[mask] / smooth_occ[mask, None]).T
+            decoders[k, sign] = _Decoder(
+                np.log(np.maximum(rates, 1e-10)),
+                rates.sum(axis=0),
+                coords[mask],
+                mask,
+            )
+    return axes, decoders
+
+
+def _windows(
+    start: float, stop: float, config: ThetaSequenceConfig
+) -> tuple[_Float, _Float]:
+    if config.bins_per_cycle is not None:
+        edges = np.linspace(start, stop, config.bins_per_cycle + 1)
+        return edges[:-1], edges[1:]
+    return _sliding_windows(start, stop, config.bin_width_s, config.bin_step_s)
+
+
+def _sliding_windows(
+    start: float,
+    stop: float,
+    width: float,
+    step: float,
+) -> tuple[_Float, _Float]:
+    count = 1 + int(np.floor((stop - start - width + 1e-10) / step))
+    if count > 0 and step == width:
+        edges = np.minimum(start + step * np.arange(count + 1), stop)
+        return edges[:-1], edges[1:]
+    starts = np.asarray(start + step * np.arange(max(0, count)), dtype=np.float64)
+    return starts, np.minimum(starts + width, stop)
+
+
+def _moments(
+    posterior: _Float,
+    times: _Float,
+    coords: _Float,
+) -> tuple[_Float, _Float, _Float, _Float]:
+    """Posterior means, spread, signed velocity, and squared linear score."""
+    valid = np.isfinite(posterior[..., 0])
+    weights = valid.sum(axis=-1, keepdims=True)
+    times = times - times[0]
+    mean_t = (valid * times).sum(axis=-1, keepdims=True) / np.maximum(weights, 1)
+    dt = np.where(valid, times - mean_t, 0)
+    squared_radius = (coords**2).sum(axis=-1)
+    means = posterior @ coords
+    second = posterior @ squared_radius
+    spread = np.sqrt(np.maximum(0, second - (means**2).sum(axis=-1)))
+    means_zero = np.where(valid[..., None], means, 0)
+    center = means_zero.sum(axis=-2) / np.maximum(weights, 1)
+    cov = (dt[..., None] * means_zero).sum(axis=-2)
+    var_t = (dt**2).sum(axis=-1)
+    var_x = np.nansum(second, axis=-1) - weights[..., 0] * (center**2).sum(axis=-1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        velocity = cov / var_t[..., None]
+        score = (cov**2).sum(axis=-1) / (var_t * np.maximum(var_x, 0))
+    score = np.where((var_x > 0) & (var_t > 0), np.clip(score, 0, 1), np.nan)
+    return means, spread, velocity, score
+
+
+def _coverage(valid: _Bool, starts: _Float, stops: _Float, duration: float) -> _Float:
+    # Sum the union of occupied windows, including when adjacent windows overlap.
+    end = np.maximum.accumulate(np.where(valid, stops, starts[0]), axis=-1)
+    previous = np.concatenate(
+        (np.full_like(end[..., :1], starts[0]), end[..., :-1]), axis=-1
+    )
+    return (np.maximum(0, stops - np.maximum(starts, previous)) * valid).sum(
+        axis=-1
+    ) / duration
+
+
+def _order_p(
+    decoder: _Decoder,
+    spikes: Sequence[_Float],
+    start: float,
+    stop: float,
+    left: _Float,
+    right: _Float,
+    observed: float,
+    config: ThetaSequenceConfig,
+    cycle_id: int,
+) -> float:
+    """Permute cell labels conditional on pooled spike times and unit totals."""
+    times = [
+        unit[np.searchsorted(unit, start) : np.searchsorted(unit, stop)]
+        for unit in spikes
+    ]
+    pooled = np.concatenate(times)
+    sizes = np.array([len(unit) for unit in times])
+    active = np.flatnonzero(sizes)
+    labels = np.repeat(np.arange(len(active)), sizes[active])
+    # Nonparticipating units still contribute to the Poisson rate penalty.
+    shuffle_decoder = _Decoder(
+        decoder.log_rates[active],
+        decoder.total_rates,
+        decoder.coordinates,
+        decoder.mask,
+    )
+    rows, cols = np.where((pooled >= left[:, None]) & (pooled < right[:, None]))
+    occupied = np.bincount(rows, minlength=len(left)) > 0
+    rng = np.random.default_rng(np.random.SeedSequence([config.seed, cycle_id]))
+    extreme = 0
+    for first in range(0, config.n_shuffles, 16):
+        batch = min(16, config.n_shuffles - first)
+        counts = np.empty((batch, len(left), len(active)), dtype=np.int64)
+        for j in range(batch):
+            code = rows * len(active) + rng.permutation(labels)[cols]
+            counts[j] = np.bincount(code, minlength=len(left) * len(active)).reshape(
+                len(left),
+                len(active),
+            )
+        posterior = shuffle_decoder.posterior(counts, right - left)
+        score = _moments(
+            posterior[:, occupied], ((left + right) / 2)[occupied], decoder.coordinates
+        )[3]
+        extreme += int(np.sum(np.nan_to_num(score, nan=0) >= observed - 1e-12))
+    return (1 + extreme) / (1 + config.n_shuffles)
+
+
+def _at(times: float | np.float64, t: _Float, values: _Float) -> _Float:
+    return np.stack([np.interp(times, t, coord) for coord in values.T], axis=-1)
+
+
+def _unit_direction(vector: _Float) -> _Float:
+    norm = np.linalg.norm(vector)
+    return vector / norm if norm > 0 else np.full_like(vector, np.nan)
+
+
+def _reference_offsets(
+    means: _Float,
+    center: _Float,
+    advance: _Float,
+    early: _Bool,
+    late: _Bool,
+) -> dict[str, float]:
+    side = (
+        np.array([-advance[1], advance[0]]) if len(advance) == 2 else np.full(1, np.nan)
+    )
+    displacement = means - center
+    ahead = displacement @ advance
+    lateral = displacement @ side
+    offsets: dict[str, float] = {}
+    for label, window in (("early", early), ("late", late)):
+        for axis, projection in (("ahead", ahead), ("lateral", lateral)):
+            selected = projection[window]
+            offsets[f"{label}_{axis}_cm"] = (
+                float(selected.mean()) if selected.size else np.nan
+            )
+    return offsets
+
+
+def _make_cycle_table(intervals: _Float, dimension: int) -> pd.DataFrame:
+    table = pd.DataFrame(
+        {
+            "cycle_id": np.arange(len(intervals)),
+            "start": intervals[:, 0],
+            "stop": intervals[:, 1],
+            "center": intervals.mean(axis=1),
+            "duration": intervals[:, 1] - intervals[:, 0],
+            "status": "outside_running",
+            "eligible": False,
+            "scorable": False,
+        }
+    )
+    float_columns = [
+        "speed_cm_s",
+        "fold",
+        "n_spikes",
+        "n_active_units",
+        "n_valid_bins",
+        "coverage",
+        "sequence_r",
+        "sequence_r2",
+        "order_p_value",
+        "sweep_speed_cm_s",
+        "sweep_angle_rad",
+        "ahead_change_cm",
+        "lateral_change_cm",
+        "displacement_cm",
+        "tracked_displacement_cm",
+        "center_error_cm",
+        "center_ahead_bias_cm",
+        "center_lateral_bias_cm",
+    ]
+    for axis in ("x", "y")[:dimension]:
+        float_columns.extend((f"velocity_{axis}_cm_s", f"direction_{axis}"))
+        for center in ("tracked", "decoded"):
+            float_columns.append(f"{center}_{axis}_cm")
+    for center in ("tracked", "decoded"):
+        for end in ("early", "late"):
+            for axis in ("ahead", "lateral"):
+                float_columns.append(f"{center}_{end}_{axis}_cm")
+    return table.assign(**dict.fromkeys(float_columns, np.nan)).set_index(
+        "cycle_id", drop=False
+    )
+
+
+@dataclass
+class ThetaPositionDecode:
+    """Held-out posteriors and frame metadata from a continuous decode.
+
+    `times`, `spike_count`, and `supported` match the shape of the input
+    window arrays. `posterior` appends the spatial axes, in x[, y] order.
+    `tracked_position` and `travel_direction` append a coordinate axis.
+    Unsupported or spike-free windows have NaN posteriors. On a supported
+    window, unsampled spatial bins have zero posterior mass.
+    """
+
+    times: _Float
+    posterior: _Float
+    tracked_position: _Float
+    travel_direction: _Float
+    spike_count: _Int
+    supported: _Bool
+
+
+class ThetaSequenceDecoder:
+    """Fit the shared spatial decoder for cycle and continuous views.
+
+    Parameters
+    ----------
+    timestamps : array_like, shape (n_samples,)
+        Strictly increasing position timestamps in seconds.
+    positions : array_like, shape (n_samples,) or (n_samples, n_dimensions)
+        A linearized track or two Cartesian coordinates in centimeters.
+        Nonfinite samples break tracking support.
+    spike_times : sequence of array_like
+        One array of spike times in seconds per unit, on the position clock.
+    epochs : array_like, shape (n_epochs, 2), optional
+        Sorted, nonoverlapping intervals for map fitting and decoding.
+    config : ThetaSequenceConfig, optional
+        Settings for behavior, map fitting, and the sliding window grid.
+
+    Attributes
+    ----------
+    spatial_axes : tuple of ndarray
+        Spatial bin centers in centimeters, in x[, y] order.
+    running_intervals : ndarray, shape (n_intervals, 2)
+        Tracking-safe running intervals, split at block boundaries when
+        cross-validation is enabled.
+    """
+
+    def __init__(
+        self,
+        timestamps: ArrayLike,
+        positions: ArrayLike,
+        spike_times: Sequence[ArrayLike],
+        *,
+        epochs: ArrayLike | None = None,
+        config: ThetaSequenceConfig | None = None,
+    ) -> None:
+        self._config = config or ThetaSequenceConfig()
+        t = np.array(timestamps, dtype=float, copy=True)
+        xy = np.array(positions, dtype=float, copy=True)
+        if xy.ndim == 1:
+            xy = xy[:, None]
+        if (
+            t.ndim != 1
+            or len(t) < 3
+            or not np.isfinite(t).all()
+            or np.any(np.diff(t) <= 0)
+            or xy.ndim != 2
+            or xy.shape[0] != len(t)
+            or xy.shape[1] not in (1, 2)
+        ):
+            raise ValueError(
+                "Supply increasing timestamps and aligned positions with one or two coordinates"
+            )
+        self._t, self._xy = t, xy
+        self._spikes = _spike_arrays(spike_times)
+        valid = np.asarray(np.isfinite(xy).all(axis=1), dtype=bool)
+        max_gap = self._config.max_tracking_gap_s
+        if epochs is None:
+            segments = _segments(t, valid, max_gap)
+        else:
+            segments = []
+            for start, stop in _intervals(epochs, "epochs"):
+                lo, hi = np.searchsorted(t, [start, stop])
+                segments.extend(
+                    (a + lo, b + lo)
+                    for a, b in _segments(t[lo:hi], valid[lo:hi], max_gap)
+                )
+        self._origin = float(t[segments[0][0]]) if segments else float(t[0])
+        self._speed, self._direction = _kinematics(
+            t, xy, segments, self._config.speed_sigma_s
+        )
+        self._bouts = [
+            (lo + a, lo + b - 1)
+            for lo, hi in segments
+            for a, b in _runs(self._speed[lo:hi] >= self._config.run_speed_cm_s)
+            if b - a >= 2 and t[lo + b - 1] - t[lo + a] >= self._config.min_run_s
+        ]
+        self._bounds = np.asarray([(t[a], t[b]) for a, b in self._bouts]).reshape(-1, 2)
+        self._block_intervals = self._bounds
+        if self._config.n_folds > 1:
+            width = self._config.fold_block_s
+            intervals = []
+            for lo, hi in self._bounds:
+                first, last = _block_ids(np.array([lo, hi]), self._origin, width)
+                edges = np.r_[
+                    lo, self._origin + width * np.arange(first + 1, last + 1), hi
+                ]
+                intervals.extend((a, b) for a, b in zip(edges[:-1], edges[1:]) if b > a)
+            self._block_intervals = np.asarray(intervals, dtype=float).reshape(-1, 2)
+        self.spatial_axes, self._maps = _fit_decoders(
+            t,
+            xy,
+            self._spikes,
+            self._speed,
+            self._direction,
+            segments,
+            self._config,
+            self._origin,
+        )
+
+    @property
+    def running_intervals(self) -> _Float:
+        """Return a copy of the running intervals split at map boundaries."""
+        return self._block_intervals.copy()
+
+    @staticmethod
+    def _edges(starts: ArrayLike, stops: ArrayLike) -> tuple[_Float, _Float]:
+        left, right = np.asarray(starts, dtype=float), np.asarray(stops, dtype=float)
+        if (
+            left.shape != right.shape
+            or not np.isfinite(left).all()
+            or not np.isfinite(right).all()
+            or np.any(right <= left)
+        ):
+            raise ValueError(
+                "Window starts and stops must be finite, aligned, and strictly ordered"
+            )
+        return left, right
+
+    def count_spikes(self, starts: ArrayLike, stops: ArrayLike) -> _Int:
+        """Count each unit's spikes in arbitrary half-open windows.
+
+        Parameters
+        ----------
+        starts, stops : array_like
+            Matching arrays of window boundaries in seconds.
+
+        Returns
+        -------
+        ndarray
+            The input window shape followed by the unit axis.
+        """
+        left, right = self._edges(starts, stops)
+        return _counts(self._spikes, left.ravel(), right.ravel()).reshape(
+            (*left.shape, len(self._spikes))
+        )
+
+    def _trigger_eligible(self, cycles: _Float) -> _Bool:
+        if not len(self._bounds):
+            return np.zeros(len(cycles), dtype=bool)
+        start, stop = cycles.T
+        duration = stop - start
+        bouts = np.searchsorted(self._bounds[:, 0], start, side="right") - 1
+        minimum, maximum = self._config.cycle_duration_s
+        return np.asarray(
+            (bouts >= 0)
+            & (stop <= self._bounds[bouts, 1])
+            & (duration >= minimum - 1e-10)
+            & (duration <= maximum + 1e-10),
+            dtype=bool,
+        )
+
+    def population_triggers(
+        self,
+        cycles: ArrayLike,
+        *,
+        calibration_cycles: ArrayLike | None = None,
+        spike_times: Sequence[ArrayLike] | None = None,
+    ) -> ThetaPopulationTriggers:
+        """Estimate one population firing phase and apply it to each cycle.
+
+        Parameters
+        ----------
+        cycles : array_like, shape (n_cycles, 2)
+            Sorted, nonoverlapping cycle boundaries in seconds.
+        calibration_cycles : array_like, shape (n_calibration, 2), optional
+            Cycle boundaries to estimate the phase from. Defaults to
+            `cycles`. Calibration uses complete running cycles in the
+            configured duration range.
+        spike_times : sequence of array_like, optional
+            Spike times in seconds for each unit in a separate calibration
+            population. Defaults to the decoder's units.
+
+        Returns
+        -------
+        ThetaPopulationTriggers
+            One trigger per eligible cycle, using the peak of the mean
+            rate across 36 equal phase bins after circular Gaussian
+            smoothing with sigma 1.5 bins. A flat or unavailable profile
+            yields NaN trigger times. Cycle boundaries remain fixed.
+        """
+        intervals = _intervals(cycles, "cycles")
+        eligible = self._trigger_eligible(intervals)
+        if calibration_cycles is None:
+            calibration = intervals[eligible]
+        else:
+            pool = _intervals(calibration_cycles, "calibration_cycles")
+            calibration = pool[self._trigger_eligible(pool)]
+        edges = np.linspace(0, 1, 37)
+        centers = (edges[:-1] + edges[1:]) / 2
+        rate = np.full(len(centers), np.nan)
+        phase = np.nan
+        times = np.full(len(intervals), np.nan)
+        if len(calibration):
+            units = self._spikes if spike_times is None else _spike_arrays(spike_times)
+            start, stop = calibration.T
+            first, last = start[0], stop[-1]
+            pooled = np.sort(
+                np.concatenate(
+                    [
+                        unit[np.searchsorted(unit, first) : np.searchsorted(unit, last)]
+                        for unit in units
+                    ]
+                )
+            )
+            duration = stop - start
+            windows = start[:, None] + duration[:, None] * edges
+            windows[:, -1] = stop
+            counts = np.diff(np.searchsorted(pooled, windows), axis=1)
+            exposure = duration[:, None] / len(centers)
+            rate = gaussian_filter1d(
+                (counts / exposure).mean(axis=0) / len(units),
+                1.5,
+                mode="wrap",
+            )
+            if np.ptp(rate) > np.finfo(float).eps * np.max(rate):
+                phase = float(centers[np.argmax(rate)])
+                times[eligible] = intervals[eligible, 0] + phase * (
+                    intervals[eligible, 1] - intervals[eligible, 0]
+                )
+        return ThetaPopulationTriggers(times, phase, centers, rate, len(calibration))
+
+    def _map_keys(self, refs: _Float) -> tuple[_Int, _Int, _Float]:
+        fold = (
+            _block_ids(refs, self._origin, self._config.fold_block_s)
+            % self._config.n_folds
+        )
+        velocity = np.column_stack(
+            [np.interp(refs, self._t, v) for v in self._direction.T]
+        )
+        norm = np.linalg.norm(velocity, axis=1, keepdims=True)
+        direction = np.divide(
+            velocity, norm, out=np.full_like(velocity, np.nan), where=norm > 0
+        )
+        signs = np.zeros(len(refs), dtype=np.int64)
+        if self._xy.shape[1] == 1:
+            signs = np.nan_to_num(np.sign(direction[:, 0])).astype(np.int64)
+        return fold, signs, direction
+
+    def place_field_peaks(self, reference_s: float) -> _Float:
+        """Return the position of each unit's rate-map peak.
+
+        Parameters
+        ----------
+        reference_s : float
+            Timestamp in seconds selecting the spatial map and, in 1D, travel direction.
+
+        Returns
+        -------
+        ndarray
+            Shape (n_units, n_dimensions), in centimeters. Missing maps yield NaNs.
+        """
+        if not np.isfinite(reference_s):
+            raise ValueError("The reference timestamp must be finite")
+        fold, sign, _ = self._map_keys(np.array([reference_s]))
+        model = self._maps.get((fold[0], sign[0]))
+        if model is None:
+            return np.full((len(self._spikes), self._xy.shape[1]), np.nan)
+        return model.coordinates[np.argmax(model.log_rates, axis=1)]
+
+    def decode_windows(
+        self,
+        starts: ArrayLike,
+        stops: ArrayLike,
+        *,
+        reference_s: ArrayLike | None = None,
+    ) -> ThetaPositionDecode:
+        """Decode arbitrary time windows wholly supported by a running interval.
+
+        Parameters
+        ----------
+        starts, stops : array_like
+            Matching arrays of half-open window boundaries in seconds.
+        reference_s : array_like, optional
+            A scalar or array broadcastable to the window shape. Selects the
+            spatial map and travel direction. Must lie in the same running
+            interval as the window, and the same block if cross-validating.
+            Defaults to the window midpoint.
+
+        Returns
+        -------
+        ThetaPositionDecode
+            Posteriors and metadata in input order, including unsupported windows.
+        """
+        left, right = self._edges(starts, stops)
+        shape = left.shape
+        times = (left + right) / 2
+        refs = (
+            times
+            if reference_s is None
+            else np.broadcast_to(
+                np.asarray(reference_s, dtype=float),
+                shape,
+            )
+        )
+        if not np.isfinite(refs).all():
+            raise ValueError("Reference timestamps must be finite")
+        left, right, refs = left.ravel(), right.ravel(), refs.ravel()
+        dims = self._xy.shape[1]
+        spatial_shape = tuple(len(axis) for axis in self.spatial_axes) or (0,) * dims
+        posterior = np.full((len(left), int(np.prod(spatial_shape))), np.nan)
+        position = np.full((len(left), dims), np.nan)
+        supported = np.zeros(len(left), dtype=bool)
+        count = _counts(self._spikes, left, right)
+        fold, sign, direction = self._map_keys(refs)
+        intervals = self._block_intervals
+        if len(intervals):
+            bout = np.searchsorted(intervals[:, 0], refs, side="right") - 1
+            inside = (
+                (bout >= 0)
+                & (left >= intervals[bout, 0])
+                & (right <= intervals[bout, 1])
+                & (refs <= intervals[bout, 1])
+            )
+            for (k, sense), model in self._maps.items():
+                selected = np.flatnonzero(inside & (fold == k) & (sign == sense))
+                if not len(selected):
+                    continue
+                supported[selected] = True
+                active = selected[count[selected].any(axis=1)]
+                posterior[active] = 0
+                posterior[np.ix_(active, model.mask)] = model.posterior(
+                    count[active],
+                    right[active] - left[active],
+                )
+                position[selected] = np.column_stack(
+                    [
+                        np.interp(times.ravel()[selected], self._t, axis)
+                        for axis in self._xy.T
+                    ]
+                )
+        direction[~supported] = np.nan
+        return ThetaPositionDecode(
+            times,
+            posterior.reshape((*shape, *spatial_shape)),
+            position.reshape((*shape, dims)),
+            direction.reshape((*shape, dims)),
+            count.sum(axis=1).reshape(shape),
+            supported.reshape(shape),
+        )
+
+    def decode_continuous(
+        self,
+        start: float,
+        stop: float,
+        *,
+        step_s: float | None = None,
+        reference_s: float | None = None,
+    ) -> ThetaPositionDecode:
+        """Decode sliding windows on a continuous time grid.
+
+        Parameters
+        ----------
+        start, stop : float
+            Bounds in seconds. Windows fit entirely within this interval.
+        step_s : float, optional
+            Time between successive windows. Defaults to the configured step.
+        reference_s : float, optional
+            Shared map reference for an uninterrupted excerpt in one block.
+            By default, each window uses its midpoint.
+
+        Returns
+        -------
+        ThetaPositionDecode
+            Time-major posteriors with NaN rows at unsupported windows.
+        """
+        self._edges(start, stop)
+        step = self._config.bin_step_s if step_s is None else step_s
+        if not 0 < step <= self._config.bin_width_s:
+            raise ValueError(
+                "The sliding step must be positive and no wider than the window"
+            )
+        left, right = _sliding_windows(start, stop, self._config.bin_width_s, step)
+        return self.decode_windows(left, right, reference_s=reference_s)
+
+
+def analyze_theta_sequences(
+    timestamps: ArrayLike,
+    positions: ArrayLike,
+    spike_times: Sequence[ArrayLike],
+    *,
+    cycles: ArrayLike | None = None,
+    lfp: tuple[ArrayLike, ArrayLike] | None = None,
+    epochs: ArrayLike | None = None,
+    head_direction: ArrayLike | None = None,
+    anchor_spike_times: Sequence[ArrayLike] | None = None,
+    phase_reference: str | None = None,
+    trigger_calibration_cycles: ArrayLike | None = None,
+    config: ThetaSequenceConfig | None = None,
+    posterior_cycles: Sequence[int] = (),
+    shuffle_cycles: Sequence[int] | None = None,
+) -> ThetaSequenceResult:
+    """Decode and score 1D or 2D spatial progress within theta cycles.
+
+    Parameters
+    ----------
+    timestamps : array_like, shape (n_samples,)
+        Strictly increasing position timestamps in seconds, on the spike clock.
+    positions : array_like, shape (n_samples,) or (n_samples, n_dimensions)
+        Position in centimeters. Supply a linearized track for 1D; use two
+        Cartesian coordinates for 2D. Nonfinite samples break tracking support.
+    spike_times : sequence of array_like
+        One spike-time array in seconds for each unit included in the decoder.
+    cycles : array_like, shape (n_cycles, 2), optional
+        Sorted, nonoverlapping theta boundaries in seconds. Takes precedence
+        over LFP. Cycle intervals and spike-counting windows are half-open.
+    lfp : tuple of array_like, optional
+        (timestamps in seconds, signal) on the same clock. When cycles are
+        missing, use bandpass/Hilbert phase-zero crossings in finite segments.
+        With neither source, detect spike-derived candidates in rhythmic bouts.
+    epochs : array_like, shape (n_epochs, 2), optional
+        Sorted, nonoverlapping intervals that constrain both map training and
+        cycle analysis. For remapping environments, call separately per map.
+    head_direction : array_like, shape (n_samples,), optional
+        Absolute heading in radians counterclockwise from +x, for rotating
+        2D offsets. Travel direction is used by default.
+    anchor_spike_times : sequence of array_like, optional
+        Separate population for trigger calibration and spike-derived
+        candidates. With spike-derived candidates, order p-values require
+        independent anchor units.
+    phase_reference : str, optional
+        Source convention for supplied boundaries, e.g. "CA1so peak to peak".
+    trigger_calibration_cycles : array_like, shape (n_calibration, 2), optional
+        Intervals used to estimate the population firing phase. Defaults
+        to the eligible cycles in the analysis.
+    config : ThetaSequenceConfig, optional
+        Decoding, behavior, and inference settings.
+    posterior_cycles : sequence of int, optional
+        Input row indices for which to retain full posteriors.
+    shuffle_cycles : sequence of int, optional
+        Restrict the order test to the supplied cycle indices. If omitted,
+        test every scorable cycle when `n_shuffles` is positive.
+
+    Returns
+    -------
+    ThetaSequenceResult
+        Cycle table, frame table, spatial axes, and requested posteriors.
+        Sequence scores use the world-coordinate posterior and are shared by
+        the two origin choices. The tracked origin is the cycle midpoint.
+        The decoded origin averages two flanking window estimates when both
+        are inside the same running bout and, if cross-validating, block.
+        The population firing phase supplies a time origin for alignment.
+        Score windows still use the original cycle boundaries.
+
+    Notes
+    -----
+    Rate maps use occupancy-normalized, Gaussian-smoothed spike counts
+    with a uniform prior on sampled bins. Maps use all eligible task training
+    samples by default. With blocked cross-validation enabled, each cycle
+    and its flanks use a map fit without the blocks in its fold.
+    Signed 1D scores use direction-specific maps. The order test preserves
+    unit spike totals and the pooled spike timing profile in the scored
+    interval. When using a fraction of the cycle, count and coverage columns
+    describe that interval and the center still refers to the full cycle.
+    """
+    fitted = ThetaSequenceDecoder(
+        timestamps, positions, spike_times, epochs=epochs, config=config
+    )
+    config = fitted._config
+    t, xy = fitted._t, fitted._xy
+    heading = (
+        None if head_direction is None else np.asarray(head_direction, dtype=float)
+    )
+    if heading is not None and (heading.shape != t.shape or xy.shape[1] != 2):
+        raise ValueError(
+            "Head direction must match the timestamps and requires 2D positions"
+        )
+    heading_vectors = (
+        None if heading is None else np.column_stack((np.cos(heading), np.sin(heading)))
+    )
+    spikes = fitted._spikes
+    speed, direction = fitted._speed, fitted._direction
+    bouts = fitted._bouts
+    if cycles is not None:
+        intervals = _intervals(cycles, "cycles")
+        source = "supplied"
+        reference = phase_reference or "supplied boundaries"
+    elif lfp is not None:
+        intervals = _oscillation_cycles(
+            np.asarray(lfp[0], dtype=float),
+            np.asarray(lfp[1], dtype=float),
+            config,
+            proxy=False,
+        )
+        source, reference = "lfp", "bandpass Hilbert phase-zero crossings"
+    else:
+        anchor = (
+            spikes if anchor_spike_times is None else _spike_arrays(anchor_spike_times)
+        )
+        intervals = _spike_cycles(anchor, t, [(a, b + 1) for a, b in bouts], config)
+        source, reference = "spikes", "pooled firing phase-zero crossings"
+    if source == "spikes" and anchor_spike_times is None and config.n_shuffles:
+        raise ValueError(
+            "Spike-derived order tests require independent anchor_spike_times"
+        )
+    if any(not 0 <= i < len(intervals) for i in posterior_cycles):
+        raise ValueError("Requested posterior cycle index is out of range")
+    if shuffle_cycles is not None and any(
+        not 0 <= i < len(intervals) for i in shuffle_cycles
+    ):
+        raise ValueError("Requested shuffle cycle index is out of range")
+    table = _make_cycle_table(intervals, xy.shape[1])
+    triggers = fitted.population_triggers(
+        intervals,
+        calibration_cycles=trigger_calibration_cycles,
+        spike_times=anchor_spike_times,
+    )
+    table["trigger"] = triggers.times
+    posteriors: dict[int, _Float] = {}
+    frame_tables = []
+    axis_names = ("x", "y")[: xy.shape[1]]
+    frame_columns = [
+        "cycle_id",
+        "start",
+        "stop",
+        "time",
+        "cycle_fraction",
+        "time_from_trigger",
+        "n_spikes",
+        "posterior_spread_cm",
+        *(f"position_{axis}_cm" for axis in axis_names),
+    ]
+    keep = set(posterior_cycles)
+    test = None if shuffle_cycles is None else set(shuffle_cycles)
+    origin = fitted._origin
+    axes, decoders = fitted.spatial_axes, fitted._maps
+    bout_bounds = fitted._bounds
+    bout_ids = np.searchsorted(bout_bounds[:, 0], intervals[:, 0], side="right") - 1
+    cross_validate = config.n_folds > 1
+    interval_blocks = (
+        _block_ids(intervals[:, 0], origin, config.fold_block_s)
+        if cross_validate
+        else np.zeros(len(intervals), dtype=np.int64)
+    )
+    for cycle_id, (start, stop) in enumerate(intervals):
+        duration = stop - start
+        min_duration, max_duration = config.cycle_duration_s
+        if duration < min_duration - 1e-10 or duration > max_duration + 1e-10:
+            table.at[cycle_id, "status"] = "duration"
+            continue
+        bout = bout_ids[cycle_id]
+        if bout < 0 or stop > bout_bounds[bout, 1]:
+            continue
+        table.at[cycle_id, "eligible"] = True
+        midpoint = start + duration / 2
+        table.at[cycle_id, "speed_cm_s"] = np.interp(midpoint, t, speed)
+        start_block = interval_blocks[cycle_id]
+        block_start, block_stop = -np.inf, np.inf
+        if cross_validate:
+            block_start = origin + start_block * config.fold_block_s
+            block_stop = origin + (start_block + 1) * config.fold_block_s
+        if stop > block_stop:
+            table.at[cycle_id, "status"] = "fold_boundary"
+            continue
+        fold = start_block % config.n_folds
+        travel = _unit_direction(_at(midpoint, t, direction))
+        advance = (
+            travel
+            if heading_vectors is None
+            else _unit_direction(_at(midpoint, t, heading_vectors))
+        )
+        sign = (
+            int(np.sign(travel[0]))
+            if xy.shape[1] == 1 and np.isfinite(travel[0])
+            else 0
+        )
+        decoder = decoders.get((fold, sign))
+        table.at[cycle_id, "fold"] = fold
+        if decoder is None:
+            table.at[cycle_id, "status"] = "no_training_map"
+            continue
+        score_start = start + config.score_fraction[0] * duration
+        score_stop = (
+            stop
+            if config.score_fraction[1] == 1
+            else start + config.score_fraction[1] * duration
+        )
+        score_duration = score_stop - score_start
+        left, right = _windows(score_start, score_stop, config)
+        cycle_counts = _counts(spikes, np.array([score_start]), np.array([score_stop]))[
+            0
+        ]
+        table.at[cycle_id, "n_spikes"] = cycle_counts.sum()
+        table.at[cycle_id, "n_active_units"] = np.count_nonzero(cycle_counts)
+        if not len(left):
+            table.at[cycle_id, "status"] = "too_few_bins"
+            continue
+        counts = _counts(spikes, left, right)
+        n_spikes = counts.sum(axis=1)
+        occupied = n_spikes > 0
+        coverage = float(_coverage(occupied, left, right, score_duration))
+        table.at[cycle_id, "coverage"] = coverage
+        table.at[cycle_id, "n_valid_bins"] = occupied.sum()
+        times = (left + right) / 2
+        posterior = decoder.posterior(counts, right - left)
+        means, spread, velocity, score = _moments(posterior, times, decoder.coordinates)
+        if cycle_id in keep:
+            full = np.zeros((len(times), decoder.mask.size))
+            full[:, decoder.mask] = posterior
+            full[~occupied] = np.nan
+            posteriors[cycle_id] = full.reshape(
+                (len(times), *(len(axis) for axis in axes))
+            )
+        fraction = (times - start) / duration
+        frame_tables.append(
+            pd.DataFrame(
+                {
+                    "cycle_id": cycle_id,
+                    "start": left,
+                    "stop": right,
+                    "time": times,
+                    "cycle_fraction": fraction,
+                    "time_from_trigger": times - triggers.times[cycle_id],
+                    "n_spikes": n_spikes,
+                    "posterior_spread_cm": spread,
+                    **{
+                        f"position_{axis}_cm": means[:, k]
+                        for k, axis in enumerate(axis_names)
+                    },
+                }
+            )
+        )
+        tracked = _at(midpoint, t, xy)
+        decoded = np.full_like(tracked, np.nan)
+        flank_left = np.array([start - config.center_window_s, stop])
+        flank_right = np.array([start, stop + config.center_window_s])
+        if (
+            flank_left[0] >= bout_bounds[bout, 0]
+            and flank_right[1] <= bout_bounds[bout, 1]
+            and flank_left[0] >= block_start
+            and flank_right[1] <= block_stop
+        ):
+            flank_counts = _counts(spikes, flank_left, flank_right)
+            if np.all(flank_counts.sum(axis=1) > 0):
+                decoded = (
+                    decoder.posterior(flank_counts, flank_right - flank_left)
+                    @ decoder.coordinates
+                ).mean(axis=0)
+        for k, axis in enumerate(axis_names):
+            table.at[cycle_id, f"tracked_{axis}_cm"] = tracked[k]
+            table.at[cycle_id, f"decoded_{axis}_cm"] = decoded[k]
+            table.at[cycle_id, f"direction_{axis}"] = advance[k]
+        offset = decoded - tracked
+        table.at[cycle_id, "center_error_cm"] = np.linalg.norm(offset)
+        table.at[cycle_id, "center_ahead_bias_cm"] = offset @ advance
+        if len(advance) == 2:
+            table.at[cycle_id, "center_lateral_bias_cm"] = offset @ np.array(
+                [-advance[1], advance[0]]
+            )
+        table.at[cycle_id, "tracked_displacement_cm"] = np.linalg.norm(
+            _at(stop, t, xy) - _at(start, t, xy),
+        )
+        score_fraction = (times - score_start) / score_duration
+        early, late = (
+            occupied & (score_fraction <= 1 / 3),
+            occupied & (score_fraction >= 2 / 3),
+        )
+        for name, center in (("tracked", tracked), ("decoded", decoded)):
+            for metric, value in _reference_offsets(
+                means, center, advance, early, late
+            ).items():
+                table.at[cycle_id, f"{name}_{metric}"] = value
+        if early.any() and late.any():
+            displacement = means[late].mean(axis=0) - means[early].mean(axis=0)
+            table.at[cycle_id, "displacement_cm"] = np.linalg.norm(displacement)
+            table.at[cycle_id, "ahead_change_cm"] = displacement @ advance
+            if len(advance) == 2:
+                table.at[cycle_id, "lateral_change_cm"] = displacement @ np.array(
+                    [-advance[1], advance[0]]
+                )
+        if np.count_nonzero(cycle_counts) < config.min_active_units:
+            status = "too_few_units"
+        elif occupied.sum() < config.min_valid_bins or coverage < config.min_coverage:
+            status = "too_little_coverage"
+        elif not np.isfinite(score):
+            status = "undefined_score"
+        else:
+            status = "scored"
+            table.at[cycle_id, "scorable"] = True
+            table.at[cycle_id, "sequence_r2"] = float(score)
+            table.at[cycle_id, "sweep_speed_cm_s"] = np.linalg.norm(velocity)
+            if len(axis_names) == 1:
+                table.at[cycle_id, "sequence_r"] = float(
+                    np.sign(velocity @ advance) * np.sqrt(score)
+                )
+            elif np.linalg.norm(velocity) > 0:
+                table.at[cycle_id, "sweep_angle_rad"] = np.arctan2(
+                    velocity @ np.array([-advance[1], advance[0]]),
+                    velocity @ advance,
+                )
+            for k, axis in enumerate(axis_names):
+                table.at[cycle_id, f"velocity_{axis}_cm_s"] = velocity[k]
+            if config.n_shuffles and (test is None or cycle_id in test):
+                table.at[cycle_id, "order_p_value"] = _order_p(
+                    decoder,
+                    spikes,
+                    score_start,
+                    score_stop,
+                    left,
+                    right,
+                    float(score),
+                    config,
+                    cycle_id,
+                )
+        table.at[cycle_id, "status"] = status
+    frames = (
+        pd.concat(frame_tables, ignore_index=True)
+        if frame_tables
+        else pd.DataFrame(columns=pd.Index(frame_columns))
+    )
+    return ThetaSequenceResult(
+        table.reset_index(drop=True),
+        frames,
+        axes,
+        posteriors,
+        source,
+        reference,
+        config,
+        triggers,
+    )
