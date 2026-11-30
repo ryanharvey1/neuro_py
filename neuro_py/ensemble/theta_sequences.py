@@ -1021,6 +1021,7 @@ def analyze_theta_sequences(
     epochs: ArrayLike | None = None,
     head_direction: ArrayLike | None = None,
     anchor_spike_times: Sequence[ArrayLike] | None = None,
+    population_window_s: float | None = None,
     phase_reference: str | None = None,
     trigger_calibration_cycles: ArrayLike | None = None,
     config: ThetaSequenceConfig | None = None,
@@ -1055,6 +1056,11 @@ def analyze_theta_sequences(
         Separate population for trigger calibration and spike-derived
         candidates. With spike-derived candidates, order p-values require
         independent anchor units.
+    population_window_s : float, optional
+        Full width in seconds of windows centered on theta-band population
+        firing peaks during running. Supply with neither `cycles` nor `lfp`.
+        If omitted, spike-derived windows span consecutive phase crossings.
+        Overlapping candidates are skipped in chronological order.
     phase_reference : str, optional
         Source convention for supplied boundaries, e.g. "CA1so peak to peak".
     trigger_calibration_cycles : array_like, shape (n_calibration, 2), optional
@@ -1094,6 +1100,12 @@ def analyze_theta_sequences(
         timestamps, positions, spike_times, epochs=epochs, config=config
     )
     config = fitted._config
+    if population_window_s is not None:
+        if cycles is not None or lfp is not None:
+            raise ValueError("population_window_s requires spike-derived boundaries")
+        minimum, maximum = config.cycle_duration_s
+        if not minimum <= population_window_s <= maximum:
+            raise ValueError("population_window_s must be within cycle_duration_s")
     t, xy = fitted._t, fitted._xy
     heading = (
         None if head_direction is None else np.asarray(head_direction, dtype=float)
@@ -1126,6 +1138,22 @@ def analyze_theta_sequences(
         )
         intervals = _spike_cycles(anchor, t, [(a, b + 1) for a, b in bouts], config)
         source, reference = "spikes", "pooled firing phase-zero crossings"
+        if population_window_s is not None:
+            half = population_window_s / 2
+            windows: list[tuple[float, float]] = []
+            bounds = fitted._bounds
+            for peak in np.unique(intervals):
+                start, stop = float(peak - half), float(peak + half)
+                bout = int(np.searchsorted(bounds[:, 0], start, side="right")) - 1
+                if (
+                    bout < 0
+                    or stop > bounds[bout, 1]
+                    or (windows and start < windows[-1][1])
+                ):
+                    continue
+                windows.append((start, stop))
+            intervals = np.asarray(windows, dtype=np.float64).reshape(-1, 2)
+            reference = "fixed windows centered on theta-band population firing peaks"
     if source == "spikes" and anchor_spike_times is None and config.n_shuffles:
         raise ValueError(
             "Spike-derived order tests require independent anchor_spike_times"
@@ -1142,6 +1170,9 @@ def analyze_theta_sequences(
         calibration_cycles=trigger_calibration_cycles,
         spike_times=anchor_spike_times,
     )
+    if population_window_s is not None:
+        triggers.times = intervals.mean(axis=1)
+        triggers.phase_fraction = 0.5
     table["trigger"] = triggers.times
     posteriors: dict[int, _Float] = {}
     frame_tables = []

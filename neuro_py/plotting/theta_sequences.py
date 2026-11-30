@@ -381,7 +381,7 @@ def _draw_sequence(
         ax=ax,
         cmap=ListedColormap(rgba),
         extent=extent,
-        saturation=2,
+        saturation=4,
         per_frame_alpha_normalization=False,
     )
     ax.plot(*path.T, color="#171717", lw=1.05, zorder=4)

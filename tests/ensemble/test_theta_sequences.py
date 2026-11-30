@@ -462,5 +462,34 @@ def test_lfp_and_independent_population_anchors(linear_session: tuple) -> None:
         t, x, spikes, anchor_spike_times=anchors, config=config
     )
     assert proxy.cycle_source == "spikes" and len(proxy.cycles) > 90
+    centered = analyze_theta_sequences(
+        t,
+        x,
+        spikes,
+        anchor_spike_times=anchors,
+        population_window_s=0.1,
+        config=replace(config, n_shuffles=0, align_to_trigger=True),
+    )
+    assert centered.cycle_source == "spikes" and len(centered.cycles) > 90
+    np.testing.assert_allclose(centered.cycles.duration, 0.1)
+    np.testing.assert_allclose(centered.cycles.trigger, centered.cycles.center)
+    assert (
+        centered.cycles.start.to_numpy()[1:] >= centered.cycles.stop.to_numpy()[:-1]
+    ).all()
+    wide = analyze_theta_sequences(
+        t,
+        x,
+        spikes,
+        anchor_spike_times=anchors,
+        population_window_s=0.14,
+        config=replace(config, n_shuffles=0),
+    )
+    assert 0 < len(wide.cycles) < len(centered.cycles)
+    np.testing.assert_allclose(wide.cycles.duration, 0.14)
+    assert (wide.cycles.start.to_numpy()[1:] >= wide.cycles.stop.to_numpy()[:-1]).all()
+    with pytest.raises(ValueError, match="spike-derived"):
+        analyze_theta_sequences(
+            t, x, spikes, cycles=[[1.9, 2.0]], population_window_s=0.1
+        )
     with pytest.raises(ValueError, match="independent"):
         analyze_theta_sequences(t, x, spikes, config=config)
