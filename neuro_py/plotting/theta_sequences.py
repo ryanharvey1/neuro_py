@@ -410,7 +410,7 @@ def _plot_board_continuous(
     *,
     theta_channel: int | None,
     epoch_name: str,
-    population_signal: tuple[_Float, _Float] | None = None,
+    population_signal: tuple[_Float, _Float, _Float, _Float] | None = None,
 ) -> Figure:
     """Show a continuous LFP/raster excerpt with replay-style theta panels."""
     start, stop = episodes.start.iloc[0], episodes.stop.iloc[-1]
@@ -436,18 +436,27 @@ def _plot_board_continuous(
     colors = ScalarMappable(norm=Normalize(0, max_ms), cmap="cool")
     n_cols = min(5, len(episodes))
     n_rows = (len(episodes) + n_cols - 1) // n_cols
+    has_counts = population_signal is not None
+    trace_heights = (0.95, 0.95) if has_counts else (0.95,)
+    raster_row = len(trace_heights)
     fig = plt.figure(
-        figsize=(max(10.2, 2.55 * n_cols), 3.1 + 1.85 * n_rows), layout="constrained"
+        figsize=(max(10.2, 2.55 * n_cols), 3.1 + has_counts + 1.85 * n_rows),
+        layout="constrained",
     )
     grid = fig.add_gridspec(
-        n_rows + 3,
+        n_rows + raster_row + 2,
         1,
-        height_ratios=(0.95, 0.9, *([2.15] * n_rows), 0.85),
+        height_ratios=(*trace_heights, 0.9, *([2.15] * n_rows), 0.85),
     )
-    panels = grid[2:-1, 0].subgridspec(n_rows, n_cols)
+    panels = grid[raster_row + 1 : -1, 0].subgridspec(n_rows, n_cols)
     footer = grid[-1, 0].subgridspec(1, 2, width_ratios=(3, 2))
-    signal = fig.add_subplot(grid[0, 0])
-    raster = fig.add_subplot(grid[1, 0], sharex=signal)
+    if population_signal is None:
+        signal = fig.add_subplot(grid[0, 0])
+        count_ax = None
+    else:
+        count_ax = fig.add_subplot(grid[0, 0])
+        signal = fig.add_subplot(grid[1, 0], sharex=count_ax)
+    raster = fig.add_subplot(grid[raster_row, 0], sharex=signal)
     if population_signal is None:
         if theta_channel is None:
             raise ValueError("An LFP channel is required without a population signal")
@@ -455,8 +464,13 @@ def _plot_board_continuous(
         signal.plot(lfp_t, raw, color="0.66", lw=0.6, label="Raw LFP")
         signal.plot(lfp_t, theta, color="#1c2332", lw=1.1, label="4–12 Hz")
         signal.set_ylabel("LFP (ADC)")
-    else:
-        firing_t, filtered = population_signal
+    elif count_ax is not None:
+        count_t, counts, firing_t, filtered = population_signal
+        shown = (count_t >= start - 0.005) & (count_t <= stop + 0.005)
+        count_ax.bar(count_t[shown] - start, counts[shown], width=0.005, color="0.55")
+        count_ax.set_ylabel("Raw spikes\nper 5 ms")
+        count_ax.tick_params(labelbottom=False)
+        count_ax.spines[["top", "right"]].set_visible(False)
         in_excerpt = (firing_t >= start) & (firing_t <= stop)
         signal.plot(
             firing_t[in_excerpt] - start,
@@ -466,6 +480,7 @@ def _plot_board_continuous(
             label="Theta-band pooled firing",
         )
         for j, peak in enumerate(episodes.trigger):
+            count_ax.axvline(peak - start, color="#b23b64", lw=0.9)
             signal.axvline(
                 peak - start,
                 color="#b23b64",
@@ -474,7 +489,9 @@ def _plot_board_continuous(
             )
         signal.axvline(0, color="0.73", lw=0.65, label="Trough boundary")
         signal.axvline(duration, color="0.73", lw=0.65)
-        signal.set_ylabel("Filtered rate (spikes/s)")
+        for boundary in (*episodes.start, stop):
+            count_ax.axvline(boundary - start, color="0.73", lw=0.65)
+        signal.set_ylabel("Theta component\n(spikes/s)")
     signal.legend(loc="upper right", fontsize=8, ncols=2, frameon=False)
     signal.tick_params(labelbottom=False)
     active = [unit[(unit >= start) & (unit < stop)] - start for unit in spikes]
@@ -615,7 +632,7 @@ def plot_population_theta_sweeps(
         decoder,
         theta_channel=None,
         epoch_name=epoch_name,
-        population_signal=(grid, filtered / 0.005),
+        population_signal=(times, counts, grid, filtered / 0.005),
     )
 
 

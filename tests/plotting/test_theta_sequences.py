@@ -12,9 +12,36 @@ from neuro_py.plotting.theta_sequences import (
     _cycle_time_average,
     _project_along_travel,
     _time_windows,
+    plot_population_theta_sweeps,
     plot_theta_sequence_linear,
     plot_theta_cycle_source_comparison,
 )
+
+
+def test_population_plot_displays_raw_counts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    t = np.arange(0, 4, 0.01)
+    spikes = [t[::3], t[::4]]
+    decoder = ThetaSequenceDecoder(t, np.column_stack((25 * t, 4 * t)), spikes)
+    cycles = pd.DataFrame({"start": [1.0], "trigger": [1.05], "stop": [1.1]})
+    monkeypatch.setattr(
+        "neuro_py.plotting.theta_sequences._board_annotations",
+        lambda *_: (np.empty((0, 2)), np.empty((0, 2))),
+    )
+    fig = plot_population_theta_sweeps(tmp_path, decoder, cycles, epoch_name="task")
+    try:
+        raw, filtered, raster = fig.axes[:3]
+        assert raw.get_shared_x_axes().joined(raw, filtered)
+        fig.canvas.draw()
+        np.testing.assert_allclose(
+            [raw.bbox.x0, raw.bbox.x1], [raster.bbox.x0, raster.bbox.x1]
+        )
+        heights = [bar.get_height() for bar in raw.patches]
+        assert heights and max(heights) > 0
+        np.testing.assert_array_equal(heights, np.round(heights))
+    finally:
+        plt.close(fig)
 
 
 def test_cycle_source_comparison_shares_scale() -> None:
