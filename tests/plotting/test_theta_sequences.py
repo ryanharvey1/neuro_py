@@ -64,3 +64,26 @@ def test_triggered_average_requires_full_running_context() -> None:
     assert count == expected_count == 1
     np.testing.assert_array_equal(ahead, expected_ahead)
     np.testing.assert_array_equal(rate, expected_rate)
+
+
+def test_triggered_rate_can_use_a_separate_population() -> None:
+    config = ThetaSequenceConfig()
+    t = np.arange(0, 4, 0.01)
+    xy = np.column_stack((t * 25, t * 4))
+    spikes = [t[::2], t[::3]]
+    firing = [np.array([0.991, 1.001, 1.017, 1.175])]
+    decoder = ThetaSequenceDecoder(t, xy, spikes, config=config)
+    cycles = np.array([[1.0, 1.12]])
+    edges = np.arange(-150.0, 151.0, 5.0)
+    _, _, all_cells = _cycle_time_average(decoder, cycles, config, edges, spikes)
+    _, _, separate = _cycle_time_average(decoder, cycles, config, edges, firing)
+
+    _, left, right = _time_windows(cycles, config)
+    expected = [
+        np.count_nonzero((firing[0] >= start) & (firing[0] < stop)) / (stop - start)
+        for start, stop in zip(left[0], right[0])
+    ]
+    np.testing.assert_allclose(separate[3], expected)
+    assert not np.array_equal(separate[3], all_cells[3])
+    for index in (0, 1, 2, 4):
+        np.testing.assert_array_equal(separate[index], all_cells[index])
