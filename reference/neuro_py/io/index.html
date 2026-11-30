@@ -11872,7 +11872,7 @@ position fields remain available through <code>load_mat</code>.</p>
 
 
 <h2 id="neuro_py.io.load_events" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">load_events</span><span class="p">(</span><span class="n">basepath</span><span class="p">,</span> <span class="n">epoch_name</span><span class="p">,</span> <span class="n">load_pandas</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">load_events</span><span class="p">(</span><span class="n">basepath</span><span class="p">,</span> <span class="n">epoch_name</span><span class="p">,</span> <span class="n">load_pandas</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">exclude_flagged</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">manual_events</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span></code>
 
 <a href="#neuro_py.io.load_events" class="headerlink" title="Permanent link">&para;</a></h2>
 
@@ -11918,11 +11918,64 @@ position fields remain available through <code>load_mat</code>.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Name of epoch to load.</p>
+                <p>Event file suffix and top-level MATLAB structure name, for example
+<code>"my_events"</code> for <code>basename.my_events.events.mat</code>.</p>
               </div>
             </td>
             <td>
                 <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>load_pandas</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Return a DataFrame instead of an EpochArray, by default False.
+Its interval columns are named <code>starts</code> and <code>stops</code>.</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>exclude_flagged</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Remove events listed in the MATLAB structure's one-based <code>flagged</code>
+indices, by default False.</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>manual_events</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Add events at the peak times in <code>added</code> using the mean duration of
+the remaining events, as in <code>load_ripples_events</code>. By default False.
+At least one remaining event is required to estimate the duration.</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
             </td>
           </tr>
       </tbody>
@@ -11933,13 +11986,13 @@ position fields remain available through <code>load_mat</code>.</p>
     <table>
       <thead>
         <tr>
-<th>Name</th>          <th>Type</th>
+          <th>Type</th>
           <th>Description</th>
         </tr>
       </thead>
       <tbody>
           <tr class="doc-section-item">
-<td><code>events</code></td>            <td>
+            <td>
                   <code><span title="nelpy.EpochArray">EpochArray</span> or None or <span title="pandas.DataFrame">DataFrame</span></code>
             </td>
             <td>
@@ -12000,8 +12053,53 @@ position fields remain available through <code>load_mat</code>.</p>
 <span class="normal">3324</span>
 <span class="normal">3325</span>
 <span class="normal">3326</span>
-<span class="normal">3327</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">load_events</span><span class="p">(</span>
-    <span class="n">basepath</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">epoch_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">load_pandas</span><span class="o">=</span><span class="kc">False</span>
+<span class="normal">3327</span>
+<span class="normal">3328</span>
+<span class="normal">3329</span>
+<span class="normal">3330</span>
+<span class="normal">3331</span>
+<span class="normal">3332</span>
+<span class="normal">3333</span>
+<span class="normal">3334</span>
+<span class="normal">3335</span>
+<span class="normal">3336</span>
+<span class="normal">3337</span>
+<span class="normal">3338</span>
+<span class="normal">3339</span>
+<span class="normal">3340</span>
+<span class="normal">3341</span>
+<span class="normal">3342</span>
+<span class="normal">3343</span>
+<span class="normal">3344</span>
+<span class="normal">3345</span>
+<span class="normal">3346</span>
+<span class="normal">3347</span>
+<span class="normal">3348</span>
+<span class="normal">3349</span>
+<span class="normal">3350</span>
+<span class="normal">3351</span>
+<span class="normal">3352</span>
+<span class="normal">3353</span>
+<span class="normal">3354</span>
+<span class="normal">3355</span>
+<span class="normal">3356</span>
+<span class="normal">3357</span>
+<span class="normal">3358</span>
+<span class="normal">3359</span>
+<span class="normal">3360</span>
+<span class="normal">3361</span>
+<span class="normal">3362</span>
+<span class="normal">3363</span>
+<span class="normal">3364</span>
+<span class="normal">3365</span>
+<span class="normal">3366</span>
+<span class="normal">3367</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">load_events</span><span class="p">(</span>
+    <span class="n">basepath</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">epoch_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">load_pandas</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">exclude_flagged</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">manual_events</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Union</span><span class="p">[</span><span class="n">nel</span><span class="o">.</span><span class="n">EpochArray</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Load events from basename.epoch_name.events.mat.</span>
@@ -12011,42 +12109,77 @@ position fields remain available through <code>load_mat</code>.</p>
 <span class="sd">    basepath : str</span>
 <span class="sd">        Path to the session folder.</span>
 <span class="sd">    epoch_name : str</span>
-<span class="sd">        Name of epoch to load.</span>
+<span class="sd">        Event file suffix and top-level MATLAB structure name, for example</span>
+<span class="sd">        ``"my_events"`` for ``basename.my_events.events.mat``.</span>
+<span class="sd">    load_pandas : bool, optional</span>
+<span class="sd">        Return a DataFrame instead of an EpochArray, by default False.</span>
+<span class="sd">        Its interval columns are named ``starts`` and ``stops``.</span>
+<span class="sd">    exclude_flagged : bool, optional</span>
+<span class="sd">        Remove events listed in the MATLAB structure's one-based ``flagged``</span>
+<span class="sd">        indices, by default False.</span>
+<span class="sd">    manual_events : bool, optional</span>
+<span class="sd">        Add events at the peak times in ``added`` using the mean duration of</span>
+<span class="sd">        the remaining events, as in ``load_ripples_events``. By default False.</span>
+<span class="sd">        At least one remaining event is required to estimate the duration.</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
-<span class="sd">    events : nel.EpochArray or None or pd.DataFrame</span>
+<span class="sd">    nel.EpochArray or None or pd.DataFrame</span>
 <span class="sd">        Events, or None if the file does not exist.</span>
 <span class="sd">    """</span>
-    <span class="n">filename</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>
-        <span class="n">basepath</span><span class="p">,</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">basename</span><span class="p">(</span><span class="n">basepath</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"."</span> <span class="o">+</span> <span class="n">epoch_name</span> <span class="o">+</span> <span class="s2">".events.mat"</span>
-    <span class="p">)</span>
-    <span class="c1"># check if filename exist</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">filename</span><span class="p">):</span>
+    <span class="n">basename</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">basename</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">normpath</span><span class="p">(</span><span class="n">basepath</span><span class="p">))</span>
+    <span class="n">pattern</span> <span class="o">=</span> <span class="n">glob</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">basepath</span><span class="p">,</span> <span class="n">basename</span> <span class="o">+</span> <span class="s2">"."</span> <span class="o">+</span> <span class="n">epoch_name</span><span class="p">))</span>
+    <span class="n">matches</span> <span class="o">=</span> <span class="n">glob</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="n">pattern</span> <span class="o">+</span> <span class="s2">".events.mat"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">matches</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
 
-    <span class="n">data</span> <span class="o">=</span> <span class="n">load_mat</span><span class="p">(</span><span class="n">filename</span><span class="p">)</span>
+    <span class="n">data</span> <span class="o">=</span> <span class="n">load_mat</span><span class="p">(</span><span class="n">matches</span><span class="p">[</span><span class="mi">0</span><span class="p">])[</span><span class="n">epoch_name</span><span class="p">]</span>
+    <span class="n">timestamps</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="s2">"timestamps"</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">timestamps</span><span class="o">.</span><span class="n">size</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="n">timestamps</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">empty</span><span class="p">((</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">))</span>
+    <span class="k">elif</span> <span class="n">timestamps</span><span class="o">.</span><span class="n">ndim</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="n">timestamps</span> <span class="o">=</span> <span class="n">timestamps</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">timestamps</span><span class="o">.</span><span class="n">ndim</span> <span class="o">!=</span> <span class="mi">2</span> <span class="ow">or</span> <span class="n">timestamps</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">!=</span> <span class="mi">2</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Event timestamps must have start and stop columns."</span><span class="p">)</span>
+
+    <span class="n">n_events</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">timestamps</span><span class="p">)</span>
+    <span class="n">event_df</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">timestamps</span><span class="p">,</span> <span class="n">columns</span><span class="o">=</span><span class="n">pd</span><span class="o">.</span><span class="n">Index</span><span class="p">([</span><span class="s2">"starts"</span><span class="p">,</span> <span class="s2">"stops"</span><span class="p">]))</span>
+    <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">data</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"timestamps"</span><span class="p">,</span> <span class="s2">"flagged"</span><span class="p">,</span> <span class="s2">"added"</span><span class="p">):</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)):</span>
+            <span class="c1"># MATLAB simplifies a single event's vector fields to scalars.</span>
+            <span class="k">if</span> <span class="n">n_events</span> <span class="o">==</span> <span class="mi">1</span> <span class="ow">and</span> <span class="n">np</span><span class="o">.</span><span class="n">isscalar</span><span class="p">(</span><span class="n">value</span><span class="p">):</span>
+                <span class="n">event_df</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">value</span>
+            <span class="k">continue</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">values</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="n">values</span><span class="o">.</span><span class="n">ndim</span> <span class="o">==</span> <span class="mi">1</span> <span class="ow">and</span> <span class="n">values</span><span class="o">.</span><span class="n">size</span> <span class="o">==</span> <span class="n">n_events</span><span class="p">:</span>
+            <span class="n">event_df</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">values</span>
+
+    <span class="k">if</span> <span class="n">exclude_flagged</span><span class="p">:</span>
+        <span class="n">flagged</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"flagged"</span><span class="p">,</span> <span class="p">[]),</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">int</span><span class="p">)</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+        <span class="n">event_df</span> <span class="o">=</span> <span class="n">event_df</span><span class="o">.</span><span class="n">drop</span><span class="p">(</span><span class="n">index</span><span class="o">=</span><span class="n">flagged</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"ignore"</span><span class="p">)</span><span class="o">.</span><span class="n">reset_index</span><span class="p">(</span>
+            <span class="n">drop</span><span class="o">=</span><span class="kc">True</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="n">manual_events</span><span class="p">:</span>
+        <span class="n">added</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"added"</span><span class="p">,</span> <span class="p">[]),</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">added</span><span class="o">.</span><span class="n">size</span> <span class="ow">and</span> <span class="n">event_df</span><span class="o">.</span><span class="n">empty</span><span class="p">:</span>
+            <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
+                <span class="s2">"Cannot add manual events without an existing event duration."</span>
+            <span class="p">)</span>
+        <span class="k">elif</span> <span class="n">added</span><span class="o">.</span><span class="n">size</span><span class="p">:</span>
+            <span class="n">event_df</span> <span class="o">=</span> <span class="n">event_df</span><span class="o">.</span><span class="n">rename</span><span class="p">(</span><span class="n">columns</span><span class="o">=</span><span class="p">{</span><span class="s2">"starts"</span><span class="p">:</span> <span class="s2">"start"</span><span class="p">,</span> <span class="s2">"stops"</span><span class="p">:</span> <span class="s2">"stop"</span><span class="p">})</span>
+            <span class="k">if</span> <span class="s2">"peaks"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">event_df</span><span class="p">:</span>
+                <span class="n">event_df</span><span class="p">[</span><span class="s2">"peaks"</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span>
+            <span class="n">event_df</span> <span class="o">=</span> <span class="n">_add_manual_events</span><span class="p">(</span><span class="n">event_df</span><span class="p">,</span> <span class="n">added</span><span class="o">.</span><span class="n">tolist</span><span class="p">())</span>
+            <span class="n">event_df</span> <span class="o">=</span> <span class="n">event_df</span><span class="o">.</span><span class="n">rename</span><span class="p">(</span><span class="n">columns</span><span class="o">=</span><span class="p">{</span><span class="s2">"start"</span><span class="p">:</span> <span class="s2">"starts"</span><span class="p">,</span> <span class="s2">"stop"</span><span class="p">:</span> <span class="s2">"stops"</span><span class="p">})</span>
 
     <span class="k">if</span> <span class="n">load_pandas</span><span class="p">:</span>
-        <span class="n">n_events</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="n">epoch_name</span><span class="p">][</span><span class="s2">"timestamps"</span><span class="p">]</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-
-        <span class="n">event_df</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span>
-            <span class="n">data</span><span class="p">[</span><span class="n">epoch_name</span><span class="p">][</span><span class="s2">"timestamps"</span><span class="p">],</span>
-            <span class="n">columns</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="s2">"starts"</span><span class="p">,</span> <span class="s2">"stops"</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">object</span><span class="p">),</span>
-        <span class="p">)</span>
-        <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">data</span><span class="p">[</span><span class="n">epoch_name</span><span class="p">]</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
-            <span class="n">value</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="n">epoch_name</span><span class="p">][</span><span class="n">key</span><span class="p">]</span>
-            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">)):</span>
-                <span class="k">continue</span>
-            <span class="k">try</span><span class="p">:</span>
-                <span class="n">values</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
-            <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
-                <span class="k">continue</span>
-            <span class="k">if</span> <span class="n">values</span><span class="o">.</span><span class="n">ndim</span> <span class="o">==</span> <span class="mi">1</span> <span class="ow">and</span> <span class="n">values</span><span class="o">.</span><span class="n">size</span> <span class="o">==</span> <span class="n">n_events</span><span class="p">:</span>
-                <span class="n">event_df</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">values</span>
         <span class="k">return</span> <span class="n">event_df</span>
-
-    <span class="k">return</span> <span class="n">nel</span><span class="o">.</span><span class="n">EpochArray</span><span class="p">(</span><span class="n">data</span><span class="p">[</span><span class="n">epoch_name</span><span class="p">][</span><span class="s2">"timestamps"</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">nel</span><span class="o">.</span><span class="n">EpochArray</span><span class="p">(</span><span class="n">event_df</span><span class="p">[[</span><span class="s2">"starts"</span><span class="p">,</span> <span class="s2">"stops"</span><span class="p">]]</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">())</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
