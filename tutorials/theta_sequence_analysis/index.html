@@ -4496,6 +4496,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">neuro_py.plotting</span><span class="w"> </span><span class="kn">import</span> <span class="n">plot_theta_sequence_cheeseboard</span><span class="p">,</span> <span class="n">plot_theta_sequence_linear</span>
 
 <span class="n">primary</span> <span class="o">=</span> <span class="n">ThetaSequenceConfig</span><span class="p">()</span>  <span class="c1"># 20 ms windows, 5 ms steps</span>
+<span class="n">primary_2d</span> <span class="o">=</span> <span class="n">replace</span><span class="p">(</span><span class="n">primary</span><span class="p">,</span> <span class="n">map_sigma_cm</span><span class="o">=</span><span class="mi">6</span><span class="p">)</span>
 <span class="n">nonoverlap_config</span> <span class="o">=</span> <span class="n">replace</span><span class="p">(</span><span class="n">primary</span><span class="p">,</span> <span class="n">bin_step_s</span><span class="o">=</span><span class="mf">0.020</span><span class="p">)</span>
 <span class="n">posterior_cmap</span> <span class="o">=</span> <span class="s2">"magma"</span>
 <span class="n">sessions</span><span class="p">,</span> <span class="n">results</span> <span class="o">=</span> <span class="p">{},</span> <span class="p">{}</span>
@@ -4582,6 +4583,7 @@
 </code></pre></div>
 <p><img alt="png" src="../theta_sequence_analysis_files/theta_sequence_analysis_6_1.png" /></p>
 <h2 id="hp18-cheeseboard">HP18 cheeseboard<a class="headerlink" href="#hp18-cheeseboard" title="Permanent link">&para;</a></h2>
+<p>The cheeseboard example uses a 6 cm Gaussian standard deviation for the 2D rate maps.</p>
 <p><strong>Continuous traversal and CA1so-triggered average.</strong> The left panels show LFP, a CA1 raster, and the 2D posterior summed onto one fixed travel axis for the excerpt. The raster orders active units by the projected location of their strongest rate-map bin within 12 cm of the tracked route. The cyan line shows tracked position projected onto the same axis. On the right, positive offsets are ahead of the rat. The average uses each cycle’s travel direction and the tracked position at each frame. MAP error measures distance in the original 2D coordinates.</p>
 <p>The separate replay-style figure shows the original arena coordinates for three consecutive cycles from the traversal, chosen by visual inspection. Each map shows the recorded board outline and task tracking in gray. Gold stars mark annotated reward sites and a white dot marks the animal's tracked cycle midpoint. The cyan-to-magenta posterior shows elapsed time at the center of each decoding window. The black posterior-mean path can pass between separated modes, so use the colored probability mass and spike raster to assess the path.</p>
 <h3 id="optional-trial-only-average">Optional trial-only average<a class="headerlink" href="#optional-trial-only-average" title="Permanent link">&para;</a></h3>
@@ -4590,7 +4592,7 @@
 <span class="n">figures</span> <span class="o">=</span> <span class="n">plot_theta_sequence_cheeseboard</span><span class="p">(</span>
     <span class="n">basepath</span><span class="p">,</span> <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">cycles</span><span class="p">,</span> <span class="n">stepped</span><span class="o">.</span><span class="n">cycles</span><span class="p">,</span>
     <span class="n">theta_channel</span><span class="o">=</span><span class="n">theta_channel</span><span class="p">,</span> <span class="n">epoch_name</span><span class="o">=</span><span class="n">task</span><span class="p">[</span><span class="s2">"name"</span><span class="p">],</span>
-    <span class="n">trial_intervals</span><span class="o">=</span><span class="n">trial_intervals</span><span class="p">,</span>
+    <span class="n">trial_intervals</span><span class="o">=</span><span class="n">trial_intervals</span><span class="p">,</span> <span class="n">map_sigma_cm</span><span class="o">=</span><span class="n">primary_2d</span><span class="o">.</span><span class="n">map_sigma_cm</span><span class="p">,</span>
 <span class="p">)</span>
 </code></pre></div>
 <h3 id="movement-direction-and-2d-sweeps">Movement direction and 2D sweeps<a class="headerlink" href="#movement-direction-and-2d-sweeps" title="Permanent link">&para;</a></h3>
@@ -4675,12 +4677,12 @@
         <span class="n">stepped</span> <span class="o">=</span> <span class="n">analyze_theta_sequences</span><span class="p">(</span>
             <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">cycles</span><span class="o">=</span><span class="n">cycles</span><span class="p">,</span>
             <span class="n">phase_reference</span><span class="o">=</span><span class="s2">"Saved CA1so positive peaks"</span><span class="p">,</span>
-            <span class="n">config</span><span class="o">=</span><span class="n">primary</span>
+            <span class="n">config</span><span class="o">=</span><span class="n">primary_2d</span>
         <span class="p">)</span>
         <span class="n">nonoverlapping</span> <span class="o">=</span> <span class="n">analyze_theta_sequences</span><span class="p">(</span>
             <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">cycles</span><span class="o">=</span><span class="n">cycles</span><span class="p">,</span>
             <span class="n">phase_reference</span><span class="o">=</span><span class="s2">"Saved CA1so positive peaks"</span><span class="p">,</span>
-            <span class="n">config</span><span class="o">=</span><span class="n">nonoverlap_config</span>
+            <span class="n">config</span><span class="o">=</span><span class="n">replace</span><span class="p">(</span><span class="n">primary_2d</span><span class="p">,</span> <span class="n">bin_step_s</span><span class="o">=</span><span class="mf">0.020</span><span class="p">)</span>
         <span class="p">)</span>
         <span class="n">example_cycle_ids</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="n">Path</span><span class="p">(</span><span class="n">basepath</span><span class="p">)</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">"hp18_day34_20250508"</span> <span class="ow">and</span> <span class="n">task</span><span class="p">[</span><span class="s2">"name"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"hp18_cheeseboard1_250508_125638"</span><span class="p">:</span>
@@ -4689,6 +4691,7 @@
             <span class="n">basepath</span><span class="p">,</span> <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">cycles</span><span class="p">,</span> <span class="n">stepped</span><span class="o">.</span><span class="n">cycles</span><span class="p">,</span>
             <span class="n">theta_channel</span><span class="o">=</span><span class="n">theta_channel</span><span class="p">,</span> <span class="n">epoch_name</span><span class="o">=</span><span class="n">task</span><span class="p">[</span><span class="s2">"name"</span><span class="p">],</span>
             <span class="n">cmap</span><span class="o">=</span><span class="n">posterior_cmap</span><span class="p">,</span> <span class="n">example_cycle_ids</span><span class="o">=</span><span class="n">example_cycle_ids</span><span class="p">,</span>
+            <span class="n">map_sigma_cm</span><span class="o">=</span><span class="n">primary_2d</span><span class="o">.</span><span class="n">map_sigma_cm</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="k">for</span> <span class="n">fig</span> <span class="ow">in</span> <span class="n">figures</span><span class="p">:</span>
             <span class="n">display</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
@@ -4822,36 +4825,36 @@ Triggered average: 2004 cycles
       <td>linear</td>
       <td>20</td>
       <td>2672</td>
-      <td>6.12</td>
-      <td>-0.32</td>
-      <td>333</td>
+      <td>6.02</td>
+      <td>0.09</td>
+      <td>326</td>
     </tr>
     <tr>
       <th>1</th>
       <td>linear</td>
       <td>5</td>
       <td>2674</td>
-      <td>6.13</td>
-      <td>-0.31</td>
-      <td>313</td>
+      <td>6.03</td>
+      <td>0.09</td>
+      <td>309</td>
     </tr>
     <tr>
       <th>2</th>
       <td>cheeseboard</td>
       <td>20</td>
       <td>2008</td>
-      <td>3.37</td>
-      <td>-0.20</td>
-      <td>164</td>
+      <td>5.23</td>
+      <td>0.36</td>
+      <td>197</td>
     </tr>
     <tr>
       <th>3</th>
       <td>cheeseboard</td>
       <td>5</td>
       <td>2018</td>
-      <td>3.37</td>
-      <td>-0.20</td>
-      <td>171</td>
+      <td>5.21</td>
+      <td>0.37</td>
+      <td>201</td>
     </tr>
   </tbody>
 </table>
@@ -4859,12 +4862,14 @@ Triggered average: 2004 cycles
 
 <p>Use the 5 ms step and tracked position as the primary settings. Report decoded-center sensitivity when making an ahead/behind claim. Use the 1D signed correlation and displacement, or 2D posterior-weighted R², velocity vector, displacement and direction relative to travel. Inspect posterior spread, coverage, active units and displayed context alongside the scores. A return to local position can straddle a saved boundary, especially with overlapping frames. Examine the neighboring cycles before assigning the return to a particular cycle.</p>
 <h2 id="decode-a-cycle-for-your-own-review">Decode a cycle for your own review<a class="headerlink" href="#decode-a-cycle-for-your-own-review" title="Permanent link">&para;</a></h2>
-<p>Retain full posteriors selectively. Use <code>replace(primary, bins_per_cycle=6)</code> for six equal-duration phase bins and average them in consistent travel coordinates for a compact phase-normalized summary. Use <code>ThetaSequenceDecoder.decode_continuous</code> to see the neighboring cycles on a shared time grid. The triggered averages include scorable cycles with full running support regardless of the shuffle test.</p>
+<p>Retain full posteriors selectively. Set <code>bins_per_cycle=6</code> with <code>replace(primary, bins_per_cycle=6)</code> for 1D or <code>replace(primary_2d, bins_per_cycle=6)</code> for 2D. Average the six equal-duration bins in consistent travel coordinates for a compact phase-normalized summary. Use <code>ThetaSequenceDecoder.decode_continuous</code> to see the neighboring cycles on a shared time grid. The triggered averages include scorable cycles with full running support regardless of the shuffle test.</p>
 <p>Supply saved intervals when available. Without saved cycles, pass continuous CA1so LFP on the same clock for 6–12 Hz phase-zero cycles. With position and spikes alone, the function can find spike-derived candidates in rhythmic bouts. To shuffle cycles whose boundaries are defined by spiking, supply a separate population of anchor units.</p>
-<p>The decoder fits the rate maps on all eligible running data by default (<code>n_folds=1</code>). The figures below use that fit and run without shuffles. To evaluate spike order for selected saved cycles, set <code>n_shuffles</code> and <code>shuffle_cycles</code>. The shuffle reassigns neuron identities to the pooled spike times within each scored interval while preserving each neuron's spike count. It keeps the fitted maps fixed. The p-value is the fraction of shuffled sequences with R² at least as high as the observed value, using <code>(1 + exceedances) / (1 + n_shuffles)</code>.</p>
+<p>The decoder uses SpatialMap's estimator to fit rate maps on all eligible running data by default (<code>n_folds=1</code>), with one map per route for linear data. It interpolates dwell and spike positions along the tracked path, smooths spike counts and occupancy separately before division, and requires at least 20 ms of unsmoothed occupancy per spatial bin by default.</p>
+<p>The figures below use that fit and run without shuffles. To evaluate spike order for selected saved cycles, set <code>n_shuffles</code> and <code>shuffle_cycles</code>. The shuffle reassigns neuron identities to the pooled spike times within each scored interval while preserving each neuron's spike count. It keeps the fitted maps fixed. The p-value is the fraction of shuffled sequences with R² at least as high as the observed value, using <code>(1 + exceedances) / (1 + n_shuffles)</code>.</p>
 <p>This p-value tells you how unusual the observed order is under that fixed-map shuffle. The maps may include spikes from the tested cycle, so this is a within-dataset comparison. Folds are optional for both decoding and the shuffle. Use <code>n_folds &gt; 1</code> if you want to check whether the result holds when the cycle's block is excluded from map fitting.</p>
 <div class="highlight"><pre><span></span><code><span class="n">kind</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="nb">iter</span><span class="p">(</span><span class="n">sessions</span><span class="p">))</span>
 <span class="n">time</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">spikes</span><span class="p">,</span> <span class="n">cycles</span> <span class="o">=</span> <span class="n">sessions</span><span class="p">[</span><span class="n">kind</span><span class="p">]</span>
+<span class="n">base_config</span> <span class="o">=</span> <span class="n">primary</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"linear"</span> <span class="k">else</span> <span class="n">primary_2d</span>
 <span class="n">candidates</span> <span class="o">=</span> <span class="n">results</span><span class="p">[</span><span class="n">kind</span><span class="p">][</span><span class="mi">5</span><span class="p">]</span><span class="o">.</span><span class="n">cycles</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="s2">"scorable"</span><span class="p">)</span>
 <span class="k">if</span> <span class="n">candidates</span><span class="o">.</span><span class="n">empty</span><span class="p">:</span>
     <span class="nb">print</span><span class="p">(</span><span class="s2">"No scorable cycles in this session."</span><span class="p">)</span>
@@ -4874,13 +4879,13 @@ Triggered average: 2004 cycles
         <span class="n">six</span> <span class="o">=</span> <span class="n">analyze_theta_sequences</span><span class="p">(</span>
             <span class="n">time</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">spikes</span><span class="p">,</span>
             <span class="n">cycles</span><span class="o">=</span><span class="n">cycles</span><span class="p">,</span>
-        <span class="n">linear_route</span><span class="o">=</span><span class="n">linear_route</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"linear"</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+            <span class="n">linear_route</span><span class="o">=</span><span class="n">linear_route</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"linear"</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
             <span class="n">phase_reference</span><span class="o">=</span><span class="s2">"Saved CA1so positive peaks"</span><span class="p">,</span>
-            <span class="n">config</span><span class="o">=</span><span class="n">replace</span><span class="p">(</span><span class="n">primary</span><span class="p">,</span> <span class="n">bins_per_cycle</span><span class="o">=</span><span class="mi">6</span><span class="p">),</span>
+            <span class="n">config</span><span class="o">=</span><span class="n">replace</span><span class="p">(</span><span class="n">base_config</span><span class="p">,</span> <span class="n">bins_per_cycle</span><span class="o">=</span><span class="mi">6</span><span class="p">),</span>
             <span class="n">posterior_cycles</span><span class="o">=</span><span class="p">[</span><span class="n">cycle_id</span><span class="p">],</span>
         <span class="p">)</span>
         <span class="n">fitted</span> <span class="o">=</span> <span class="n">ThetaSequenceDecoder</span><span class="p">(</span>
-            <span class="n">time</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">spikes</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">primary</span><span class="p">,</span>
+            <span class="n">time</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">spikes</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">base_config</span><span class="p">,</span>
             <span class="n">linear_route</span><span class="o">=</span><span class="n">linear_route</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"linear"</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="n">start</span><span class="p">,</span> <span class="n">stop</span> <span class="o">=</span> <span class="n">cycles</span><span class="p">[</span><span class="n">cycle_id</span><span class="p">]</span>
@@ -4923,37 +4928,37 @@ Triggered average: 2004 cycles
       <th>5424</th>
       <td>0.083</td>
       <td>13</td>
-      <td>164.544</td>
+      <td>164.564</td>
     </tr>
     <tr>
       <th>5425</th>
       <td>0.250</td>
       <td>17</td>
-      <td>218.304</td>
+      <td>217.855</td>
     </tr>
     <tr>
       <th>5426</th>
       <td>0.417</td>
       <td>13</td>
-      <td>156.764</td>
+      <td>156.519</td>
     </tr>
     <tr>
       <th>5427</th>
       <td>0.583</td>
       <td>15</td>
-      <td>108.944</td>
+      <td>109.069</td>
     </tr>
     <tr>
       <th>5428</th>
       <td>0.750</td>
       <td>16</td>
-      <td>97.728</td>
+      <td>96.852</td>
     </tr>
     <tr>
       <th>5429</th>
       <td>0.917</td>
       <td>16</td>
-      <td>106.653</td>
+      <td>106.196</td>
     </tr>
   </tbody>
 </table>
@@ -4970,7 +4975,7 @@ Supported continuous frames 65 / 65
 <div class="highlight"><pre><span></span><code><span class="k">if</span> <span class="s2">"cheeseboard"</span> <span class="ow">in</span> <span class="n">sessions</span><span class="p">:</span>
     <span class="n">t</span><span class="p">,</span> <span class="n">xy</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">sessions</span><span class="p">[</span><span class="s2">"cheeseboard"</span><span class="p">]</span>
     <span class="k">with</span> <span class="n">threadpool_limits</span><span class="p">(</span><span class="n">limits</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">user_api</span><span class="o">=</span><span class="s2">"blas"</span><span class="p">):</span>
-        <span class="n">population</span> <span class="o">=</span> <span class="n">analyze_theta_sequences</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">xy</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">primary</span><span class="p">)</span>
+        <span class="n">population</span> <span class="o">=</span> <span class="n">analyze_theta_sequences</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">xy</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">primary_2d</span><span class="p">)</span>
 
     <span class="n">scorable</span> <span class="o">=</span> <span class="n">population</span><span class="o">.</span><span class="n">cycles</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="s2">"scorable"</span><span class="p">)</span>
     <span class="n">triplet_score</span> <span class="o">=</span> <span class="n">scorable</span><span class="o">.</span><span class="n">sequence_r2</span><span class="o">.</span><span class="n">rolling</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
@@ -5023,7 +5028,7 @@ Supported continuous frames 65 / 65
       <td>10285.571</td>
       <td>10285.621</td>
       <td>0.100</td>
-      <td>0.458</td>
+      <td>0.510</td>
     </tr>
     <tr>
       <th>986</th>
@@ -5031,7 +5036,7 @@ Supported continuous frames 65 / 65
       <td>10285.671</td>
       <td>10285.726</td>
       <td>0.105</td>
-      <td>0.555</td>
+      <td>0.484</td>
     </tr>
     <tr>
       <th>987</th>
@@ -5039,7 +5044,7 @@ Supported continuous frames 65 / 65
       <td>10285.781</td>
       <td>10285.836</td>
       <td>0.110</td>
-      <td>0.390</td>
+      <td>0.317</td>
     </tr>
   </tbody>
 </table>
@@ -5054,7 +5059,7 @@ Supported continuous frames 65 / 65
 
 <span class="k">if</span> <span class="s2">"cheeseboard"</span> <span class="ow">in</span> <span class="n">sessions</span><span class="p">:</span>
     <span class="k">with</span> <span class="n">threadpool_limits</span><span class="p">(</span><span class="n">limits</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">user_api</span><span class="o">=</span><span class="s2">"blas"</span><span class="p">):</span>
-        <span class="n">fitted</span> <span class="o">=</span> <span class="n">ThetaSequenceDecoder</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">xy</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">primary</span><span class="p">)</span>
+        <span class="n">fitted</span> <span class="o">=</span> <span class="n">ThetaSequenceDecoder</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">xy</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">primary_2d</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">examples</span><span class="o">.</span><span class="n">empty</span><span class="p">:</span>
         <span class="k">with</span> <span class="n">threadpool_limits</span><span class="p">(</span><span class="n">limits</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">user_api</span><span class="o">=</span><span class="s2">"blas"</span><span class="p">):</span>
             <span class="n">fig</span> <span class="o">=</span> <span class="n">plot_population_theta_sweeps</span><span class="p">(</span><span class="n">basepath</span><span class="p">,</span> <span class="n">fitted</span><span class="p">,</span> <span class="n">examples</span><span class="p">,</span> <span class="n">epoch_name</span><span class="o">=</span><span class="n">task</span><span class="p">[</span><span class="s2">"name"</span><span class="p">])</span>
@@ -5074,7 +5079,7 @@ Supported continuous frames 65 / 65
     <span class="k">with</span> <span class="n">threadpool_limits</span><span class="p">(</span><span class="n">limits</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">user_api</span><span class="o">=</span><span class="s2">"blas"</span><span class="p">):</span>
         <span class="n">lfp_cycles</span> <span class="o">=</span> <span class="n">analyze_theta_sequences</span><span class="p">(</span>
             <span class="n">t</span><span class="p">,</span> <span class="n">xy</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">lfp</span><span class="o">=</span><span class="p">(</span><span class="n">lfp_time</span><span class="p">[</span><span class="n">lo</span><span class="p">:</span><span class="n">hi</span><span class="p">],</span> <span class="n">lfp</span><span class="p">[</span><span class="n">lo</span><span class="p">:</span><span class="n">hi</span><span class="p">,</span> <span class="n">theta_channel</span><span class="p">]),</span>
-            <span class="n">config</span><span class="o">=</span><span class="n">primary</span><span class="p">,</span>
+            <span class="n">config</span><span class="o">=</span><span class="n">primary_2d</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="n">fig</span> <span class="o">=</span> <span class="n">plot_theta_cycle_source_comparison</span><span class="p">(</span>
             <span class="n">fitted</span><span class="p">,</span>

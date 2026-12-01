@@ -9015,7 +9015,7 @@ Assumes that the index is time and the columns are trials/cells/etc.</p>
 
 
 <h2 id="neuro_py.plotting.plot_theta_sequence_cheeseboard" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">plot_theta_sequence_cheeseboard</span><span class="p">(</span><span class="n">basepath</span><span class="p">,</span> <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">spike_times</span><span class="p">,</span> <span class="n">cycles</span><span class="p">,</span> <span class="n">scores</span><span class="p">,</span> <span class="n">out</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">theta_channel</span><span class="p">,</span> <span class="n">epoch_name</span><span class="p">,</span> <span class="n">anchor_spike_times</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">example_cycle_ids</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">trial_intervals</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">export_pdf</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">cmap</span><span class="o">=</span><span class="s1">'magma'</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">plot_theta_sequence_cheeseboard</span><span class="p">(</span><span class="n">basepath</span><span class="p">,</span> <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">spike_times</span><span class="p">,</span> <span class="n">cycles</span><span class="p">,</span> <span class="n">scores</span><span class="p">,</span> <span class="n">out</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">theta_channel</span><span class="p">,</span> <span class="n">epoch_name</span><span class="p">,</span> <span class="n">anchor_spike_times</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">example_cycle_ids</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">trial_intervals</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">map_sigma_cm</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">export_pdf</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">cmap</span><span class="o">=</span><span class="s1">'magma'</span><span class="p">)</span></code>
 
 <a href="#neuro_py.plotting.plot_theta_sequence_cheeseboard" class="headerlink" title="Permanent link">&para;</a></h2>
 
@@ -9237,6 +9237,23 @@ usual. If omitted, average all scorable cycles with supported context.</p>
           </tr>
           <tr class="doc-section-item">
             <td>
+                <code>map_sigma_cm</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Gaussian standard deviation for the spatial rate maps, in centimeters.
+Pass the same value used to compute the cycle scores. Defaults to 3 cm.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
                 <code>export_pdf</code>
             </td>
             <td>
@@ -9445,7 +9462,11 @@ usual. If omitted, average all scorable cycles with supported context.</p>
 <span class="normal">1124</span>
 <span class="normal">1125</span>
 <span class="normal">1126</span>
-<span class="normal">1127</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">plot_theta_sequence_cheeseboard</span><span class="p">(</span>
+<span class="normal">1127</span>
+<span class="normal">1128</span>
+<span class="normal">1129</span>
+<span class="normal">1130</span>
+<span class="normal">1131</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">plot_theta_sequence_cheeseboard</span><span class="p">(</span>
     <span class="n">basepath</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">,</span>
     <span class="n">timestamps</span><span class="p">:</span> <span class="n">_Float</span><span class="p">,</span>
     <span class="n">position</span><span class="p">:</span> <span class="n">_Float</span><span class="p">,</span>
@@ -9459,6 +9480,7 @@ usual. If omitted, average all scorable cycles with supported context.</p>
     <span class="n">anchor_spike_times</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">_Float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">example_cycle_ids</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">trial_intervals</span><span class="p">:</span> <span class="n">ArrayLike</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">map_sigma_cm</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">export_pdf</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">cmap</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"magma"</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Figure</span><span class="p">,</span> <span class="n">Figure</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
@@ -9497,6 +9519,9 @@ usual. If omitted, average all scorable cycles with supported context.</p>
 <span class="sd">        full plotted context must fit within one trial. The decoder still</span>
 <span class="sd">        fits all eligible running data. Continuous examples are selected as</span>
 <span class="sd">        usual. If omitted, average all scorable cycles with supported context.</span>
+<span class="sd">    map_sigma_cm : float, optional</span>
+<span class="sd">        Gaussian standard deviation for the spatial rate maps, in centimeters.</span>
+<span class="sd">        Pass the same value used to compute the cycle scores. Defaults to 3 cm.</span>
 <span class="sd">    export_pdf : bool, optional</span>
 <span class="sd">        Save PDFs alongside the PNG figures.</span>
 <span class="sd">    cmap : str, optional</span>
@@ -9511,7 +9536,7 @@ usual. If omitted, average all scorable cycles with supported context.</p>
     <span class="n">t</span><span class="p">,</span> <span class="n">xy</span><span class="p">,</span> <span class="n">spikes</span> <span class="o">=</span> <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">spike_times</span>
     <span class="k">if</span> <span class="n">xy</span><span class="o">.</span><span class="n">ndim</span> <span class="o">!=</span> <span class="mi">2</span> <span class="ow">or</span> <span class="n">xy</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">!=</span> <span class="mi">2</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Cheeseboard plotting requires two position coordinates"</span><span class="p">)</span>
-    <span class="n">config</span> <span class="o">=</span> <span class="n">ThetaSequenceConfig</span><span class="p">()</span>
+    <span class="n">config</span> <span class="o">=</span> <span class="n">ThetaSequenceConfig</span><span class="p">(</span><span class="n">map_sigma_cm</span><span class="o">=</span><span class="n">map_sigma_cm</span><span class="p">)</span>
     <span class="n">decoder</span> <span class="o">=</span> <span class="n">ThetaSequenceDecoder</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">xy</span><span class="p">,</span> <span class="n">spikes</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">config</span><span class="p">)</span>
     <span class="n">bouts</span> <span class="o">=</span> <span class="n">decoder</span><span class="o">.</span><span class="n">running_intervals</span>
     <span class="k">if</span> <span class="n">example_cycle_ids</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
