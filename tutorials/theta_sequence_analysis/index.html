@@ -1,0 +1,5212 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+      
+      
+      
+        <link rel="prev" href="../theta_cycles_tutorial/">
+      
+      
+        <link rel="next" href="../wavpack_compression/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="zensical-0.1.4">
+    
+    
+      
+        <title>Theta Sequence Analysis - neuro_py</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.5cb9f1ba.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="neuro_py" class="md-header__button md-logo" aria-label="neuro_py" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            neuro_py
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Theta Sequence Analysis
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.3 16-.7-2h-3.2l-.7 2H7.8L11 7h2l3.2 9zM20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12zm-9.15 3.96h2.3L12 9z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="red" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="red" data-md-color-accent="light-blue"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/ryanharvey1/neuro_py" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ryanharvey1/neuro_py
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../reference/" class="md-tabs__link">
+          
+  
+  API Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+      
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../attractor_landscape/" class="md-tabs__link">
+          
+  
+  Tutorials
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="neuro_py" class="md-nav__button md-logo" aria-label="neuro_py" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    neuro_py
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/ryanharvey1/neuro_py" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ryanharvey1/neuro_py
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API Reference
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2" id="__nav_2_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  API Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/neuro_py/behavior/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  behavior
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_2" id="__nav_2_2_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  behavior
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/behavior/cheeseboard/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  cheeseboard
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/behavior/circle_maze/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  circle_maze
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/behavior/get_trials/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  get_trials
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/behavior/kinematics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  kinematics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/behavior/linear_positions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  linear_positions
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/behavior/linearization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  linearization
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/behavior/preprocessing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  preprocessing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/behavior/well_traversal_classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  well_traversal_classification
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/neuro_py/detectors/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  detectors
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_3" id="__nav_2_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  detectors
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/detectors/delta_wave/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  delta_wave
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/detectors/dentate_spike/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  dentate_spike
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/detectors/sharp_wave_ripple/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  sharp_wave_ripple
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/detectors/up_down_state/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  up_down_state
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/neuro_py/ensemble/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ensemble
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_4" id="__nav_2_4_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  ensemble
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/ensemble/assembly/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  assembly
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/ensemble/assembly_reactivation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  assembly_reactivation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/ensemble/decoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  decoding
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/ensemble/decoding/bayesian/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  bayesian
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/ensemble/decoding/lstm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  lstm
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/ensemble/decoding/m2mlstm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  m2mlstm
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/ensemble/decoding/mlp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  mlp
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/ensemble/decoding/pipeline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  pipeline
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/ensemble/decoding/preprocess/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  preprocess
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/ensemble/decoding/transformer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  transformer
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/ensemble/dynamics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  dynamics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/ensemble/explained_variance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  explained_variance
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/ensemble/geometry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  geometry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/ensemble/pairwise_bias_correlation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  pairwise_bias_correlation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/ensemble/replay/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  replay
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/ensemble/similarity_index/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  similarity_index
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/ensemble/similaritymat/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  similaritymat
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/ensemble/theta_sequences/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  theta_sequences
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/neuro_py/io/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  io
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_5" id="__nav_2_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  io
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/io/loading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  loading
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/io/matlab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  matlab
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/io/saving/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  saving
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/neuro_py/lfp/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  lfp
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_6" id="__nav_2_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  lfp
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/lfp/CSD/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  CSD
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/lfp/preprocessing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  preprocessing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/lfp/spectral/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  spectral
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/lfp/theta_cycles/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  theta_cycles
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/neuro_py/mcp/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  mcp
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_7" id="__nav_2_7_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_7_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_7">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  mcp
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/mcp/dataset/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  dataset
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  index
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/mcp/server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  server
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_8" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/neuro_py/plotting/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  plotting
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_8" id="__nav_2_8_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_8_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_8">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  plotting
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/plotting/decorators/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  decorators
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/plotting/events/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  events
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/plotting/figure_helpers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  figure_helpers
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/plotting/replay/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  replay
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/plotting/theta_sequences/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  theta_sequences
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/neuro_py/process/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  process
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_9" id="__nav_2_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_9_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_9">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  process
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/process/batch_analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  batch_analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/process/correlations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  correlations
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/process/intervals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  intervals
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/process/peri_event/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  peri_event
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/process/precession_utils/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  precession_utils
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/process/pychronux/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  pychronux
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/process/utils/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  utils
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_10" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/neuro_py/raw/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  raw
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_10" id="__nav_2_10_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_10_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_10">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  raw
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/raw/preprocessing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  preprocessing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/raw/spike_sorting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  spike_sorting
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/raw/wavpack/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  wavpack
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_11" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/neuro_py/session/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  session
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_11" id="__nav_2_11_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_11_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_11">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  session
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/session/locate_epochs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  locate_epochs
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_12" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/neuro_py/spikes/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  spikes
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_12" id="__nav_2_12_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_12_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_12">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  spikes
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/spikes/spike_tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  spike_tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_13" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/neuro_py/stats/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  stats
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_13" id="__nav_2_13_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_13_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_13">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  stats
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/stats/circ_stats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  circ_stats
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/stats/regression/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  regression
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/stats/stats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  stats
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/stats/system_identifier/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  system_identifier
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_14" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/neuro_py/tuning/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  tuning
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_14" id="__nav_2_14_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_14_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_14">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  tuning
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/tuning/fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  fields
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/tuning/maps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  maps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_15" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/neuro_py/util/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  util
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_15" id="__nav_2_15_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_15_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2_15">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  util
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/neuro_py/util/array/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  array
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tutorials
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Tutorials
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../attractor_landscape/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Attractor Landscape
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../batch_analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Batch Analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../bias_correlation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Bias Correlation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../csd_tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Csd Tutorial
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../decoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Decoding
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../delta_wave_detection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Delta Wave Detection
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../explained_variance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Explained Variance
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../lfp_loader_tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Lfp Loader Tutorial
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../neural_geodynamics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Neural Geodynamics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../peth_tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  PETH
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plotting_tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Plotting Tutorial
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../pychronux_tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Pychronux Tutorial
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reactivation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reactivation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sharp_wave_ripple_detection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sharp Wave Ripple Detection
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../spatial_map/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Spatial Map
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../theta_cycles_tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Theta Cycles Tutorial
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Theta Sequence Analysis
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Theta Sequence Analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#score-within-saved-ca1so-cycles" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Score within saved CA1so cycles
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cicero-linear-track" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Cicero linear track
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Cicero linear track">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#label-each-position-sample-by-route" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Label each position sample by route
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hp18-cheeseboard" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        HP18 cheeseboard
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="HP18 cheeseboard">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#optional-trial-only-average" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Optional trial-only average
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#movement-direction-and-2d-sweeps" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Movement direction and 2D sweeps
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#compare-window-step-and-spatial-origin" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Compare window step and spatial origin
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decode-a-cycle-for-your-own-review" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Decode a cycle for your own review
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#population-firing-as-the-window-reference" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Population firing as the window reference
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#compare-the-three-cycle-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Compare the three cycle sources
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../wavpack_compression/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  WavPack Compression
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../weighted_regression_2d/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Weighted Regression 2D
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#score-within-saved-ca1so-cycles" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Score within saved CA1so cycles
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cicero-linear-track" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Cicero linear track
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Cicero linear track">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#label-each-position-sample-by-route" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Label each position sample by route
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hp18-cheeseboard" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        HP18 cheeseboard
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="HP18 cheeseboard">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#optional-trial-only-average" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Optional trial-only average
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#movement-direction-and-2d-sweeps" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Movement direction and 2D sweeps
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#compare-window-step-and-spatial-origin" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Compare window step and spatial origin
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decode-a-cycle-for-your-own-review" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Decode a cycle for your own review
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#population-firing-as-the-window-reference" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Population firing as the window reference
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#compare-the-three-cycle-sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Compare the three cycle sources
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+  
+
+
+  <nav class="md-path" aria-label="Navigation" >
+    <ol class="md-path__list">
+      
+        
+  
+  
+    <li class="md-path__item">
+      <a href="../.." class="md-path__link">
+        
+  
+  <span class="md-ellipsis">
+    Home
+  </span>
+
+      </a>
+    </li>
+  
+
+      
+      
+        
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-path__item">
+        <a href="../attractor_landscape/" class="md-path__link">
+          
+  
+  <span class="md-ellipsis">
+    Tutorials
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ol>
+  </nav>
+
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+    <a href="https://github.com/ryanharvey1/neuro_py/edit/main/docs/tutorials/theta_sequence_analysis.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <span aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-file-pen" viewBox="0 0 24 24"><path d="M12.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v9.34"/><path d="M14 2v5a1 1 0 0 0 1 1h5M10.378 12.622a1 1 0 0 1 3 3.003L8.36 20.637a2 2 0 0 1-.854.506l-2.867.837a.5.5 0 0 1-.62-.62l.836-2.869a2 2 0 0 1 .506-.853z"/></svg>
+      </span>
+      <span class="md-visually-hidden">Edit this page</span>
+    </a>
+  
+  
+    
+      
+    
+    <a href="https://github.com/ryanharvey1/neuro_py/raw/main/docs/tutorials/theta_sequence_analysis.md" title="View source of this page" class="md-content__button md-icon">
+      
+      <span aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-file-code-2" viewBox="0 0 24 24"><path d="M4 12.15V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2h-3.35"/><path d="M14 2v5a1 1 0 0 0 1 1h5M5 16l-3 3 3 3M9 22l3-3-3-3"/></svg>
+      </span>
+      <span class="md-visually-hidden">View source of this page</span>
+    </a>
+  
+
+
+<h1 id="spatial-theta-sequences">Spatial theta sequences<a class="headerlink" href="#spatial-theta-sequences" title="Permanent link">&para;</a></h1>
+<p>During running, CA1 population activity can represent successive locations within a single theta cycle. The decoded trajectory can start near or behind the animal and progress ahead before local representation returns. Use continuous decoding to see that progression in context, and cycle-wise decoding to measure it.</p>
+<p>This tutorial uses the Cicero linear-track and HP18 cheeseboard recordings. The decoder uses every CA1 unit that fired during the task, across cell types. Cicero contributes 105 units and HP18 contributes 212. The primary score and triggered averages use 20 ms windows stepped by 5 ms. A second pass compares scores from non-overlapping windows.</p>
+<p>Run from the repository root or the <code>tutorials</code> directory with <code>neuro_py</code> installed. Set <code>basepath</code> in either section to a CellExplorer recording directory with saved, peak-to-peak CA1so cycles. The example code converts the one-based channel stored by <code>auto_theta_cycles.m</code> to a zero-based LFP column. If your cycle file already stores a zero-based channel, use that value directly. Each section loads its own recording.</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">replace</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">nelpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">nel</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">IPython.display</span><span class="w"> </span><span class="kn">import</span> <span class="n">display</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">threadpoolctl</span><span class="w"> </span><span class="kn">import</span> <span class="n">threadpool_limits</span>
+
+<span class="n">root</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="n">path</span> <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Path</span><span class="o">.</span><span class="n">cwd</span><span class="p">(),</span> <span class="o">*</span><span class="n">Path</span><span class="o">.</span><span class="n">cwd</span><span class="p">()</span><span class="o">.</span><span class="n">parents</span><span class="p">)</span> <span class="k">if</span> <span class="p">(</span><span class="n">path</span> <span class="o">/</span> <span class="s2">"neuro_py"</span><span class="p">)</span><span class="o">.</span><span class="n">is_dir</span><span class="p">())</span>
+<span class="n">sys</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">root</span><span class="p">))</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">neuro_py.ensemble</span><span class="w"> </span><span class="kn">import</span> <span class="n">ThetaSequenceConfig</span><span class="p">,</span> <span class="n">ThetaSequenceDecoder</span><span class="p">,</span> <span class="n">analyze_theta_sequences</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neuro_py.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">loading</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neuro_py.lfp</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_theta_channel</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neuro_py.plotting</span><span class="w"> </span><span class="kn">import</span> <span class="n">plot_theta_sequence_cheeseboard</span><span class="p">,</span> <span class="n">plot_theta_sequence_linear</span>
+
+<span class="n">primary</span> <span class="o">=</span> <span class="n">ThetaSequenceConfig</span><span class="p">()</span>  <span class="c1"># 20 ms windows, 5 ms steps</span>
+<span class="n">nonoverlap_config</span> <span class="o">=</span> <span class="n">replace</span><span class="p">(</span><span class="n">primary</span><span class="p">,</span> <span class="n">bin_step_s</span><span class="o">=</span><span class="mf">0.020</span><span class="p">)</span>
+<span class="n">posterior_cmap</span> <span class="o">=</span> <span class="s2">"magma"</span>
+<span class="n">sessions</span><span class="p">,</span> <span class="n">results</span> <span class="o">=</span> <span class="p">{},</span> <span class="p">{}</span>
+</code></pre></div>
+<h2 id="score-within-saved-ca1so-cycles">Score within saved CA1so cycles<a class="headerlink" href="#score-within-saved-ca1so-cycles" title="Permanent link">&para;</a></h2>
+<p>Pass timestamps in seconds, position as a linearized vector or an <code>(n, 2)</code> array in cm, and one spike-time array per unit. The saved CA1 stratum oriens (CA1so) theta intervals define candidate boundaries. Verify the saved detector channel against the session annotations before decoding. The decoder fits occupancy-normalized place maps using all eligible data from the task and a uniform prior over sampled bins. The 1D maps are fit separately for each travel direction. MAP error here measures fit on the recorded task.</p>
+<p>The primary score uses 20 ms windows stepped by 5 ms from the start of each 80–200 ms cycle. Run eligibility uses 10 cm/s after Gaussian speed smoothing (σ = 250 ms) and a minimum bout of 0.5 s. The traversal figures show this smoothed speed and mark the cutoff with a dashed line. Map training uses 4 cm/s and spatial bins/Gaussian σ of 2.5/4 cm on the track and 3/3 cm on the board. A score requires at least five active units, three occupied windows and 50% coverage of the scored interval. Overlapping windows count as a union for coverage.</p>
+<p>The triggered averages set time zero at the saved positive CA1so LFP peak. The same 5 ms grid extends to 180 ms on either side to show the neighboring activity. The figures average scorable cycles with complete running support across that excerpt, including the full width of the edge windows. Cycle scores use complete windows inside the saved boundaries. The heatmaps show raw mean posterior mass with a power color scale and a marked upper limit.</p>
+<h2 id="cicero-linear-track">Cicero linear track<a class="headerlink" href="#cicero-linear-track" title="Permanent link">&para;</a></h2>
+<p><strong>Continuous traversal and CA1so-triggered average.</strong> The left panels show raw and 4–12 Hz LFP, spikes at their place-field peaks, and the decoded posterior over absolute track position. Red lines mark saved LFP boundaries, and cyan marks tracked position. The animal moves toward smaller track coordinates in this excerpt. The right panels align each cycle at its saved CA1so peak, with position oriented to travel so positive values are ahead. The continuous panel shows a 1.55 s Cicero traversal selected for visible within-cycle progression. The triggered average includes all scorable cycles with full running support. Other recordings select a traversal by signed ordering score.</p>
+<h3 id="label-each-position-sample-by-route">Label each position sample by route<a class="headerlink" href="#label-each-position-sample-by-route" title="Permanent link">&para;</a></h3>
+<p>The analysis takes one extra input, <code>linear_route</code>, with the same length as <code>position</code>. Assign a different integer ID to each route and use <code>np.nan</code> outside the routes. The Cicero example below uses <code>0</code> for outbound and <code>1</code> for inbound. For a T, W, or hex maze, supply labels from your own maze-specific lap or compartment definitions. Reuse an ID across traversals that should share a place-field map.</p>
+<p>The lap finder below is just how this linear-track example makes the label array. If your labels already align with position, pass them directly. Changes in ID and NaN gaps split running support. The signed velocity still defines ahead and behind within each route.</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">neuro_py.behavior.linear_positions</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_linear_track_lap_epochs</span>
+
+<span class="n">basepath</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">"</span><span class="se">\\</span><span class="s2">132.236.112.212\ayadata1\Data\GrosmarkAD\Cicero\Cicero_09102014"</span>
+<span class="k">if</span> <span class="n">basepath</span><span class="p">:</span>
+    <span class="n">epoch_df</span> <span class="o">=</span> <span class="n">loading</span><span class="o">.</span><span class="n">load_epoch</span><span class="p">(</span><span class="n">basepath</span><span class="p">)</span>
+    <span class="n">tasks</span> <span class="o">=</span> <span class="n">epoch_df</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="s2">"environment == 'linear'"</span><span class="p">)</span>
+    <span class="n">task</span> <span class="o">=</span> <span class="n">tasks</span><span class="o">.</span><span class="n">loc</span><span class="p">[(</span><span class="n">tasks</span><span class="o">.</span><span class="n">stopTime</span> <span class="o">-</span> <span class="n">tasks</span><span class="o">.</span><span class="n">startTime</span><span class="p">)</span><span class="o">.</span><span class="n">idxmax</span><span class="p">()]</span>
+    <span class="n">start</span><span class="p">,</span> <span class="n">stop</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">task</span><span class="o">.</span><span class="n">startTime</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">task</span><span class="o">.</span><span class="n">stopTime</span><span class="p">)</span>
+
+    <span class="n">position_df</span> <span class="o">=</span> <span class="n">loading</span><span class="o">.</span><span class="n">load_animal_behavior</span><span class="p">(</span><span class="n">basepath</span><span class="p">)</span>
+    <span class="n">st</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">loading</span><span class="o">.</span><span class="n">load_spikes</span><span class="p">(</span><span class="n">basepath</span><span class="p">,</span> <span class="n">brainRegion</span><span class="o">=</span><span class="s2">"CA1"</span><span class="p">)</span>
+    <span class="n">theta_df</span> <span class="o">=</span> <span class="n">loading</span><span class="o">.</span><span class="n">load_theta_cycles</span><span class="p">(</span><span class="n">basepath</span><span class="p">)</span>
+
+    <span class="c1"># Restrict to the task epoch on the recording clock.</span>
+    <span class="n">position_df</span> <span class="o">=</span> <span class="n">position_df</span><span class="o">.</span><span class="n">loc</span><span class="p">[(</span><span class="n">position_df</span><span class="o">.</span><span class="n">time</span> <span class="o">&gt;=</span> <span class="n">start</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">position_df</span><span class="o">.</span><span class="n">time</span> <span class="o">&lt;</span> <span class="n">stop</span><span class="p">)]</span>
+    <span class="n">position_df</span> <span class="o">=</span> <span class="n">position_df</span><span class="o">.</span><span class="n">sort_values</span><span class="p">(</span><span class="s2">"time"</span><span class="p">)</span><span class="o">.</span><span class="n">drop_duplicates</span><span class="p">(</span><span class="s2">"time"</span><span class="p">)</span>
+    <span class="n">timestamps</span> <span class="o">=</span> <span class="n">position_df</span><span class="o">.</span><span class="n">time</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">()</span>
+    <span class="n">position</span> <span class="o">=</span> <span class="n">position_df</span><span class="p">[</span><span class="s1">'linearized'</span><span class="p">]</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">()</span>
+    <span class="n">tracked</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">position</span><span class="p">)</span>
+    <span class="n">outbound</span><span class="p">,</span> <span class="n">inbound</span> <span class="o">=</span> <span class="n">get_linear_track_lap_epochs</span><span class="p">(</span><span class="n">timestamps</span><span class="p">[</span><span class="n">tracked</span><span class="p">],</span> <span class="n">position</span><span class="p">[</span><span class="n">tracked</span><span class="p">])</span>
+    <span class="n">linear_route</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">position</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">route_id</span><span class="p">,</span> <span class="n">laps</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">((</span><span class="n">outbound</span><span class="p">,</span> <span class="n">inbound</span><span class="p">)):</span>
+        <span class="k">if</span> <span class="n">laps</span><span class="o">.</span><span class="n">isempty</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="k">for</span> <span class="n">lap_start</span><span class="p">,</span> <span class="n">lap_stop</span> <span class="ow">in</span> <span class="n">laps</span><span class="o">.</span><span class="n">data</span><span class="p">:</span>
+            <span class="n">linear_route</span><span class="p">[(</span><span class="n">timestamps</span> <span class="o">&gt;=</span> <span class="n">lap_start</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">timestamps</span> <span class="o">&lt;</span> <span class="n">lap_stop</span><span class="p">)]</span> <span class="o">=</span> <span class="n">route_id</span>
+
+    <span class="n">task_st</span> <span class="o">=</span> <span class="n">st</span><span class="p">[</span><span class="n">nel</span><span class="o">.</span><span class="n">EpochArray</span><span class="p">([[</span><span class="n">start</span><span class="p">,</span> <span class="n">stop</span><span class="p">]])]</span>
+    <span class="n">task_spikes</span> <span class="o">=</span> <span class="p">[</span><span class="n">unit</span> <span class="k">for</span> <span class="n">unit</span> <span class="ow">in</span> <span class="n">task_st</span><span class="o">.</span><span class="n">data</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">unit</span><span class="p">)]</span>
+    <span class="n">theta_df</span> <span class="o">=</span> <span class="n">theta_df</span><span class="o">.</span><span class="n">loc</span><span class="p">[(</span><span class="n">theta_df</span><span class="o">.</span><span class="n">start</span> <span class="o">&gt;=</span> <span class="n">start</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">theta_df</span><span class="o">.</span><span class="n">stop</span> <span class="o">&lt;=</span> <span class="n">stop</span><span class="p">)]</span>
+    <span class="n">cycles</span> <span class="o">=</span> <span class="n">theta_df</span><span class="p">[[</span><span class="s2">"start"</span><span class="p">,</span> <span class="s2">"stop"</span><span class="p">]]</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">()</span>
+    <span class="n">saved_channels</span> <span class="o">=</span> <span class="n">theta_df</span><span class="o">.</span><span class="n">theta_channel</span><span class="o">.</span><span class="n">unique</span><span class="p">()</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">saved_channels</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Expected one saved theta channel for the task epoch."</span><span class="p">)</span>
+    <span class="n">saved_channel</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">saved_channels</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="o">-</span> <span class="mi">1</span>  <span class="c1"># MATLAB to Python</span>
+    <span class="n">theta_channel</span> <span class="o">=</span> <span class="n">get_theta_channel</span><span class="p">(</span><span class="n">basepath</span><span class="p">,</span> <span class="n">tag</span><span class="o">=</span><span class="s2">"CA1so"</span><span class="p">,</span> <span class="n">preferred</span><span class="o">=</span><span class="n">saved_channel</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">theta_channel</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Saved theta cycles must come from a good CA1so channel."</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"CA1so theta channel </span><span class="si">{</span><span class="n">theta_channel</span><span class="si">}</span><span class="s2"> (zero-based)"</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">task_spikes</span><span class="p">)</span><span class="si">}</span><span class="s2"> active CA1 units"</span><span class="p">)</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code>CA1so theta channel 65 (zero-based)
+105 active CA1 units
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="k">if</span> <span class="n">basepath</span><span class="p">:</span>
+    <span class="k">with</span> <span class="n">threadpool_limits</span><span class="p">(</span><span class="n">limits</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">user_api</span><span class="o">=</span><span class="s2">"blas"</span><span class="p">):</span>
+        <span class="n">stepped</span> <span class="o">=</span> <span class="n">analyze_theta_sequences</span><span class="p">(</span>
+            <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">cycles</span><span class="o">=</span><span class="n">cycles</span><span class="p">,</span> <span class="n">linear_route</span><span class="o">=</span><span class="n">linear_route</span><span class="p">,</span>
+            <span class="n">phase_reference</span><span class="o">=</span><span class="s2">"Saved CA1so positive peaks"</span><span class="p">,</span>
+            <span class="n">config</span><span class="o">=</span><span class="n">primary</span>
+        <span class="p">)</span>
+        <span class="n">nonoverlapping</span> <span class="o">=</span> <span class="n">analyze_theta_sequences</span><span class="p">(</span>
+            <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">cycles</span><span class="o">=</span><span class="n">cycles</span><span class="p">,</span> <span class="n">linear_route</span><span class="o">=</span><span class="n">linear_route</span><span class="p">,</span>
+            <span class="n">phase_reference</span><span class="o">=</span><span class="s2">"Saved CA1so positive peaks"</span><span class="p">,</span>
+            <span class="n">config</span><span class="o">=</span><span class="n">nonoverlap_config</span>
+        <span class="p">)</span>
+        <span class="n">example_interval</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">Path</span><span class="p">(</span><span class="n">basepath</span><span class="p">)</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">"Cicero_09102014"</span> <span class="ow">and</span> <span class="n">task</span><span class="p">[</span><span class="s2">"name"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"MazeEpoch"</span><span class="p">:</span>
+            <span class="n">example_interval</span> <span class="o">=</span> <span class="p">(</span><span class="mf">18696.688340656</span><span class="p">,</span> <span class="mf">18698.238340656</span><span class="p">)</span>
+        <span class="n">fig</span> <span class="o">=</span> <span class="n">plot_theta_sequence_linear</span><span class="p">(</span>
+            <span class="n">basepath</span><span class="p">,</span> <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">cycles</span><span class="p">,</span> <span class="n">stepped</span><span class="o">.</span><span class="n">cycles</span><span class="p">,</span>
+            <span class="n">theta_channel</span><span class="o">=</span><span class="n">theta_channel</span><span class="p">,</span> <span class="n">linear_route</span><span class="o">=</span><span class="n">linear_route</span><span class="p">,</span>
+            <span class="n">cmap</span><span class="o">=</span><span class="n">posterior_cmap</span><span class="p">,</span> <span class="n">example_interval</span><span class="o">=</span><span class="n">example_interval</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">display</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
+        <span class="n">plt</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
+    <span class="n">sessions</span><span class="p">[</span><span class="s2">"linear"</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">cycles</span><span class="p">)</span>
+    <span class="n">results</span><span class="p">[</span><span class="s2">"linear"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="mi">20</span><span class="p">:</span> <span class="n">nonoverlapping</span><span class="p">,</span> <span class="mi">5</span><span class="p">:</span> <span class="n">stepped</span><span class="p">}</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code>Example 18696.688–18698.238 s on the recording clock, 11 saved boundaries; triggered average of 2678 cycles
+</code></pre></div>
+<p><img alt="png" src="../theta_sequence_analysis_files/theta_sequence_analysis_6_1.png" /></p>
+<h2 id="hp18-cheeseboard">HP18 cheeseboard<a class="headerlink" href="#hp18-cheeseboard" title="Permanent link">&para;</a></h2>
+<p><strong>Continuous traversal and CA1so-triggered average.</strong> The left panels show LFP, a CA1 raster, and the 2D posterior summed onto one fixed travel axis for the excerpt. The raster orders active units by the projected location of their strongest rate-map bin within 12 cm of the tracked route. The cyan line shows tracked position projected onto the same axis. On the right, positive offsets are ahead of the rat. The average uses each cycle’s travel direction and the tracked position at each frame. MAP error measures distance in the original 2D coordinates.</p>
+<p>The separate replay-style figure shows the original arena coordinates for three consecutive cycles from the traversal, chosen by visual inspection. Each map shows the recorded board outline and task tracking in gray. Gold stars mark annotated reward sites and a white dot marks the animal's tracked cycle midpoint. The cyan-to-magenta posterior shows elapsed time at the center of each decoding window. The black posterior-mean path can pass between separated modes, so use the colored probability mass and spike raster to assess the path.</p>
+<h3 id="optional-trial-only-average">Optional trial-only average<a class="headerlink" href="#optional-trial-only-average" title="Permanent link">&para;</a></h3>
+<p>If you have a trial table with <code>trial_start</code> and <code>trial_stop</code> in recording seconds, pass those intervals to the plotter. Each cycle and its full plotted time window must fit inside a single trial. The spatial maps still use all eligible running data.</p>
+<div class="highlight"><pre><span></span><code><span class="n">trial_intervals</span> <span class="o">=</span> <span class="n">trials</span><span class="o">.</span><span class="n">sort_values</span><span class="p">(</span><span class="s2">"trial_start"</span><span class="p">)[[</span><span class="s2">"trial_start"</span><span class="p">,</span> <span class="s2">"trial_stop"</span><span class="p">]]</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">()</span>
+<span class="n">figures</span> <span class="o">=</span> <span class="n">plot_theta_sequence_cheeseboard</span><span class="p">(</span>
+    <span class="n">basepath</span><span class="p">,</span> <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">cycles</span><span class="p">,</span> <span class="n">stepped</span><span class="o">.</span><span class="n">cycles</span><span class="p">,</span>
+    <span class="n">theta_channel</span><span class="o">=</span><span class="n">theta_channel</span><span class="p">,</span> <span class="n">epoch_name</span><span class="o">=</span><span class="n">task</span><span class="p">[</span><span class="s2">"name"</span><span class="p">],</span>
+    <span class="n">trial_intervals</span><span class="o">=</span><span class="n">trial_intervals</span><span class="p">,</span>
+<span class="p">)</span>
+</code></pre></div>
+<h3 id="movement-direction-and-2d-sweeps">Movement direction and 2D sweeps<a class="headerlink" href="#movement-direction-and-2d-sweeps" title="Permanent link">&para;</a></h3>
+<p>At the cycle midpoint, the smoothed velocity defines the forward axis. Rotate it 90° counterclockwise to get the leftward axis. For each spatial bin of the posterior, subtract the tracked position and project the displacement onto the two axes. The ahead/behind heatmap sums over the left/right coordinate. In the diagram, ahead is up, and the animal’s left is on the left of the travel panel. The sequence fit and MAP error use the original 2D coordinates. The triggered figure uses the tracked position at each frame, and the cycle endpoint metrics use the tracked midpoint.</p>
+<details class="note">
+<summary>Show plotting code</summary>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
+<span class="n">origin</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.</span><span class="p">,</span> <span class="mf">0.</span><span class="p">])</span>
+<span class="n">forward</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.8</span><span class="p">,</span> <span class="mf">0.6</span><span class="p">])</span>
+<span class="n">leftward</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="o">-</span><span class="n">forward</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">forward</span><span class="p">[</span><span class="mi">0</span><span class="p">]])</span>
+<span class="n">decoded</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">4.2</span><span class="p">,</span> <span class="mf">7.4</span><span class="p">])</span>
+<span class="n">ahead</span><span class="p">,</span> <span class="n">left</span> <span class="o">=</span> <span class="n">decoded</span> <span class="o">@</span> <span class="n">forward</span><span class="p">,</span> <span class="n">decoded</span> <span class="o">@</span> <span class="n">leftward</span>
+<span class="n">along</span> <span class="o">=</span> <span class="n">ahead</span> <span class="o">*</span> <span class="n">forward</span>
+<span class="n">path</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="o">-</span><span class="mf">5.3</span><span class="p">,</span> <span class="o">-</span><span class="mf">2.1</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="mf">3.8</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.9</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="mf">2.2</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.6</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.</span><span class="p">,</span> <span class="mf">0.</span><span class="p">],</span> <span class="p">[</span><span class="mf">1.4</span><span class="p">,</span> <span class="mf">1.05</span><span class="p">],</span> <span class="p">[</span><span class="mf">3.2</span><span class="p">,</span> <span class="mf">1.9</span><span class="p">]])</span>
+
+<span class="n">fig</span><span class="p">,</span> <span class="p">(</span><span class="n">arena</span><span class="p">,</span> <span class="n">travel</span><span class="p">)</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mf">9.5</span><span class="p">,</span> <span class="mf">4.1</span><span class="p">),</span> <span class="n">layout</span><span class="o">=</span><span class="s2">"constrained"</span><span class="p">)</span>
+<span class="n">arena</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="o">*</span><span class="n">path</span><span class="o">.</span><span class="n">T</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"0.64"</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">zorder</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">arena</span><span class="o">.</span><span class="n">annotate</span><span class="p">(</span><span class="s2">""</span><span class="p">,</span> <span class="n">xy</span><span class="o">=</span><span class="mf">2.9</span> <span class="o">*</span> <span class="n">forward</span><span class="p">,</span> <span class="n">xytext</span><span class="o">=</span><span class="n">origin</span><span class="p">,</span>
+               <span class="n">arrowprops</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">arrowstyle</span><span class="o">=</span><span class="s2">"-&gt;"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"#00758a"</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">2</span><span class="p">))</span>
+<span class="n">arena</span><span class="o">.</span><span class="n">text</span><span class="p">(</span><span class="mf">2.2</span><span class="p">,</span> <span class="mf">0.77</span><span class="p">,</span> <span class="s2">"Travel direction"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"#00758a"</span><span class="p">,</span> <span class="n">fontsize</span><span class="o">=</span><span class="mi">9</span><span class="p">)</span>
+<span class="n">arena</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="o">*</span><span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">((</span><span class="n">origin</span><span class="p">,</span> <span class="n">along</span><span class="p">))</span><span class="o">.</span><span class="n">T</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"#00758a"</span><span class="p">,</span> <span class="n">linestyle</span><span class="o">=</span><span class="s2">"--"</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mf">1.3</span><span class="p">)</span>
+<span class="n">arena</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="o">*</span><span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">((</span><span class="n">along</span><span class="p">,</span> <span class="n">decoded</span><span class="p">))</span><span class="o">.</span><span class="n">T</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"#8563a6"</span><span class="p">,</span> <span class="n">linestyle</span><span class="o">=</span><span class="s2">"--"</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mf">1.3</span><span class="p">)</span>
+<span class="n">arena</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="o">*</span><span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">((</span><span class="n">origin</span><span class="p">,</span> <span class="n">decoded</span><span class="p">))</span><span class="o">.</span><span class="n">T</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"0.25"</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mf">1.1</span><span class="p">)</span>
+<span class="n">arena</span><span class="o">.</span><span class="n">scatter</span><span class="p">(</span><span class="o">*</span><span class="n">origin</span><span class="p">,</span> <span class="n">facecolor</span><span class="o">=</span><span class="s2">"white"</span><span class="p">,</span> <span class="n">edgecolor</span><span class="o">=</span><span class="s2">"0.25"</span><span class="p">,</span> <span class="n">zorder</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
+<span class="n">arena</span><span class="o">.</span><span class="n">scatter</span><span class="p">(</span><span class="o">*</span><span class="n">decoded</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"#a73162"</span><span class="p">,</span> <span class="n">zorder</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
+<span class="n">arena</span><span class="o">.</span><span class="n">text</span><span class="p">(</span><span class="o">-</span><span class="mf">0.2</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.1</span><span class="p">,</span> <span class="s2">"Tracked position"</span><span class="p">,</span> <span class="n">ha</span><span class="o">=</span><span class="s2">"center"</span><span class="p">,</span> <span class="n">fontsize</span><span class="o">=</span><span class="mi">9</span><span class="p">)</span>
+<span class="n">arena</span><span class="o">.</span><span class="n">text</span><span class="p">(</span><span class="n">decoded</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="mf">0.3</span><span class="p">,</span> <span class="n">decoded</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="s2">"Decoded bin"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"#a73162"</span><span class="p">,</span> <span class="n">fontsize</span><span class="o">=</span><span class="mi">9</span><span class="p">)</span>
+<span class="n">arena</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Arena coordinates"</span><span class="p">,</span> <span class="n">xlabel</span><span class="o">=</span><span class="s2">"Arena x (cm)"</span><span class="p">,</span> <span class="n">ylabel</span><span class="o">=</span><span class="s2">"Arena y (cm)"</span><span class="p">,</span> <span class="n">xlim</span><span class="o">=</span><span class="p">(</span><span class="o">-</span><span class="mi">6</span><span class="p">,</span> <span class="mf">9.2</span><span class="p">),</span> <span class="n">ylim</span><span class="o">=</span><span class="p">(</span><span class="o">-</span><span class="mi">3</span><span class="p">,</span> <span class="mi">9</span><span class="p">))</span>
+
+<span class="n">travel</span><span class="o">.</span><span class="n">axhline</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"0.70"</span><span class="p">,</span> <span class="n">linewidth</span><span class="o">=</span><span class="mf">0.8</span><span class="p">)</span>
+<span class="n">travel</span><span class="o">.</span><span class="n">axvline</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"0.70"</span><span class="p">,</span> <span class="n">linewidth</span><span class="o">=</span><span class="mf">0.8</span><span class="p">)</span>
+<span class="n">travel</span><span class="o">.</span><span class="n">plot</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="n">ahead</span><span class="p">],</span> <span class="n">color</span><span class="o">=</span><span class="s2">"#00758a"</span><span class="p">,</span> <span class="n">linestyle</span><span class="o">=</span><span class="s2">"--"</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mf">1.3</span><span class="p">)</span>
+<span class="n">travel</span><span class="o">.</span><span class="n">plot</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="n">left</span><span class="p">],</span> <span class="p">[</span><span class="n">ahead</span><span class="p">,</span> <span class="n">ahead</span><span class="p">],</span> <span class="n">color</span><span class="o">=</span><span class="s2">"#8563a6"</span><span class="p">,</span> <span class="n">linestyle</span><span class="o">=</span><span class="s2">"--"</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mf">1.3</span><span class="p">)</span>
+<span class="n">travel</span><span class="o">.</span><span class="n">scatter</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">facecolor</span><span class="o">=</span><span class="s2">"white"</span><span class="p">,</span> <span class="n">edgecolor</span><span class="o">=</span><span class="s2">"0.25"</span><span class="p">,</span> <span class="n">zorder</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
+<span class="n">travel</span><span class="o">.</span><span class="n">scatter</span><span class="p">(</span><span class="o">-</span><span class="n">left</span><span class="p">,</span> <span class="n">ahead</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"#a73162"</span><span class="p">,</span> <span class="n">zorder</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
+<span class="n">travel</span><span class="o">.</span><span class="n">text</span><span class="p">(</span><span class="o">-</span><span class="n">left</span> <span class="o">+</span> <span class="mf">0.15</span><span class="p">,</span> <span class="n">ahead</span> <span class="o">+</span> <span class="mf">0.6</span><span class="p">,</span> <span class="s2">"Same decoded bin"</span><span class="p">,</span> <span class="n">ha</span><span class="o">=</span><span class="s2">"center"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"#a73162"</span><span class="p">,</span> <span class="n">fontsize</span><span class="o">=</span><span class="mi">9</span><span class="p">)</span>
+<span class="n">travel</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Coordinates relative to travel"</span><span class="p">,</span> <span class="n">xlabel</span><span class="o">=</span><span class="s2">"Left ← 0 → Right (cm)"</span><span class="p">,</span> <span class="n">ylabel</span><span class="o">=</span><span class="s2">"Ahead / behind (cm)"</span><span class="p">,</span> <span class="n">xlim</span><span class="o">=</span><span class="p">(</span><span class="o">-</span><span class="mf">5.5</span><span class="p">,</span> <span class="mi">6</span><span class="p">),</span> <span class="n">ylim</span><span class="o">=</span><span class="p">(</span><span class="o">-</span><span class="mi">4</span><span class="p">,</span> <span class="mi">10</span><span class="p">))</span>
+<span class="k">for</span> <span class="n">ax</span> <span class="ow">in</span> <span class="p">(</span><span class="n">arena</span><span class="p">,</span> <span class="n">travel</span><span class="p">):</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_aspect</span><span class="p">(</span><span class="s2">"equal"</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">spines</span><span class="p">[[</span><span class="s2">"top"</span><span class="p">,</span> <span class="s2">"right"</span><span class="p">]]</span><span class="o">.</span><span class="n">set_visible</span><span class="p">(</span><span class="kc">False</span><span class="p">)</span>
+<span class="n">display</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
+</code></pre></div>
+</details>
+<p><img alt="png" src="../theta_sequence_analysis_files/theta_sequence_analysis_9_0.png" /></p>
+<div class="highlight"><pre><span></span><code><span class="n">basepath</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">"</span><span class="se">\\</span><span class="s2">132.236.112.15\ayadataB1\data\hpc_ctx_project\HP18\hp18_day34_20250508"</span>
+<span class="k">if</span> <span class="n">basepath</span><span class="p">:</span>
+    <span class="n">epoch_df</span> <span class="o">=</span> <span class="n">loading</span><span class="o">.</span><span class="n">load_epoch</span><span class="p">(</span><span class="n">basepath</span><span class="p">)</span>
+    <span class="n">tasks</span> <span class="o">=</span> <span class="n">epoch_df</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="s2">"environment == 'cheeseboard'"</span><span class="p">)</span>
+    <span class="n">task</span> <span class="o">=</span> <span class="n">tasks</span><span class="o">.</span><span class="n">loc</span><span class="p">[(</span><span class="n">tasks</span><span class="o">.</span><span class="n">stopTime</span> <span class="o">-</span> <span class="n">tasks</span><span class="o">.</span><span class="n">startTime</span><span class="p">)</span><span class="o">.</span><span class="n">idxmax</span><span class="p">()]</span>
+    <span class="n">start</span><span class="p">,</span> <span class="n">stop</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">task</span><span class="o">.</span><span class="n">startTime</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">task</span><span class="o">.</span><span class="n">stopTime</span><span class="p">)</span>
+
+    <span class="n">position_df</span> <span class="o">=</span> <span class="n">loading</span><span class="o">.</span><span class="n">load_animal_behavior</span><span class="p">(</span><span class="n">basepath</span><span class="p">)</span>
+    <span class="n">st</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">loading</span><span class="o">.</span><span class="n">load_spikes</span><span class="p">(</span><span class="n">basepath</span><span class="p">,</span> <span class="n">brainRegion</span><span class="o">=</span><span class="s2">"CA1"</span><span class="p">)</span>
+    <span class="n">theta_df</span> <span class="o">=</span> <span class="n">loading</span><span class="o">.</span><span class="n">load_theta_cycles</span><span class="p">(</span><span class="n">basepath</span><span class="p">)</span>
+
+    <span class="c1"># Restrict to the task epoch on the recording clock.</span>
+    <span class="n">position_df</span> <span class="o">=</span> <span class="n">position_df</span><span class="o">.</span><span class="n">loc</span><span class="p">[(</span><span class="n">position_df</span><span class="o">.</span><span class="n">time</span> <span class="o">&gt;=</span> <span class="n">start</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">position_df</span><span class="o">.</span><span class="n">time</span> <span class="o">&lt;</span> <span class="n">stop</span><span class="p">)]</span>
+    <span class="n">position_df</span> <span class="o">=</span> <span class="n">position_df</span><span class="o">.</span><span class="n">sort_values</span><span class="p">(</span><span class="s2">"time"</span><span class="p">)</span><span class="o">.</span><span class="n">drop_duplicates</span><span class="p">(</span><span class="s2">"time"</span><span class="p">)</span>
+    <span class="n">timestamps</span> <span class="o">=</span> <span class="n">position_df</span><span class="o">.</span><span class="n">time</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">()</span>
+    <span class="n">position</span> <span class="o">=</span> <span class="n">position_df</span><span class="p">[[</span><span class="s1">'x'</span><span class="p">,</span> <span class="s1">'y'</span><span class="p">]]</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">()</span>
+    <span class="n">task_st</span> <span class="o">=</span> <span class="n">st</span><span class="p">[</span><span class="n">nel</span><span class="o">.</span><span class="n">EpochArray</span><span class="p">([[</span><span class="n">start</span><span class="p">,</span> <span class="n">stop</span><span class="p">]])]</span>
+    <span class="n">task_spikes</span> <span class="o">=</span> <span class="p">[</span><span class="n">unit</span> <span class="k">for</span> <span class="n">unit</span> <span class="ow">in</span> <span class="n">task_st</span><span class="o">.</span><span class="n">data</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">unit</span><span class="p">)]</span>
+    <span class="n">theta_df</span> <span class="o">=</span> <span class="n">theta_df</span><span class="o">.</span><span class="n">loc</span><span class="p">[(</span><span class="n">theta_df</span><span class="o">.</span><span class="n">start</span> <span class="o">&gt;=</span> <span class="n">start</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">theta_df</span><span class="o">.</span><span class="n">stop</span> <span class="o">&lt;=</span> <span class="n">stop</span><span class="p">)]</span>
+    <span class="n">cycles</span> <span class="o">=</span> <span class="n">theta_df</span><span class="p">[[</span><span class="s2">"start"</span><span class="p">,</span> <span class="s2">"stop"</span><span class="p">]]</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">()</span>
+    <span class="n">saved_channels</span> <span class="o">=</span> <span class="n">theta_df</span><span class="o">.</span><span class="n">theta_channel</span><span class="o">.</span><span class="n">unique</span><span class="p">()</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">saved_channels</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Expected one saved theta channel for the task epoch."</span><span class="p">)</span>
+    <span class="n">saved_channel</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">saved_channels</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="o">-</span> <span class="mi">1</span>  <span class="c1"># MATLAB to Python</span>
+    <span class="n">theta_channel</span> <span class="o">=</span> <span class="n">get_theta_channel</span><span class="p">(</span><span class="n">basepath</span><span class="p">,</span> <span class="n">tag</span><span class="o">=</span><span class="s2">"CA1so"</span><span class="p">,</span> <span class="n">preferred</span><span class="o">=</span><span class="n">saved_channel</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">theta_channel</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Saved theta cycles must come from a good CA1so channel."</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"CA1so theta channel </span><span class="si">{</span><span class="n">theta_channel</span><span class="si">}</span><span class="s2"> (zero-based)"</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">task_spikes</span><span class="p">)</span><span class="si">}</span><span class="s2"> active CA1 units"</span><span class="p">)</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code>CA1so theta channel 170 (zero-based)
+212 active CA1 units
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="k">if</span> <span class="n">basepath</span><span class="p">:</span>
+    <span class="k">with</span> <span class="n">threadpool_limits</span><span class="p">(</span><span class="n">limits</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">user_api</span><span class="o">=</span><span class="s2">"blas"</span><span class="p">):</span>
+        <span class="n">stepped</span> <span class="o">=</span> <span class="n">analyze_theta_sequences</span><span class="p">(</span>
+            <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">cycles</span><span class="o">=</span><span class="n">cycles</span><span class="p">,</span>
+            <span class="n">phase_reference</span><span class="o">=</span><span class="s2">"Saved CA1so positive peaks"</span><span class="p">,</span>
+            <span class="n">config</span><span class="o">=</span><span class="n">primary</span>
+        <span class="p">)</span>
+        <span class="n">nonoverlapping</span> <span class="o">=</span> <span class="n">analyze_theta_sequences</span><span class="p">(</span>
+            <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">cycles</span><span class="o">=</span><span class="n">cycles</span><span class="p">,</span>
+            <span class="n">phase_reference</span><span class="o">=</span><span class="s2">"Saved CA1so positive peaks"</span><span class="p">,</span>
+            <span class="n">config</span><span class="o">=</span><span class="n">nonoverlap_config</span>
+        <span class="p">)</span>
+        <span class="n">example_cycle_ids</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">Path</span><span class="p">(</span><span class="n">basepath</span><span class="p">)</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">"hp18_day34_20250508"</span> <span class="ow">and</span> <span class="n">task</span><span class="p">[</span><span class="s2">"name"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"hp18_cheeseboard1_250508_125638"</span><span class="p">:</span>
+            <span class="n">example_cycle_ids</span> <span class="o">=</span> <span class="nb">range</span><span class="p">(</span><span class="mi">6367</span><span class="p">,</span> <span class="mi">6370</span><span class="p">)</span>
+        <span class="n">figures</span> <span class="o">=</span> <span class="n">plot_theta_sequence_cheeseboard</span><span class="p">(</span>
+            <span class="n">basepath</span><span class="p">,</span> <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">cycles</span><span class="p">,</span> <span class="n">stepped</span><span class="o">.</span><span class="n">cycles</span><span class="p">,</span>
+            <span class="n">theta_channel</span><span class="o">=</span><span class="n">theta_channel</span><span class="p">,</span> <span class="n">epoch_name</span><span class="o">=</span><span class="n">task</span><span class="p">[</span><span class="s2">"name"</span><span class="p">],</span>
+            <span class="n">cmap</span><span class="o">=</span><span class="n">posterior_cmap</span><span class="p">,</span> <span class="n">example_cycle_ids</span><span class="o">=</span><span class="n">example_cycle_ids</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="k">for</span> <span class="n">fig</span> <span class="ow">in</span> <span class="n">figures</span><span class="p">:</span>
+            <span class="n">display</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
+            <span class="n">plt</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
+    <span class="n">sessions</span><span class="p">[</span><span class="s2">"cheeseboard"</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">cycles</span><span class="p">)</span>
+    <span class="n">results</span><span class="p">[</span><span class="s2">"cheeseboard"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="mi">20</span><span class="p">:</span> <span class="n">nonoverlapping</span><span class="p">,</span> <span class="mi">5</span><span class="p">:</span> <span class="n">stepped</span><span class="p">}</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code>Continuous example: 10331.062 to 10331.395 s on the recording clock, 3 cycles
+
+
+Triggered average: 2004 cycles
+</code></pre></div>
+<p><img alt="png" src="../theta_sequence_analysis_files/theta_sequence_analysis_11_2.png" /></p>
+<p><img alt="png" src="../theta_sequence_analysis_files/theta_sequence_analysis_11_3.png" /></p>
+<h2 id="compare-window-step-and-spatial-origin">Compare window step and spatial origin<a class="headerlink" href="#compare-window-step-and-spatial-origin" title="Permanent link">&para;</a></h2>
+<p>Pair the scores by cycle ID to compare binning on the same events. Five-millisecond steps cover more of each cycle with spiking windows, and the windows share spikes. Use the paired change in ordering score to quantify sensitivity to binning. Inspect the examples to judge individual sweeps.</p>
+<p>The cycle table reports displacements relative to the tracked midpoint or a behavioral-timescale position decoded from two 125 ms flanks outside the scored cycle and within the running bout. The world-coordinate ordering score is shared by both origins. Compare whether the late endpoint is ahead where both origins and both late-endpoint measurements exist. These cycle-wise offsets use a fixed midpoint origin. The triggered figures subtract the tracked position frame by frame.</p>
+<div class="highlight"><pre><span></span><code><span class="k">if</span> <span class="ow">not</span> <span class="n">sessions</span><span class="p">:</span>
+    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Set basepath in the linear-track or cheeseboard section."</span><span class="p">)</span>
+
+<span class="n">paired_rows</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="n">center_rows</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="n">endpoints</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"tracked_late_ahead_cm"</span><span class="p">,</span> <span class="s2">"decoded_late_ahead_cm"</span><span class="p">]</span>
+<span class="k">for</span> <span class="n">kind</span><span class="p">,</span> <span class="n">pair</span> <span class="ow">in</span> <span class="n">results</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+    <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="p">(</span><span class="n">pair</span><span class="p">[</span><span class="n">step</span><span class="p">]</span><span class="o">.</span><span class="n">cycles</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="s2">"scorable"</span><span class="p">)</span><span class="o">.</span><span class="n">reset_index</span><span class="p">(</span><span class="n">drop</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">for</span> <span class="n">step</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">20</span><span class="p">,</span> <span class="mi">5</span><span class="p">))</span>
+    <span class="n">paired</span> <span class="o">=</span> <span class="n">a</span><span class="o">.</span><span class="n">merge</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">on</span><span class="o">=</span><span class="s2">"cycle_id"</span><span class="p">,</span> <span class="n">suffixes</span><span class="o">=</span><span class="p">(</span><span class="s2">"_20"</span><span class="p">,</span> <span class="s2">"_5"</span><span class="p">))</span>
+    <span class="n">paired_rows</span><span class="o">.</span><span class="n">append</span><span class="p">({</span>
+        <span class="s2">"recording"</span><span class="p">:</span> <span class="n">kind</span><span class="p">,</span>
+        <span class="s2">"scorable (20 ms)"</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">a</span><span class="p">),</span>
+        <span class="s2">"scorable (5 ms)"</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">b</span><span class="p">),</span>
+        <span class="s2">"paired"</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">paired</span><span class="p">),</span>
+        <span class="s2">"median coverage (20 ms)"</span><span class="p">:</span> <span class="n">paired</span><span class="o">.</span><span class="n">coverage_20</span><span class="o">.</span><span class="n">median</span><span class="p">(),</span>
+        <span class="s2">"median coverage (5 ms)"</span><span class="p">:</span> <span class="n">paired</span><span class="o">.</span><span class="n">coverage_5</span><span class="o">.</span><span class="n">median</span><span class="p">(),</span>
+        <span class="s2">"median paired ΔR² (5 − 20 ms)"</span><span class="p">:</span> <span class="p">(</span><span class="n">paired</span><span class="o">.</span><span class="n">sequence_r2_5</span> <span class="o">-</span> <span class="n">paired</span><span class="o">.</span><span class="n">sequence_r2_20</span><span class="p">)</span><span class="o">.</span><span class="n">median</span><span class="p">(),</span>
+    <span class="p">})</span>
+    <span class="k">for</span> <span class="n">step</span><span class="p">,</span> <span class="n">table</span> <span class="ow">in</span> <span class="p">((</span><span class="mi">20</span><span class="p">,</span> <span class="n">a</span><span class="p">),</span> <span class="p">(</span><span class="mi">5</span><span class="p">,</span> <span class="n">b</span><span class="p">)):</span>
+        <span class="n">comparable</span> <span class="o">=</span> <span class="n">table</span><span class="o">.</span><span class="n">dropna</span><span class="p">(</span><span class="n">subset</span><span class="o">=</span><span class="n">endpoints</span> <span class="o">+</span> <span class="p">[</span><span class="s2">"center_error_cm"</span><span class="p">])</span>
+        <span class="n">sign_changes</span> <span class="o">=</span> <span class="p">(</span><span class="n">comparable</span><span class="o">.</span><span class="n">tracked_late_ahead_cm</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">)</span> <span class="o">!=</span> <span class="p">(</span><span class="n">comparable</span><span class="o">.</span><span class="n">decoded_late_ahead_cm</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">)</span>
+        <span class="n">center_rows</span><span class="o">.</span><span class="n">append</span><span class="p">({</span>
+            <span class="s2">"recording"</span><span class="p">:</span> <span class="n">kind</span><span class="p">,</span>
+            <span class="s2">"step (ms)"</span><span class="p">:</span> <span class="n">step</span><span class="p">,</span>
+            <span class="s2">"comparable cycles"</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">comparable</span><span class="p">),</span>
+            <span class="s2">"median origin distance (cm)"</span><span class="p">:</span> <span class="n">comparable</span><span class="o">.</span><span class="n">center_error_cm</span><span class="o">.</span><span class="n">median</span><span class="p">(),</span>
+            <span class="s2">"median decoded − tracked ahead bias (cm)"</span><span class="p">:</span> <span class="n">comparable</span><span class="o">.</span><span class="n">center_ahead_bias_cm</span><span class="o">.</span><span class="n">median</span><span class="p">(),</span>
+            <span class="s2">"cycles with a late-ahead category change"</span><span class="p">:</span> <span class="nb">int</span><span class="p">(</span><span class="n">sign_changes</span><span class="o">.</span><span class="n">sum</span><span class="p">()),</span>
+        <span class="p">})</span>
+<span class="n">display</span><span class="p">(</span><span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">paired_rows</span><span class="p">)</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">3</span><span class="p">))</span>
+<span class="n">display</span><span class="p">(</span><span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">center_rows</span><span class="p">)</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span>
+</code></pre></div>
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>recording</th>
+      <th>scorable (20 ms)</th>
+      <th>scorable (5 ms)</th>
+      <th>paired</th>
+      <th>median coverage (20 ms)</th>
+      <th>median coverage (5 ms)</th>
+      <th>median paired ΔR² (5 − 20 ms)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>linear</td>
+      <td>3096</td>
+      <td>3097</td>
+      <td>3096</td>
+      <td>0.920</td>
+      <td>0.980</td>
+      <td>-0.001</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>cheeseboard</td>
+      <td>2369</td>
+      <td>2369</td>
+      <td>2369</td>
+      <td>0.919</td>
+      <td>0.979</td>
+      <td>-0.006</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>recording</th>
+      <th>step (ms)</th>
+      <th>comparable cycles</th>
+      <th>median origin distance (cm)</th>
+      <th>median decoded − tracked ahead bias (cm)</th>
+      <th>cycles with a late-ahead category change</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>linear</td>
+      <td>20</td>
+      <td>2672</td>
+      <td>6.12</td>
+      <td>-0.32</td>
+      <td>333</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>linear</td>
+      <td>5</td>
+      <td>2674</td>
+      <td>6.13</td>
+      <td>-0.31</td>
+      <td>313</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>cheeseboard</td>
+      <td>20</td>
+      <td>2008</td>
+      <td>3.37</td>
+      <td>-0.20</td>
+      <td>164</td>
+    </tr>
+    <tr>
+      <th>3</th>
+      <td>cheeseboard</td>
+      <td>5</td>
+      <td>2018</td>
+      <td>3.37</td>
+      <td>-0.20</td>
+      <td>171</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<p>Use the 5 ms step and tracked position as the primary settings. Report decoded-center sensitivity when making an ahead/behind claim. Use the 1D signed correlation and displacement, or 2D posterior-weighted R², velocity vector, displacement and direction relative to travel. Inspect posterior spread, coverage, active units and displayed context alongside the scores. A return to local position can straddle a saved boundary, especially with overlapping frames. Examine the neighboring cycles before assigning the return to a particular cycle.</p>
+<h2 id="decode-a-cycle-for-your-own-review">Decode a cycle for your own review<a class="headerlink" href="#decode-a-cycle-for-your-own-review" title="Permanent link">&para;</a></h2>
+<p>Retain full posteriors selectively. Use <code>replace(primary, bins_per_cycle=6)</code> for six equal-duration phase bins and average them in consistent travel coordinates for a compact phase-normalized summary. Use <code>ThetaSequenceDecoder.decode_continuous</code> to see the neighboring cycles on a shared time grid. The triggered averages include scorable cycles with full running support regardless of the shuffle test.</p>
+<p>Supply saved intervals when available. Without saved cycles, pass continuous CA1so LFP on the same clock for 6–12 Hz phase-zero cycles. With position and spikes alone, the function can find spike-derived candidates in rhythmic bouts. To shuffle cycles whose boundaries are defined by spiking, supply a separate population of anchor units.</p>
+<p>The decoder fits the rate maps on all eligible running data by default (<code>n_folds=1</code>). The figures below use that fit and run without shuffles. To evaluate spike order for selected saved cycles, set <code>n_shuffles</code> and <code>shuffle_cycles</code>. The shuffle reassigns neuron identities to the pooled spike times within each scored interval while preserving each neuron's spike count. It keeps the fitted maps fixed. The p-value is the fraction of shuffled sequences with R² at least as high as the observed value, using <code>(1 + exceedances) / (1 + n_shuffles)</code>.</p>
+<p>This p-value tells you how unusual the observed order is under that fixed-map shuffle. The maps may include spikes from the tested cycle, so this is a within-dataset comparison. Folds are optional for both decoding and the shuffle. Use <code>n_folds &gt; 1</code> if you want to check whether the result holds when the cycle's block is excluded from map fitting.</p>
+<div class="highlight"><pre><span></span><code><span class="n">kind</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="nb">iter</span><span class="p">(</span><span class="n">sessions</span><span class="p">))</span>
+<span class="n">time</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">spikes</span><span class="p">,</span> <span class="n">cycles</span> <span class="o">=</span> <span class="n">sessions</span><span class="p">[</span><span class="n">kind</span><span class="p">]</span>
+<span class="n">candidates</span> <span class="o">=</span> <span class="n">results</span><span class="p">[</span><span class="n">kind</span><span class="p">][</span><span class="mi">5</span><span class="p">]</span><span class="o">.</span><span class="n">cycles</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="s2">"scorable"</span><span class="p">)</span>
+<span class="k">if</span> <span class="n">candidates</span><span class="o">.</span><span class="n">empty</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"No scorable cycles in this session."</span><span class="p">)</span>
+<span class="k">else</span><span class="p">:</span>
+    <span class="n">cycle_id</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">candidates</span><span class="o">.</span><span class="n">sequence_r2</span><span class="o">.</span><span class="n">idxmax</span><span class="p">())</span>
+    <span class="k">with</span> <span class="n">threadpool_limits</span><span class="p">(</span><span class="n">limits</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">user_api</span><span class="o">=</span><span class="s2">"blas"</span><span class="p">):</span>
+        <span class="n">six</span> <span class="o">=</span> <span class="n">analyze_theta_sequences</span><span class="p">(</span>
+            <span class="n">time</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">spikes</span><span class="p">,</span>
+            <span class="n">cycles</span><span class="o">=</span><span class="n">cycles</span><span class="p">,</span>
+        <span class="n">linear_route</span><span class="o">=</span><span class="n">linear_route</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"linear"</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+            <span class="n">phase_reference</span><span class="o">=</span><span class="s2">"Saved CA1so positive peaks"</span><span class="p">,</span>
+            <span class="n">config</span><span class="o">=</span><span class="n">replace</span><span class="p">(</span><span class="n">primary</span><span class="p">,</span> <span class="n">bins_per_cycle</span><span class="o">=</span><span class="mi">6</span><span class="p">),</span>
+            <span class="n">posterior_cycles</span><span class="o">=</span><span class="p">[</span><span class="n">cycle_id</span><span class="p">],</span>
+        <span class="p">)</span>
+        <span class="n">fitted</span> <span class="o">=</span> <span class="n">ThetaSequenceDecoder</span><span class="p">(</span>
+            <span class="n">time</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">spikes</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">primary</span><span class="p">,</span>
+            <span class="n">linear_route</span><span class="o">=</span><span class="n">linear_route</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"linear"</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">start</span><span class="p">,</span> <span class="n">stop</span> <span class="o">=</span> <span class="n">cycles</span><span class="p">[</span><span class="n">cycle_id</span><span class="p">]</span>
+        <span class="n">surrounding</span> <span class="o">=</span> <span class="n">fitted</span><span class="o">.</span><span class="n">decode_continuous</span><span class="p">(</span><span class="n">start</span> <span class="o">-</span> <span class="mf">0.12</span><span class="p">,</span> <span class="n">stop</span> <span class="o">+</span> <span class="mf">0.12</span><span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">cycle_id</span> <span class="ow">in</span> <span class="n">six</span><span class="o">.</span><span class="n">posteriors</span><span class="p">:</span>
+        <span class="n">display</span><span class="p">(</span><span class="n">six</span><span class="o">.</span><span class="n">bins</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="s2">"cycle_id == @cycle_id"</span><span class="p">)[</span>
+            <span class="p">[</span><span class="s2">"cycle_fraction"</span><span class="p">,</span> <span class="s2">"n_spikes"</span><span class="p">,</span> <span class="s2">"position_x_cm"</span><span class="p">]</span>
+        <span class="p">]</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">3</span><span class="p">))</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Six-bin posterior shape </span><span class="si">{</span><span class="n">six</span><span class="o">.</span><span class="n">posteriors</span><span class="p">[</span><span class="n">cycle_id</span><span class="p">]</span><span class="o">.</span><span class="n">shape</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Supported continuous frames </span><span class="si">{</span><span class="n">surrounding</span><span class="o">.</span><span class="n">supported</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span><span class="si">}</span><span class="s2"> / </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">surrounding</span><span class="o">.</span><span class="n">times</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="s2">"The selected cycle has no supported six-bin posterior."</span><span class="p">)</span>
+</code></pre></div>
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>cycle_fraction</th>
+      <th>n_spikes</th>
+      <th>position_x_cm</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>5424</th>
+      <td>0.083</td>
+      <td>13</td>
+      <td>164.544</td>
+    </tr>
+    <tr>
+      <th>5425</th>
+      <td>0.250</td>
+      <td>17</td>
+      <td>218.304</td>
+    </tr>
+    <tr>
+      <th>5426</th>
+      <td>0.417</td>
+      <td>13</td>
+      <td>156.764</td>
+    </tr>
+    <tr>
+      <th>5427</th>
+      <td>0.583</td>
+      <td>15</td>
+      <td>108.944</td>
+    </tr>
+    <tr>
+      <th>5428</th>
+      <td>0.750</td>
+      <td>16</td>
+      <td>97.728</td>
+    </tr>
+    <tr>
+      <th>5429</th>
+      <td>0.917</td>
+      <td>16</td>
+      <td>106.653</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<div class="highlight"><pre><span></span><code>Six-bin posterior shape (6, 114)
+Supported continuous frames 65 / 65
+</code></pre></div>
+<h2 id="population-firing-as-the-window-reference">Population firing as the window reference<a class="headerlink" href="#population-firing-as-the-window-reference" title="Permanent link">&para;</a></h2>
+<p>Omit both <code>cycles</code> and <code>lfp</code> to infer candidate cycles from pooled spiking during rhythmic running bouts. We bin spikes in 5 ms bins and filter the pooled counts in the theta band. Two consecutive troughs define each window, and the highest point between them is its trigger. Decoding still uses 20 ms windows stepped by 5 ms.</p>
+<p>Here we show three consecutive scorable cheeseboard cycles with the highest mean ordering score among such triplets. These examples illustrate what well-ordered cycles look like. The same units define the windows and decode position here, so the scores are descriptive. Supply disjoint <code>anchor_spike_times</code> for shuffle p-values.</p>
+<p>The upper panel shows raw pooled counts in 5 ms bins. The panel below it shows the signed theta-band component used to detect the troughs and peaks. Both panels mark the same boundaries and triggers. The arena panels show decoded posterior mass in cyan at early times and magenta at late times.</p>
+<p>The population example and the cycle-source comparison use the cheeseboard section.</p>
+<div class="highlight"><pre><span></span><code><span class="k">if</span> <span class="s2">"cheeseboard"</span> <span class="ow">in</span> <span class="n">sessions</span><span class="p">:</span>
+    <span class="n">t</span><span class="p">,</span> <span class="n">xy</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">sessions</span><span class="p">[</span><span class="s2">"cheeseboard"</span><span class="p">]</span>
+    <span class="k">with</span> <span class="n">threadpool_limits</span><span class="p">(</span><span class="n">limits</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">user_api</span><span class="o">=</span><span class="s2">"blas"</span><span class="p">):</span>
+        <span class="n">population</span> <span class="o">=</span> <span class="n">analyze_theta_sequences</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">xy</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">primary</span><span class="p">)</span>
+
+    <span class="n">scorable</span> <span class="o">=</span> <span class="n">population</span><span class="o">.</span><span class="n">cycles</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="s2">"scorable"</span><span class="p">)</span>
+    <span class="n">triplet_score</span> <span class="o">=</span> <span class="n">scorable</span><span class="o">.</span><span class="n">sequence_r2</span><span class="o">.</span><span class="n">rolling</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
+    <span class="n">joined</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">isclose</span><span class="p">(</span><span class="n">scorable</span><span class="o">.</span><span class="n">start</span><span class="p">,</span> <span class="n">scorable</span><span class="o">.</span><span class="n">stop</span><span class="o">.</span><span class="n">shift</span><span class="p">(),</span> <span class="n">rtol</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">atol</span><span class="o">=</span><span class="mf">1e-8</span><span class="p">)</span>
+    <span class="n">candidate_triplets</span> <span class="o">=</span> <span class="n">triplet_score</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">joined</span> <span class="o">&amp;</span> <span class="n">np</span><span class="o">.</span><span class="n">roll</span><span class="p">(</span><span class="n">joined</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span><span class="o">.</span><span class="n">dropna</span><span class="p">()</span>
+    <span class="n">examples</span> <span class="o">=</span> <span class="n">scorable</span><span class="o">.</span><span class="n">iloc</span><span class="p">[:</span><span class="mi">0</span><span class="p">]</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">candidate_triplets</span><span class="o">.</span><span class="n">empty</span><span class="p">:</span>
+        <span class="n">triplet_end</span> <span class="o">=</span> <span class="n">scorable</span><span class="o">.</span><span class="n">index</span><span class="o">.</span><span class="n">get_loc</span><span class="p">(</span><span class="n">candidate_triplets</span><span class="o">.</span><span class="n">idxmax</span><span class="p">())</span>
+        <span class="n">examples</span> <span class="o">=</span> <span class="n">scorable</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="n">triplet_end</span> <span class="o">-</span> <span class="mi">2</span> <span class="p">:</span> <span class="n">triplet_end</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span>
+
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">scorable</span><span class="p">)</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> scorable trough-to-trough windows"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">examples</span><span class="o">.</span><span class="n">empty</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="s2">"No three consecutive scorable population cycles in this session."</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">display</span><span class="p">(</span><span class="n">examples</span><span class="p">[[</span><span class="s2">"start"</span><span class="p">,</span> <span class="s2">"trigger"</span><span class="p">,</span> <span class="s2">"stop"</span><span class="p">,</span> <span class="s2">"duration"</span><span class="p">,</span> <span class="s2">"sequence_r2"</span><span class="p">]]</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">3</span><span class="p">))</span>
+<span class="k">else</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"Run the cheeseboard section to see population examples."</span><span class="p">)</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code>1,297 scorable trough-to-trough windows
+</code></pre></div>
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>start</th>
+      <th>trigger</th>
+      <th>stop</th>
+      <th>duration</th>
+      <th>sequence_r2</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>985</th>
+      <td>10285.521</td>
+      <td>10285.571</td>
+      <td>10285.621</td>
+      <td>0.100</td>
+      <td>0.458</td>
+    </tr>
+    <tr>
+      <th>986</th>
+      <td>10285.621</td>
+      <td>10285.671</td>
+      <td>10285.726</td>
+      <td>0.105</td>
+      <td>0.555</td>
+    </tr>
+    <tr>
+      <th>987</th>
+      <td>10285.726</td>
+      <td>10285.781</td>
+      <td>10285.836</td>
+      <td>0.110</td>
+      <td>0.390</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<details class="note">
+<summary>Show plotting code</summary>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">neuro_py.plotting.theta_sequences</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">plot_population_theta_sweeps</span><span class="p">,</span>
+    <span class="n">plot_theta_cycle_source_comparison</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="k">if</span> <span class="s2">"cheeseboard"</span> <span class="ow">in</span> <span class="n">sessions</span><span class="p">:</span>
+    <span class="k">with</span> <span class="n">threadpool_limits</span><span class="p">(</span><span class="n">limits</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">user_api</span><span class="o">=</span><span class="s2">"blas"</span><span class="p">):</span>
+        <span class="n">fitted</span> <span class="o">=</span> <span class="n">ThetaSequenceDecoder</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">xy</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">primary</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">examples</span><span class="o">.</span><span class="n">empty</span><span class="p">:</span>
+        <span class="k">with</span> <span class="n">threadpool_limits</span><span class="p">(</span><span class="n">limits</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">user_api</span><span class="o">=</span><span class="s2">"blas"</span><span class="p">):</span>
+            <span class="n">fig</span> <span class="o">=</span> <span class="n">plot_population_theta_sweeps</span><span class="p">(</span><span class="n">basepath</span><span class="p">,</span> <span class="n">fitted</span><span class="p">,</span> <span class="n">examples</span><span class="p">,</span> <span class="n">epoch_name</span><span class="o">=</span><span class="n">task</span><span class="p">[</span><span class="s2">"name"</span><span class="p">])</span>
+        <span class="n">display</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
+        <span class="n">plt</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
+</code></pre></div>
+</details>
+<p><img alt="png" src="../theta_sequence_analysis_files/theta_sequence_analysis_18_0.png" /></p>
+<h2 id="compare-the-three-cycle-sources">Compare the three cycle sources<a class="headerlink" href="#compare-the-three-cycle-sources" title="Permanent link">&para;</a></h2>
+<p>Each panel uses the same cheeseboard recording, decoder, 20 ms windows stepped by 5 ms, and color scale. Time zero is the start of the detected cycle, so it marks a positive CA1so peak for the LFP-derived and saved cycles and a firing trough for population-derived cycles. Each source contributes its own scorable cycles with supported decoding across the displayed time window.</p>
+<div class="highlight"><pre><span></span><code><span class="k">if</span> <span class="s2">"cheeseboard"</span> <span class="ow">in</span> <span class="n">sessions</span><span class="p">:</span>
+    <span class="n">meta</span> <span class="o">=</span> <span class="n">loading</span><span class="o">.</span><span class="n">load_extracellular_metadata</span><span class="p">(</span><span class="n">basepath</span><span class="p">)</span>
+    <span class="n">lfp</span><span class="p">,</span> <span class="n">lfp_time</span> <span class="o">=</span> <span class="n">loading</span><span class="o">.</span><span class="n">loadLFP</span><span class="p">(</span>
+        <span class="n">basepath</span><span class="p">,</span> <span class="n">n_channels</span><span class="o">=</span><span class="nb">int</span><span class="p">(</span><span class="n">meta</span><span class="p">[</span><span class="s2">"nChannels"</span><span class="p">]),</span> <span class="n">frequency</span><span class="o">=</span><span class="nb">float</span><span class="p">(</span><span class="n">meta</span><span class="p">[</span><span class="s2">"srLfp"</span><span class="p">]),</span>
+    <span class="p">)</span>
+    <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">searchsorted</span><span class="p">(</span><span class="n">lfp_time</span><span class="p">,</span> <span class="p">[</span><span class="n">t</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="n">t</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="mi">1</span><span class="p">])</span>
+    <span class="k">with</span> <span class="n">threadpool_limits</span><span class="p">(</span><span class="n">limits</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">user_api</span><span class="o">=</span><span class="s2">"blas"</span><span class="p">):</span>
+        <span class="n">lfp_cycles</span> <span class="o">=</span> <span class="n">analyze_theta_sequences</span><span class="p">(</span>
+            <span class="n">t</span><span class="p">,</span> <span class="n">xy</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">lfp</span><span class="o">=</span><span class="p">(</span><span class="n">lfp_time</span><span class="p">[</span><span class="n">lo</span><span class="p">:</span><span class="n">hi</span><span class="p">],</span> <span class="n">lfp</span><span class="p">[</span><span class="n">lo</span><span class="p">:</span><span class="n">hi</span><span class="p">,</span> <span class="n">theta_channel</span><span class="p">]),</span>
+            <span class="n">config</span><span class="o">=</span><span class="n">primary</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">fig</span> <span class="o">=</span> <span class="n">plot_theta_cycle_source_comparison</span><span class="p">(</span>
+            <span class="n">fitted</span><span class="p">,</span>
+            <span class="p">{</span>
+                <span class="s2">"CA1so LFP"</span><span class="p">:</span> <span class="n">lfp_cycles</span><span class="o">.</span><span class="n">cycles</span><span class="p">,</span>
+                <span class="s2">"Saved CA1so cycles"</span><span class="p">:</span> <span class="n">results</span><span class="p">[</span><span class="s2">"cheeseboard"</span><span class="p">][</span><span class="mi">5</span><span class="p">]</span><span class="o">.</span><span class="n">cycles</span><span class="p">,</span>
+                <span class="s2">"Population firing"</span><span class="p">:</span> <span class="n">population</span><span class="o">.</span><span class="n">cycles</span><span class="p">,</span>
+            <span class="p">},</span>
+            <span class="n">cmap</span><span class="o">=</span><span class="n">posterior_cmap</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="n">display</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
+    <span class="n">plt</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
+</code></pre></div>
+<p><img alt="png" src="../theta_sequence_analysis_files/theta_sequence_analysis_20_0.png" /></p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../theta_cycles_tutorial/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Theta Cycles Tutorial">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Theta Cycles Tutorial
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../wavpack_compression/" class="md-footer__link md-footer__link--next" aria-label="Next: WavPack Compression">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                WavPack Compression
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+      
+<div class="md-progress" data-md-component="progress" role="progressbar" aria-label="Loading"></div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["announce.dismiss","content.action.edit","content.action.view","content.code.annotate","content.code.copy","content.tooltips","content.tabs.link","navigation.footer","navigation.indexes","navigation.instant.prefetch","navigation.instant.preview","navigation.instant.progress","navigation.path","navigation.tabs","navigation.tabs.sticky","navigation.top","navigation.tracking","search.highlight","search.suggest","toc.follow"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.ef37db6d.min.js"></script>
+      
+      
+        <script src="../../javascripts/extra.js"></script>
+      
+        <script src="../../javascripts/mathjax.js"></script>
+      
+        <script src="https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

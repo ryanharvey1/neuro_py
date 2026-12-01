@@ -321,6 +321,8 @@
       
         
       
+        
+      
     
     
     
@@ -1052,6 +1054,8 @@
       
         
       
+        
+      
     
     
     
@@ -1550,6 +1554,33 @@
     
   
   similaritymat
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ensemble/theta_sequences/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  theta_sequences
 
     
   </span>
@@ -2212,6 +2243,8 @@
       
         
       
+        
+      
     
     
     
@@ -2359,6 +2392,33 @@
     
   
   replay
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plotting/theta_sequences/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  theta_sequences
 
     
   </span>
@@ -3495,6 +3555,8 @@
       
         
       
+        
+      
     
     
     
@@ -3976,6 +4038,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../../tutorials/theta_sequence_analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Theta Sequence Analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../../tutorials/wavpack_compression/" class="md-nav__link">
         
   
@@ -4410,7 +4499,11 @@
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/lfp/theta_cycles.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">353</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">349</span>
+<span class="normal">350</span>
+<span class="normal">351</span>
+<span class="normal">352</span>
+<span class="normal">353</span>
 <span class="normal">354</span>
 <span class="normal">355</span>
 <span class="normal">356</span>
@@ -4440,11 +4533,7 @@
 <span class="normal">380</span>
 <span class="normal">381</span>
 <span class="normal">382</span>
-<span class="normal">383</span>
-<span class="normal">384</span>
-<span class="normal">385</span>
-<span class="normal">386</span>
-<span class="normal">387</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_ep_from_df</span><span class="p">(</span><span class="n">df</span><span class="p">:</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span> <span class="n">ts</span><span class="p">:</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">nel</span><span class="o">.</span><span class="n">EpochArray</span><span class="p">:</span>
+<span class="normal">383</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_ep_from_df</span><span class="p">(</span><span class="n">df</span><span class="p">:</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span> <span class="n">ts</span><span class="p">:</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">nel</span><span class="o">.</span><span class="n">EpochArray</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Extract epochs of theta oscillations from a bycycle dataframe.</span>
 
@@ -4489,7 +4578,7 @@
 
 
 <h2 id="neuro_py.lfp.theta_cycles.get_theta_channel" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">get_theta_channel</span><span class="p">(</span><span class="n">basepath</span><span class="p">,</span> <span class="n">tag</span><span class="o">=</span><span class="s1">'CA1so'</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">get_theta_channel</span><span class="p">(</span><span class="n">basepath</span><span class="p">,</span> <span class="n">tag</span><span class="o">=</span><span class="s1">'CA1so'</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">preferred</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span></code>
 
 <a href="#neuro_py.lfp.theta_cycles.get_theta_channel" class="headerlink" title="Permanent link">&para;</a></h2>
 
@@ -4541,6 +4630,23 @@ If not found or all channels are bad, returns None.</p>
             </td>
             <td>
                   <code>&#39;CA1so&#39;</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>preferred</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If supplied, validate this zero-based channel against the tag or
+brain region. Return None if it is unannotated or marked bad.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
             </td>
           </tr>
       </tbody>
@@ -4627,11 +4733,9 @@ If not found or all channels are bad, returns None.</p>
 <span class="normal">318</span>
 <span class="normal">319</span>
 <span class="normal">320</span>
-<span class="normal">321</span>
-<span class="normal">322</span>
-<span class="normal">323</span>
-<span class="normal">324</span>
-<span class="normal">325</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_theta_channel</span><span class="p">(</span><span class="n">basepath</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">tag</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"CA1so"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]:</span>
+<span class="normal">321</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_theta_channel</span><span class="p">(</span>
+    <span class="n">basepath</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">tag</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"CA1so"</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">preferred</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Get the theta channel for the specified brain region. First looks in channel_tags, then in brain regions.</span>
 <span class="sd">    If not found or all channels are bad, returns None.</span>
@@ -4642,6 +4746,9 @@ If not found or all channels are bad, returns None.</p>
 <span class="sd">        The base path for loading data.</span>
 <span class="sd">    tag : str, optional</span>
 <span class="sd">        The tag identifying the brain region. Default is "CA1so".</span>
+<span class="sd">    preferred : int, optional</span>
+<span class="sd">        If supplied, validate this zero-based channel against the tag or</span>
+<span class="sd">        brain region. Return None if it is unannotated or marked bad.</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
@@ -4649,47 +4756,38 @@ If not found or all channels are bad, returns None.</p>
 <span class="sd">        The index of the theta channel (0-based), or None if not found or all channels are bad.</span>
 <span class="sd">    """</span>
     <span class="n">brain_region</span> <span class="o">=</span> <span class="n">loading</span><span class="o">.</span><span class="n">load_brain_regions</span><span class="p">(</span><span class="n">basepath</span><span class="p">)</span>
-    <span class="n">channel_tags</span> <span class="o">=</span> <span class="n">loading</span><span class="o">.</span><span class="n">load_channel_tags</span><span class="p">(</span><span class="n">basepath</span><span class="p">)</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">brain_region</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
-        <span class="k">return</span> <span class="kc">None</span>
-
-    <span class="c1"># First, check in channel_tags</span>
-    <span class="k">if</span> <span class="n">tag</span> <span class="ow">in</span> <span class="n">channel_tags</span><span class="p">:</span>
-        <span class="n">ch</span> <span class="o">=</span> <span class="n">channel_tags</span><span class="p">[</span><span class="n">tag</span><span class="p">][</span><span class="s2">"channels"</span><span class="p">]</span> <span class="o">-</span> <span class="mi">1</span>  <span class="c1"># correct for 0-based indexing</span>
-        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">ch</span><span class="p">,</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="nb">list</span><span class="p">))</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">ch</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
-            <span class="nb">print</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">"Multiple theta channels found for </span><span class="si">{</span><span class="n">tag</span><span class="si">}</span><span class="s2"> in </span><span class="si">{</span><span class="n">basepath</span><span class="si">}</span><span class="s2">. Using the first one."</span>
-            <span class="p">)</span>
-            <span class="n">ch</span> <span class="o">=</span> <span class="n">ch</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-        <span class="k">return</span> <span class="nb">int</span><span class="p">(</span><span class="n">ch</span><span class="p">)</span>
-
-    <span class="c1"># Then try brain_region</span>
-    <span class="k">if</span> <span class="n">tag</span> <span class="ow">in</span> <span class="n">brain_region</span><span class="p">:</span>
-        <span class="nb">print</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"Input tag: </span><span class="si">{</span><span class="n">tag</span><span class="si">}</span><span class="s2"> not found in </span><span class="si">{</span><span class="n">basepath</span><span class="si">}</span><span class="s2"> channel_tags. Looking in brain regions."</span>
-        <span class="p">)</span>
-        <span class="n">region_chan</span> <span class="o">=</span> <span class="n">brain_region</span><span class="p">[</span><span class="n">tag</span><span class="p">][</span><span class="s2">"channels"</span><span class="p">]</span> <span class="o">-</span> <span class="mi">1</span>  <span class="c1"># 0-based indexing</span>
-
-        <span class="c1"># Ensure iterable</span>
-        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">region_chan</span><span class="p">,</span> <span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">integer</span><span class="p">)):</span>
-            <span class="n">region_chan</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">region_chan</span><span class="p">])</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="n">region_chan</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">region_chan</span><span class="p">)</span>
-
-        <span class="n">bad_ch</span> <span class="o">=</span> <span class="n">channel_tags</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"Bad"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"channels"</span><span class="p">,</span> <span class="p">[])</span>
-        <span class="n">bad_ch</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">bad_ch</span><span class="p">)</span>
-
-        <span class="k">for</span> <span class="n">chan</span> <span class="ow">in</span> <span class="n">region_chan</span><span class="p">:</span>
-            <span class="k">if</span> <span class="n">chan</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">bad_ch</span><span class="p">:</span>
-                <span class="nb">print</span><span class="p">(</span>
-                    <span class="sa">f</span><span class="s2">"Multiple theta channels found for </span><span class="si">{</span><span class="n">tag</span><span class="si">}</span><span class="s2"> in </span><span class="si">{</span><span class="n">basepath</span><span class="si">}</span><span class="s2">. Using the first good one."</span>
-                <span class="p">)</span>
-                <span class="k">return</span> <span class="nb">int</span><span class="p">(</span><span class="n">chan</span><span class="p">)</span>
-
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Input tag: </span><span class="si">{</span><span class="n">tag</span><span class="si">}</span><span class="s2"> found in brain regions but all channels are bad."</span><span class="p">)</span>
-        <span class="k">return</span> <span class="kc">None</span>
-
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Input tag: </span><span class="si">{</span><span class="n">tag</span><span class="si">}</span><span class="s2"> not found in </span><span class="si">{</span><span class="n">basepath</span><span class="si">}</span><span class="s2"> channel_tags or brain regions."</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">channel_tags</span> <span class="o">=</span> <span class="n">loading</span><span class="o">.</span><span class="n">load_channel_tags</span><span class="p">(</span><span class="n">basepath</span><span class="p">)</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">IndexError</span><span class="p">,</span> <span class="ne">KeyError</span><span class="p">):</span>
+        <span class="n">channel_tags</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">channel_tags</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+        <span class="n">channel_tags</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="c1"># Channel tags retain MATLAB's indexing. Brain-region channels have</span>
+    <span class="c1"># already been converted by load_brain_regions.</span>
+    <span class="n">tagged</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span>
+            <span class="n">channel_tags</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">tag</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"channels"</span><span class="p">,</span> <span class="p">[]),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">int64</span>
+        <span class="p">)</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span>
+        <span class="o">-</span> <span class="mi">1</span>
+    <span class="p">)</span>
+    <span class="n">bad</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span>
+            <span class="n">channel_tags</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"Bad"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"channels"</span><span class="p">,</span> <span class="p">[]),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">int64</span>
+        <span class="p">)</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span>
+        <span class="o">-</span> <span class="mi">1</span>
+    <span class="p">)</span>
+    <span class="n">regional</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="n">brain_region</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">tag</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"channels"</span><span class="p">,</span> <span class="p">[])</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">brain_region</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span>
+        <span class="k">else</span> <span class="p">[]</span>
+    <span class="p">)</span>
+    <span class="k">for</span> <span class="n">channel</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="n">tagged</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">regional</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">int64</span><span class="p">)</span><span class="o">.</span><span class="n">ravel</span><span class="p">()]:</span>
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="n">channel</span> <span class="o">&gt;=</span> <span class="mi">0</span>
+            <span class="ow">and</span> <span class="n">channel</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">bad</span>
+            <span class="ow">and</span> <span class="p">(</span><span class="n">preferred</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">channel</span> <span class="o">==</span> <span class="n">preferred</span><span class="p">)</span>
+        <span class="p">):</span>
+            <span class="k">return</span> <span class="nb">int</span><span class="p">(</span><span class="n">channel</span><span class="p">)</span>
     <span class="k">return</span> <span class="kc">None</span>
 </code></pre></div></td></tr></table></div>
             </details>
@@ -4848,7 +4946,11 @@ The function will first try to find the channel using the first tag, then the se
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/lfp/theta_cycles.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">472</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">468</span>
+<span class="normal">469</span>
+<span class="normal">470</span>
+<span class="normal">471</span>
+<span class="normal">472</span>
 <span class="normal">473</span>
 <span class="normal">474</span>
 <span class="normal">475</span>
@@ -4905,11 +5007,7 @@ The function will first try to find the channel using the first tag, then the se
 <span class="normal">526</span>
 <span class="normal">527</span>
 <span class="normal">528</span>
-<span class="normal">529</span>
-<span class="normal">530</span>
-<span class="normal">531</span>
-<span class="normal">532</span>
-<span class="normal">533</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_theta_cycles</span><span class="p">(</span>
+<span class="normal">529</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_theta_cycles</span><span class="p">(</span>
     <span class="n">basepath</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">theta_freq</span><span class="p">:</span> <span class="n">Tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="mi">6</span><span class="p">,</span> <span class="mi">10</span><span class="p">),</span>
     <span class="n">lowpass</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">48</span><span class="p">,</span>
@@ -5047,7 +5145,11 @@ The function will first try to find the channel using the first tag, then the se
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/lfp/theta_cycles.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">328</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">324</span>
+<span class="normal">325</span>
+<span class="normal">326</span>
+<span class="normal">327</span>
+<span class="normal">328</span>
 <span class="normal">329</span>
 <span class="normal">330</span>
 <span class="normal">331</span>
@@ -5065,11 +5167,7 @@ The function will first try to find the channel using the first tag, then the se
 <span class="normal">343</span>
 <span class="normal">344</span>
 <span class="normal">345</span>
-<span class="normal">346</span>
-<span class="normal">347</span>
-<span class="normal">348</span>
-<span class="normal">349</span>
-<span class="normal">350</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">process_lfp</span><span class="p">(</span><span class="n">basepath</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="nb">float</span><span class="p">]:</span>
+<span class="normal">346</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">process_lfp</span><span class="p">(</span><span class="n">basepath</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="nb">float</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Process and load Local Field Potential (LFP) data.</span>
 
@@ -5241,7 +5339,11 @@ The function will first try to find the channel using the first tag, then the se
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/lfp/theta_cycles.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">390</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">386</span>
+<span class="normal">387</span>
+<span class="normal">388</span>
+<span class="normal">389</span>
+<span class="normal">390</span>
 <span class="normal">391</span>
 <span class="normal">392</span>
 <span class="normal">393</span>
@@ -5316,11 +5418,7 @@ The function will first try to find the channel using the first tag, then the se
 <span class="normal">462</span>
 <span class="normal">463</span>
 <span class="normal">464</span>
-<span class="normal">465</span>
-<span class="normal">466</span>
-<span class="normal">467</span>
-<span class="normal">468</span>
-<span class="normal">469</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save_theta_cycles</span><span class="p">(</span>
+<span class="normal">465</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save_theta_cycles</span><span class="p">(</span>
     <span class="n">df</span><span class="p">:</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span>
     <span class="n">ts</span><span class="p">:</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span>
     <span class="n">basepath</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>

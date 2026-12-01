@@ -321,6 +321,8 @@
       
         
       
+        
+      
     
     
     
@@ -1052,6 +1054,8 @@
       
         
       
+        
+      
     
     
     
@@ -1550,6 +1554,33 @@
     
   
   similaritymat
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ensemble/theta_sequences/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  theta_sequences
 
     
   </span>
@@ -2103,6 +2134,8 @@
       
         
       
+        
+      
     
     
     
@@ -2250,6 +2283,33 @@
     
   
   replay
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./theta_sequences/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  theta_sequences
 
     
   </span>
@@ -3386,6 +3446,8 @@
       
         
       
+        
+      
     
     
     
@@ -3867,6 +3929,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../tutorials/theta_sequence_analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Theta Sequence Analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../tutorials/wavpack_compression/" class="md-nav__link">
         
   
@@ -4147,6 +4236,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#neuro_py.plotting.plot_theta_sequence_cheeseboard" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        plot_theta_sequence_cheeseboard
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#neuro_py.plotting.plot_theta_sequence_linear" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        plot_theta_sequence_linear
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#neuro_py.plotting.restore_natural_scale" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -4314,6 +4425,8 @@
       
         
           
+        
+      
         
       
         
@@ -8892,6 +9005,1222 @@ Assumes that the index is time and the columns are trials/cells/etc.</p>
         <span class="c1"># the spine mapping expected by seaborn.despine.</span>
         <span class="k">pass</span>
     <span class="k">return</span> <span class="n">ax</span>
+</code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="neuro_py.plotting.plot_theta_sequence_cheeseboard" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">plot_theta_sequence_cheeseboard</span><span class="p">(</span><span class="n">basepath</span><span class="p">,</span> <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">spike_times</span><span class="p">,</span> <span class="n">cycles</span><span class="p">,</span> <span class="n">scores</span><span class="p">,</span> <span class="n">out</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">theta_channel</span><span class="p">,</span> <span class="n">epoch_name</span><span class="p">,</span> <span class="n">anchor_spike_times</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">example_cycle_ids</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">trial_intervals</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">export_pdf</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">cmap</span><span class="o">=</span><span class="s1">'magma'</span><span class="p">)</span></code>
+
+<a href="#neuro_py.plotting.plot_theta_sequence_cheeseboard" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents ">
+
+        <p>Plot a travel-projected overview and replay-style 2D views on a cheeseboard.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>basepath</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span> or <span title="pathlib.Path">Path</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>CellExplorer recording folder containing the LFP and behavior.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>timestamps</code>
+            </td>
+            <td>
+                  <code>ndarray</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Position timestamps in seconds on the recording clock.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>position</code>
+            </td>
+            <td>
+                  <code>ndarray</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Tracked coordinates in cm, shaped (n, 2).</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>spike_times</code>
+            </td>
+            <td>
+                  <code>sequence of ndarray</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>One array of spike times in seconds per unit on the recording clock.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>cycles</code>
+            </td>
+            <td>
+                  <code>ndarray</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Saved theta intervals in seconds on the recording clock.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>scores</code>
+            </td>
+            <td>
+                  <code>DataFrame</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Cycle table from <code>analyze_theta_sequences</code> with its default 20 ms
+windows stepped by 5 ms from the saved cycle start.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>out</code>
+            </td>
+            <td>
+                  <code><span title="pathlib.Path">Path</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Output directory. If omitted, return the overview and individual sweeps.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>theta_channel</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Zero-based CA1so column of the interleaved LFP.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>epoch_name</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Task name used to find board and reward annotations.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>anchor_spike_times</code>
+            </td>
+            <td>
+                  <code>sequence of ndarray</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Spike times on the recording clock for the firing rate trace.
+Defaults to the decoder's population.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>example_cycle_ids</code>
+            </td>
+            <td>
+                  <code>sequence of int</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Consecutive saved cycle IDs for the continuous example. The default
+selects an excerpt by 2D ordering score.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>trial_intervals</code>
+            </td>
+            <td>
+                  <code>(array_like, shape(n_trials, 2))</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Sorted, nonoverlapping trial start and stop times on the recording
+clock. To contribute to the triggered average, a saved cycle and its
+full plotted context must fit within one trial. The decoder still
+fits all eligible running data. Continuous examples are selected as
+usual. If omitted, average all scorable cycles with supported context.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>export_pdf</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Save PDFs alongside the PNG figures.</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>cmap</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Matplotlib colormap for the triggered mean posterior.</p>
+              </div>
+            </td>
+            <td>
+                  <code>&#39;magma&#39;</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code>tuple of Figure or None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Overview followed by individual sweeps when no output directory is supplied.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>neuro_py/plotting/theta_sequences.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 978</span>
+<span class="normal"> 979</span>
+<span class="normal"> 980</span>
+<span class="normal"> 981</span>
+<span class="normal"> 982</span>
+<span class="normal"> 983</span>
+<span class="normal"> 984</span>
+<span class="normal"> 985</span>
+<span class="normal"> 986</span>
+<span class="normal"> 987</span>
+<span class="normal"> 988</span>
+<span class="normal"> 989</span>
+<span class="normal"> 990</span>
+<span class="normal"> 991</span>
+<span class="normal"> 992</span>
+<span class="normal"> 993</span>
+<span class="normal"> 994</span>
+<span class="normal"> 995</span>
+<span class="normal"> 996</span>
+<span class="normal"> 997</span>
+<span class="normal"> 998</span>
+<span class="normal"> 999</span>
+<span class="normal">1000</span>
+<span class="normal">1001</span>
+<span class="normal">1002</span>
+<span class="normal">1003</span>
+<span class="normal">1004</span>
+<span class="normal">1005</span>
+<span class="normal">1006</span>
+<span class="normal">1007</span>
+<span class="normal">1008</span>
+<span class="normal">1009</span>
+<span class="normal">1010</span>
+<span class="normal">1011</span>
+<span class="normal">1012</span>
+<span class="normal">1013</span>
+<span class="normal">1014</span>
+<span class="normal">1015</span>
+<span class="normal">1016</span>
+<span class="normal">1017</span>
+<span class="normal">1018</span>
+<span class="normal">1019</span>
+<span class="normal">1020</span>
+<span class="normal">1021</span>
+<span class="normal">1022</span>
+<span class="normal">1023</span>
+<span class="normal">1024</span>
+<span class="normal">1025</span>
+<span class="normal">1026</span>
+<span class="normal">1027</span>
+<span class="normal">1028</span>
+<span class="normal">1029</span>
+<span class="normal">1030</span>
+<span class="normal">1031</span>
+<span class="normal">1032</span>
+<span class="normal">1033</span>
+<span class="normal">1034</span>
+<span class="normal">1035</span>
+<span class="normal">1036</span>
+<span class="normal">1037</span>
+<span class="normal">1038</span>
+<span class="normal">1039</span>
+<span class="normal">1040</span>
+<span class="normal">1041</span>
+<span class="normal">1042</span>
+<span class="normal">1043</span>
+<span class="normal">1044</span>
+<span class="normal">1045</span>
+<span class="normal">1046</span>
+<span class="normal">1047</span>
+<span class="normal">1048</span>
+<span class="normal">1049</span>
+<span class="normal">1050</span>
+<span class="normal">1051</span>
+<span class="normal">1052</span>
+<span class="normal">1053</span>
+<span class="normal">1054</span>
+<span class="normal">1055</span>
+<span class="normal">1056</span>
+<span class="normal">1057</span>
+<span class="normal">1058</span>
+<span class="normal">1059</span>
+<span class="normal">1060</span>
+<span class="normal">1061</span>
+<span class="normal">1062</span>
+<span class="normal">1063</span>
+<span class="normal">1064</span>
+<span class="normal">1065</span>
+<span class="normal">1066</span>
+<span class="normal">1067</span>
+<span class="normal">1068</span>
+<span class="normal">1069</span>
+<span class="normal">1070</span>
+<span class="normal">1071</span>
+<span class="normal">1072</span>
+<span class="normal">1073</span>
+<span class="normal">1074</span>
+<span class="normal">1075</span>
+<span class="normal">1076</span>
+<span class="normal">1077</span>
+<span class="normal">1078</span>
+<span class="normal">1079</span>
+<span class="normal">1080</span>
+<span class="normal">1081</span>
+<span class="normal">1082</span>
+<span class="normal">1083</span>
+<span class="normal">1084</span>
+<span class="normal">1085</span>
+<span class="normal">1086</span>
+<span class="normal">1087</span>
+<span class="normal">1088</span>
+<span class="normal">1089</span>
+<span class="normal">1090</span>
+<span class="normal">1091</span>
+<span class="normal">1092</span>
+<span class="normal">1093</span>
+<span class="normal">1094</span>
+<span class="normal">1095</span>
+<span class="normal">1096</span>
+<span class="normal">1097</span>
+<span class="normal">1098</span>
+<span class="normal">1099</span>
+<span class="normal">1100</span>
+<span class="normal">1101</span>
+<span class="normal">1102</span>
+<span class="normal">1103</span>
+<span class="normal">1104</span>
+<span class="normal">1105</span>
+<span class="normal">1106</span>
+<span class="normal">1107</span>
+<span class="normal">1108</span>
+<span class="normal">1109</span>
+<span class="normal">1110</span>
+<span class="normal">1111</span>
+<span class="normal">1112</span>
+<span class="normal">1113</span>
+<span class="normal">1114</span>
+<span class="normal">1115</span>
+<span class="normal">1116</span>
+<span class="normal">1117</span>
+<span class="normal">1118</span>
+<span class="normal">1119</span>
+<span class="normal">1120</span>
+<span class="normal">1121</span>
+<span class="normal">1122</span>
+<span class="normal">1123</span>
+<span class="normal">1124</span>
+<span class="normal">1125</span>
+<span class="normal">1126</span>
+<span class="normal">1127</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">plot_theta_sequence_cheeseboard</span><span class="p">(</span>
+    <span class="n">basepath</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">,</span>
+    <span class="n">timestamps</span><span class="p">:</span> <span class="n">_Float</span><span class="p">,</span>
+    <span class="n">position</span><span class="p">:</span> <span class="n">_Float</span><span class="p">,</span>
+    <span class="n">spike_times</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">_Float</span><span class="p">],</span>
+    <span class="n">cycles</span><span class="p">:</span> <span class="n">_Float</span><span class="p">,</span>
+    <span class="n">scores</span><span class="p">:</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span>
+    <span class="n">out</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">theta_channel</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+    <span class="n">epoch_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">anchor_spike_times</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">_Float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">example_cycle_ids</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">trial_intervals</span><span class="p">:</span> <span class="n">ArrayLike</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">export_pdf</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">cmap</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"magma"</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Figure</span><span class="p">,</span> <span class="n">Figure</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Plot a travel-projected overview and replay-style 2D views on a cheeseboard.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    basepath : str or Path</span>
+<span class="sd">        CellExplorer recording folder containing the LFP and behavior.</span>
+<span class="sd">    timestamps : ndarray</span>
+<span class="sd">        Position timestamps in seconds on the recording clock.</span>
+<span class="sd">    position : ndarray</span>
+<span class="sd">        Tracked coordinates in cm, shaped (n, 2).</span>
+<span class="sd">    spike_times : sequence of ndarray</span>
+<span class="sd">        One array of spike times in seconds per unit on the recording clock.</span>
+<span class="sd">    cycles : ndarray</span>
+<span class="sd">        Saved theta intervals in seconds on the recording clock.</span>
+<span class="sd">    scores : pandas.DataFrame</span>
+<span class="sd">        Cycle table from `analyze_theta_sequences` with its default 20 ms</span>
+<span class="sd">        windows stepped by 5 ms from the saved cycle start.</span>
+<span class="sd">    out : Path, optional</span>
+<span class="sd">        Output directory. If omitted, return the overview and individual sweeps.</span>
+<span class="sd">    theta_channel : int</span>
+<span class="sd">        Zero-based CA1so column of the interleaved LFP.</span>
+<span class="sd">    epoch_name : str</span>
+<span class="sd">        Task name used to find board and reward annotations.</span>
+<span class="sd">    anchor_spike_times : sequence of ndarray, optional</span>
+<span class="sd">        Spike times on the recording clock for the firing rate trace.</span>
+<span class="sd">        Defaults to the decoder's population.</span>
+<span class="sd">    example_cycle_ids : sequence of int, optional</span>
+<span class="sd">        Consecutive saved cycle IDs for the continuous example. The default</span>
+<span class="sd">        selects an excerpt by 2D ordering score.</span>
+<span class="sd">    trial_intervals : array_like, shape (n_trials, 2), optional</span>
+<span class="sd">        Sorted, nonoverlapping trial start and stop times on the recording</span>
+<span class="sd">        clock. To contribute to the triggered average, a saved cycle and its</span>
+<span class="sd">        full plotted context must fit within one trial. The decoder still</span>
+<span class="sd">        fits all eligible running data. Continuous examples are selected as</span>
+<span class="sd">        usual. If omitted, average all scorable cycles with supported context.</span>
+<span class="sd">    export_pdf : bool, optional</span>
+<span class="sd">        Save PDFs alongside the PNG figures.</span>
+<span class="sd">    cmap : str, optional</span>
+<span class="sd">        Matplotlib colormap for the triggered mean posterior.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    tuple of Figure or None</span>
+<span class="sd">        Overview followed by individual sweeps when no output directory is supplied.</span>
+<span class="sd">    """</span>
+    <span class="n">basepath</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">basepath</span><span class="p">)</span>
+    <span class="n">t</span><span class="p">,</span> <span class="n">xy</span><span class="p">,</span> <span class="n">spikes</span> <span class="o">=</span> <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">spike_times</span>
+    <span class="k">if</span> <span class="n">xy</span><span class="o">.</span><span class="n">ndim</span> <span class="o">!=</span> <span class="mi">2</span> <span class="ow">or</span> <span class="n">xy</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">!=</span> <span class="mi">2</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Cheeseboard plotting requires two position coordinates"</span><span class="p">)</span>
+    <span class="n">config</span> <span class="o">=</span> <span class="n">ThetaSequenceConfig</span><span class="p">()</span>
+    <span class="n">decoder</span> <span class="o">=</span> <span class="n">ThetaSequenceDecoder</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">xy</span><span class="p">,</span> <span class="n">spikes</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">config</span><span class="p">)</span>
+    <span class="n">bouts</span> <span class="o">=</span> <span class="n">decoder</span><span class="o">.</span><span class="n">running_intervals</span>
+    <span class="k">if</span> <span class="n">example_cycle_ids</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">example</span> <span class="o">=</span> <span class="n">_choose_board_example</span><span class="p">(</span><span class="n">scores</span><span class="p">,</span> <span class="n">bouts</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">example</span> <span class="o">=</span> <span class="n">scores</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">scores</span><span class="o">.</span><span class="n">cycle_id</span><span class="o">.</span><span class="n">isin</span><span class="p">(</span><span class="n">example_cycle_ids</span><span class="p">)]</span><span class="o">.</span><span class="n">sort_values</span><span class="p">(</span>
+            <span class="s2">"start"</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="n">example</span><span class="o">.</span><span class="n">empty</span>
+            <span class="ow">or</span> <span class="nb">len</span><span class="p">(</span><span class="n">example</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">example_cycle_ids</span><span class="p">)</span>
+            <span class="ow">or</span> <span class="ow">not</span> <span class="n">example</span><span class="o">.</span><span class="n">eligible</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
+            <span class="ow">or</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">allclose</span><span class="p">(</span>
+                <span class="n">example</span><span class="o">.</span><span class="n">start</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="mi">1</span><span class="p">:],</span> <span class="n">example</span><span class="o">.</span><span class="n">stop</span><span class="o">.</span><span class="n">iloc</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">rtol</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">atol</span><span class="o">=</span><span class="mf">1e-6</span>
+            <span class="p">)</span>
+        <span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="s2">"example_cycle_ids must identify consecutive running theta cycles"</span>
+            <span class="p">)</span>
+    <span class="n">times</span> <span class="o">=</span> <span class="n">example</span><span class="p">[[</span><span class="s2">"start"</span><span class="p">,</span> <span class="s2">"stop"</span><span class="p">]]</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">()</span>
+    <span class="n">edges</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="o">-</span><span class="mi">74</span><span class="p">,</span> <span class="mi">75</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
+    <span class="n">firing_units</span> <span class="o">=</span> <span class="n">spikes</span> <span class="k">if</span> <span class="n">anchor_spike_times</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">anchor_spike_times</span>
+    <span class="n">time_ms</span><span class="p">,</span> <span class="n">n_cycles</span><span class="p">,</span> <span class="n">average</span> <span class="o">=</span> <span class="n">_cycle_time_average</span><span class="p">(</span>
+        <span class="n">decoder</span><span class="p">,</span>
+        <span class="n">cycles</span><span class="p">[</span><span class="n">scores</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">scores</span><span class="o">.</span><span class="n">scorable</span><span class="p">,</span> <span class="s2">"cycle_id"</span><span class="p">]</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">(</span><span class="n">dtype</span><span class="o">=</span><span class="nb">int</span><span class="p">)],</span>
+        <span class="n">config</span><span class="p">,</span>
+        <span class="n">edges</span><span class="p">,</span>
+        <span class="n">firing_units</span><span class="p">,</span>
+        <span class="n">trial_intervals</span><span class="o">=</span><span class="n">trial_intervals</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">continuous</span> <span class="o">=</span> <span class="n">_plot_board_continuous</span><span class="p">(</span>
+        <span class="n">basepath</span><span class="p">,</span>
+        <span class="n">t</span><span class="p">,</span>
+        <span class="n">xy</span><span class="p">,</span>
+        <span class="n">spikes</span><span class="p">,</span>
+        <span class="n">example</span><span class="p">,</span>
+        <span class="n">decoder</span><span class="p">,</span>
+        <span class="n">theta_channel</span><span class="o">=</span><span class="n">theta_channel</span><span class="p">,</span>
+        <span class="n">epoch_name</span><span class="o">=</span><span class="n">epoch_name</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span>
+        <span class="sa">f</span><span class="s2">"Continuous example: </span><span class="si">{</span><span class="n">times</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">]</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2"> to </span><span class="si">{</span><span class="n">times</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2"> s on the recording clock, </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">times</span><span class="p">)</span><span class="si">}</span><span class="s2"> cycles"</span><span class="p">,</span>
+        <span class="n">flush</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="p">)</span>
+
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Triggered average: </span><span class="si">{</span><span class="n">n_cycles</span><span class="si">}</span><span class="s2"> cycles"</span><span class="p">,</span> <span class="n">flush</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">fig</span><span class="p">,</span> <span class="n">left</span><span class="p">,</span> <span class="n">right</span> <span class="o">=</span> <span class="n">_comparison_figure</span><span class="p">()</span>
+    <span class="n">_plot_board_traversal</span><span class="p">(</span>
+        <span class="n">fig</span><span class="p">,</span>
+        <span class="n">left</span><span class="p">,</span>
+        <span class="n">basepath</span><span class="p">,</span>
+        <span class="n">t</span><span class="p">,</span>
+        <span class="n">xy</span><span class="p">,</span>
+        <span class="n">spikes</span><span class="p">,</span>
+        <span class="n">cycles</span><span class="p">,</span>
+        <span class="n">decoder</span><span class="p">,</span>
+        <span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">times</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]),</span> <span class="nb">float</span><span class="p">(</span><span class="n">times</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">])),</span>
+        <span class="n">theta_channel</span><span class="p">,</span>
+        <span class="n">config</span><span class="o">.</span><span class="n">run_speed_cm_s</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">_plot_triggered_average</span><span class="p">(</span>
+        <span class="n">fig</span><span class="p">,</span>
+        <span class="n">right</span><span class="p">,</span>
+        <span class="n">time_ms</span><span class="p">,</span>
+        <span class="n">n_cycles</span><span class="p">,</span>
+        <span class="n">edges</span><span class="p">,</span>
+        <span class="n">average</span><span class="p">,</span>
+        <span class="n">distinct_anchor</span><span class="o">=</span><span class="n">anchor_spike_times</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">cmap</span><span class="o">=</span><span class="n">cmap</span><span class="p">,</span>
+        <span class="n">trial_only</span><span class="o">=</span><span class="n">trial_intervals</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">fig</span><span class="o">.</span><span class="n">suptitle</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">basepath</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2"> · 20 ms windows stepped by 5 ms"</span><span class="p">,</span> <span class="n">fontweight</span><span class="o">=</span><span class="s2">"bold"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">out</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">fig</span><span class="p">,</span> <span class="n">continuous</span>
+    <span class="n">out</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">continuous</span><span class="o">.</span><span class="n">savefig</span><span class="p">(</span><span class="n">out</span> <span class="o">/</span> <span class="s2">"continuous_2d.png"</span><span class="p">,</span> <span class="n">dpi</span><span class="o">=</span><span class="mi">160</span><span class="p">)</span>
+    <span class="n">fig</span><span class="o">.</span><span class="n">savefig</span><span class="p">(</span><span class="n">out</span> <span class="o">/</span> <span class="s2">"theta_triggered_2d.png"</span><span class="p">,</span> <span class="n">dpi</span><span class="o">=</span><span class="mi">165</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">export_pdf</span><span class="p">:</span>
+        <span class="n">continuous</span><span class="o">.</span><span class="n">savefig</span><span class="p">(</span><span class="n">out</span> <span class="o">/</span> <span class="s2">"continuous_2d.pdf"</span><span class="p">,</span> <span class="n">dpi</span><span class="o">=</span><span class="mi">300</span><span class="p">)</span>
+        <span class="n">fig</span><span class="o">.</span><span class="n">savefig</span><span class="p">(</span><span class="n">out</span> <span class="o">/</span> <span class="s2">"theta_triggered_2d.pdf"</span><span class="p">,</span> <span class="n">dpi</span><span class="o">=</span><span class="mi">300</span><span class="p">)</span>
+    <span class="n">plt</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">continuous</span><span class="p">)</span>
+    <span class="n">plt</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
+    <span class="k">return</span> <span class="kc">None</span>
+</code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="neuro_py.plotting.plot_theta_sequence_linear" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">plot_theta_sequence_linear</span><span class="p">(</span><span class="n">basepath</span><span class="p">,</span> <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">spike_times</span><span class="p">,</span> <span class="n">cycles</span><span class="p">,</span> <span class="n">scores</span><span class="p">,</span> <span class="n">out</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">theta_channel</span><span class="p">,</span> <span class="n">linear_route</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">epochs</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">anchor_spike_times</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">example_interval</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">export_pdf</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">cmap</span><span class="o">=</span><span class="s1">'magma'</span><span class="p">)</span></code>
+
+<a href="#neuro_py.plotting.plot_theta_sequence_linear" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents ">
+
+        <p>Plot a linear-track traversal and a saved-peak-triggered average.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>basepath</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span> or <span title="pathlib.Path">Path</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>CellExplorer recording folder containing the LFP.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>timestamps</code>
+            </td>
+            <td>
+                  <code>ndarray</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Position timestamps in seconds on the recording clock.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>position</code>
+            </td>
+            <td>
+                  <code>ndarray</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Linearized track position in cm, shaped (n,) or (n, 1).</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>spike_times</code>
+            </td>
+            <td>
+                  <code>sequence of ndarray</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>One array of spike times in seconds per unit on the recording clock.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>cycles</code>
+            </td>
+            <td>
+                  <code>ndarray</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Saved theta intervals in seconds on the recording clock.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>scores</code>
+            </td>
+            <td>
+                  <code>DataFrame</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Cycle table from <code>analyze_theta_sequences</code> with its default 20 ms
+windows stepped by 5 ms from the saved cycle start.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>out</code>
+            </td>
+            <td>
+                  <code><span title="pathlib.Path">Path</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Output figure path. If omitted, return the figure.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>theta_channel</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Zero-based CA1so column of the interleaved LFP.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>linear_route</code>
+            </td>
+            <td>
+                  <code>array_like</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Route labels aligned to position samples. Pass the same labels used
+for the cycle scores.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>epochs</code>
+            </td>
+            <td>
+                  <code>array_like</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Map fitting and decoding intervals. Pass the same intervals used
+for the cycle scores.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>anchor_spike_times</code>
+            </td>
+            <td>
+                  <code>sequence of ndarray</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Spike times on the recording clock for the firing rate trace.
+Defaults to the decoder's population.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>example_interval</code>
+            </td>
+            <td>
+                  <code>tuple of float</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Start and stop of the continuous example in recording seconds.
+By default, select a passage by its signed ordering scores.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>export_pdf</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Save a PDF alongside the figure.</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>cmap</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Matplotlib colormap for the triggered mean posterior.</p>
+              </div>
+            </td>
+            <td>
+                  <code>&#39;magma&#39;</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="matplotlib.figure.Figure">Figure</span> or None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The figure when no output path is supplied.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>neuro_py/plotting/theta_sequences.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">186</span>
+<span class="normal">187</span>
+<span class="normal">188</span>
+<span class="normal">189</span>
+<span class="normal">190</span>
+<span class="normal">191</span>
+<span class="normal">192</span>
+<span class="normal">193</span>
+<span class="normal">194</span>
+<span class="normal">195</span>
+<span class="normal">196</span>
+<span class="normal">197</span>
+<span class="normal">198</span>
+<span class="normal">199</span>
+<span class="normal">200</span>
+<span class="normal">201</span>
+<span class="normal">202</span>
+<span class="normal">203</span>
+<span class="normal">204</span>
+<span class="normal">205</span>
+<span class="normal">206</span>
+<span class="normal">207</span>
+<span class="normal">208</span>
+<span class="normal">209</span>
+<span class="normal">210</span>
+<span class="normal">211</span>
+<span class="normal">212</span>
+<span class="normal">213</span>
+<span class="normal">214</span>
+<span class="normal">215</span>
+<span class="normal">216</span>
+<span class="normal">217</span>
+<span class="normal">218</span>
+<span class="normal">219</span>
+<span class="normal">220</span>
+<span class="normal">221</span>
+<span class="normal">222</span>
+<span class="normal">223</span>
+<span class="normal">224</span>
+<span class="normal">225</span>
+<span class="normal">226</span>
+<span class="normal">227</span>
+<span class="normal">228</span>
+<span class="normal">229</span>
+<span class="normal">230</span>
+<span class="normal">231</span>
+<span class="normal">232</span>
+<span class="normal">233</span>
+<span class="normal">234</span>
+<span class="normal">235</span>
+<span class="normal">236</span>
+<span class="normal">237</span>
+<span class="normal">238</span>
+<span class="normal">239</span>
+<span class="normal">240</span>
+<span class="normal">241</span>
+<span class="normal">242</span>
+<span class="normal">243</span>
+<span class="normal">244</span>
+<span class="normal">245</span>
+<span class="normal">246</span>
+<span class="normal">247</span>
+<span class="normal">248</span>
+<span class="normal">249</span>
+<span class="normal">250</span>
+<span class="normal">251</span>
+<span class="normal">252</span>
+<span class="normal">253</span>
+<span class="normal">254</span>
+<span class="normal">255</span>
+<span class="normal">256</span>
+<span class="normal">257</span>
+<span class="normal">258</span>
+<span class="normal">259</span>
+<span class="normal">260</span>
+<span class="normal">261</span>
+<span class="normal">262</span>
+<span class="normal">263</span>
+<span class="normal">264</span>
+<span class="normal">265</span>
+<span class="normal">266</span>
+<span class="normal">267</span>
+<span class="normal">268</span>
+<span class="normal">269</span>
+<span class="normal">270</span>
+<span class="normal">271</span>
+<span class="normal">272</span>
+<span class="normal">273</span>
+<span class="normal">274</span>
+<span class="normal">275</span>
+<span class="normal">276</span>
+<span class="normal">277</span>
+<span class="normal">278</span>
+<span class="normal">279</span>
+<span class="normal">280</span>
+<span class="normal">281</span>
+<span class="normal">282</span>
+<span class="normal">283</span>
+<span class="normal">284</span>
+<span class="normal">285</span>
+<span class="normal">286</span>
+<span class="normal">287</span>
+<span class="normal">288</span>
+<span class="normal">289</span>
+<span class="normal">290</span>
+<span class="normal">291</span>
+<span class="normal">292</span>
+<span class="normal">293</span>
+<span class="normal">294</span>
+<span class="normal">295</span>
+<span class="normal">296</span>
+<span class="normal">297</span>
+<span class="normal">298</span>
+<span class="normal">299</span>
+<span class="normal">300</span>
+<span class="normal">301</span>
+<span class="normal">302</span>
+<span class="normal">303</span>
+<span class="normal">304</span>
+<span class="normal">305</span>
+<span class="normal">306</span>
+<span class="normal">307</span>
+<span class="normal">308</span>
+<span class="normal">309</span>
+<span class="normal">310</span>
+<span class="normal">311</span>
+<span class="normal">312</span>
+<span class="normal">313</span>
+<span class="normal">314</span>
+<span class="normal">315</span>
+<span class="normal">316</span>
+<span class="normal">317</span>
+<span class="normal">318</span>
+<span class="normal">319</span>
+<span class="normal">320</span>
+<span class="normal">321</span>
+<span class="normal">322</span>
+<span class="normal">323</span>
+<span class="normal">324</span>
+<span class="normal">325</span>
+<span class="normal">326</span>
+<span class="normal">327</span>
+<span class="normal">328</span>
+<span class="normal">329</span>
+<span class="normal">330</span>
+<span class="normal">331</span>
+<span class="normal">332</span>
+<span class="normal">333</span>
+<span class="normal">334</span>
+<span class="normal">335</span>
+<span class="normal">336</span>
+<span class="normal">337</span>
+<span class="normal">338</span>
+<span class="normal">339</span>
+<span class="normal">340</span>
+<span class="normal">341</span>
+<span class="normal">342</span>
+<span class="normal">343</span>
+<span class="normal">344</span>
+<span class="normal">345</span>
+<span class="normal">346</span>
+<span class="normal">347</span>
+<span class="normal">348</span>
+<span class="normal">349</span>
+<span class="normal">350</span>
+<span class="normal">351</span>
+<span class="normal">352</span>
+<span class="normal">353</span>
+<span class="normal">354</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">plot_theta_sequence_linear</span><span class="p">(</span>
+    <span class="n">basepath</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">,</span>
+    <span class="n">timestamps</span><span class="p">:</span> <span class="n">_Float</span><span class="p">,</span>
+    <span class="n">position</span><span class="p">:</span> <span class="n">_Float</span><span class="p">,</span>
+    <span class="n">spike_times</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">_Float</span><span class="p">],</span>
+    <span class="n">cycles</span><span class="p">:</span> <span class="n">_Float</span><span class="p">,</span>
+    <span class="n">scores</span><span class="p">:</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span>
+    <span class="n">out</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">theta_channel</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+    <span class="n">linear_route</span><span class="p">:</span> <span class="n">ArrayLike</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">epochs</span><span class="p">:</span> <span class="n">ArrayLike</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">anchor_spike_times</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">_Float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">example_interval</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">export_pdf</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">cmap</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"magma"</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Figure</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Plot a linear-track traversal and a saved-peak-triggered average.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    basepath : str or Path</span>
+<span class="sd">        CellExplorer recording folder containing the LFP.</span>
+<span class="sd">    timestamps : ndarray</span>
+<span class="sd">        Position timestamps in seconds on the recording clock.</span>
+<span class="sd">    position : ndarray</span>
+<span class="sd">        Linearized track position in cm, shaped (n,) or (n, 1).</span>
+<span class="sd">    spike_times : sequence of ndarray</span>
+<span class="sd">        One array of spike times in seconds per unit on the recording clock.</span>
+<span class="sd">    cycles : ndarray</span>
+<span class="sd">        Saved theta intervals in seconds on the recording clock.</span>
+<span class="sd">    scores : pandas.DataFrame</span>
+<span class="sd">        Cycle table from `analyze_theta_sequences` with its default 20 ms</span>
+<span class="sd">        windows stepped by 5 ms from the saved cycle start.</span>
+<span class="sd">    out : Path, optional</span>
+<span class="sd">        Output figure path. If omitted, return the figure.</span>
+<span class="sd">    theta_channel : int</span>
+<span class="sd">        Zero-based CA1so column of the interleaved LFP.</span>
+<span class="sd">    linear_route : array_like, optional</span>
+<span class="sd">        Route labels aligned to position samples. Pass the same labels used</span>
+<span class="sd">        for the cycle scores.</span>
+<span class="sd">    epochs : array_like, optional</span>
+<span class="sd">        Map fitting and decoding intervals. Pass the same intervals used</span>
+<span class="sd">        for the cycle scores.</span>
+<span class="sd">    anchor_spike_times : sequence of ndarray, optional</span>
+<span class="sd">        Spike times on the recording clock for the firing rate trace.</span>
+<span class="sd">        Defaults to the decoder's population.</span>
+<span class="sd">    example_interval : tuple of float, optional</span>
+<span class="sd">        Start and stop of the continuous example in recording seconds.</span>
+<span class="sd">        By default, select a passage by its signed ordering scores.</span>
+<span class="sd">    export_pdf : bool, optional</span>
+<span class="sd">        Save a PDF alongside the figure.</span>
+<span class="sd">    cmap : str, optional</span>
+<span class="sd">        Matplotlib colormap for the triggered mean posterior.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    Figure or None</span>
+<span class="sd">        The figure when no output path is supplied.</span>
+<span class="sd">    """</span>
+    <span class="n">basepath</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">basepath</span><span class="p">)</span>
+    <span class="n">t</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">unit_spikes</span> <span class="o">=</span> <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="o">.</span><span class="n">ravel</span><span class="p">(),</span> <span class="n">spike_times</span>
+    <span class="n">config</span> <span class="o">=</span> <span class="n">ThetaSequenceConfig</span><span class="p">()</span>
+    <span class="n">decoder</span> <span class="o">=</span> <span class="n">ThetaSequenceDecoder</span><span class="p">(</span>
+        <span class="n">t</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">unit_spikes</span><span class="p">,</span> <span class="n">linear_route</span><span class="o">=</span><span class="n">linear_route</span><span class="p">,</span> <span class="n">epochs</span><span class="o">=</span><span class="n">epochs</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">config</span>
+    <span class="p">)</span>
+    <span class="n">bouts</span> <span class="o">=</span> <span class="n">decoder</span><span class="o">.</span><span class="n">running_intervals</span>
+    <span class="n">start</span><span class="p">,</span> <span class="n">stop</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="n">_choose_linear_example</span><span class="p">(</span><span class="n">bouts</span><span class="p">,</span> <span class="n">scores</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">example_interval</span> <span class="ow">is</span> <span class="kc">None</span>
+        <span class="k">else</span> <span class="n">example_interval</span>
+    <span class="p">)</span>
+
+    <span class="n">midpoint</span> <span class="o">=</span> <span class="p">(</span><span class="n">start</span> <span class="o">+</span> <span class="n">stop</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span>
+    <span class="n">example</span> <span class="o">=</span> <span class="n">decoder</span><span class="o">.</span><span class="n">decode_continuous</span><span class="p">(</span><span class="n">start</span><span class="p">,</span> <span class="n">stop</span><span class="p">,</span> <span class="n">reference_s</span><span class="o">=</span><span class="n">midpoint</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">example</span><span class="o">.</span><span class="n">supported</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"The example has no supported position map"</span><span class="p">)</span>
+    <span class="n">example_time</span><span class="p">,</span> <span class="n">example_posterior</span> <span class="o">=</span> <span class="n">example</span><span class="o">.</span><span class="n">times</span><span class="p">,</span> <span class="n">example</span><span class="o">.</span><span class="n">posterior</span>
+    <span class="n">spatial</span> <span class="o">=</span> <span class="n">decoder</span><span class="o">.</span><span class="n">spatial_axes</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="n">place_peaks</span> <span class="o">=</span> <span class="n">decoder</span><span class="o">.</span><span class="n">place_field_peaks</span><span class="p">(</span><span class="n">midpoint</span><span class="p">)[:,</span> <span class="mi">0</span><span class="p">]</span>
+    <span class="n">boundaries</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">cycles</span><span class="o">.</span><span class="n">ravel</span><span class="p">())</span>
+    <span class="n">boundaries</span> <span class="o">=</span> <span class="n">boundaries</span><span class="p">[(</span><span class="n">boundaries</span> <span class="o">&gt;=</span> <span class="n">start</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">boundaries</span> <span class="o">&lt;=</span> <span class="n">stop</span><span class="p">)]</span> <span class="o">-</span> <span class="n">start</span>
+    <span class="n">lfp_t</span><span class="p">,</span> <span class="n">raw</span><span class="p">,</span> <span class="n">filtered</span> <span class="o">=</span> <span class="n">_lfp_excerpt</span><span class="p">(</span><span class="n">basepath</span><span class="p">,</span> <span class="n">start</span><span class="p">,</span> <span class="n">stop</span><span class="p">,</span> <span class="n">theta_channel</span><span class="p">)</span>
+    <span class="n">track</span> <span class="o">=</span> <span class="p">(</span><span class="n">t</span> <span class="o">&gt;=</span> <span class="n">start</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">t</span> <span class="o">&lt;=</span> <span class="n">stop</span><span class="p">)</span>
+
+    <span class="n">firing_units</span> <span class="o">=</span> <span class="n">unit_spikes</span> <span class="k">if</span> <span class="n">anchor_spike_times</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">anchor_spike_times</span>
+    <span class="n">edges</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="o">-</span><span class="mf">63.75</span><span class="p">,</span> <span class="mi">64</span><span class="p">,</span> <span class="mf">2.5</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
+    <span class="n">time_ms</span><span class="p">,</span> <span class="n">n_cycles</span><span class="p">,</span> <span class="n">average</span> <span class="o">=</span> <span class="n">_cycle_time_average</span><span class="p">(</span>
+        <span class="n">decoder</span><span class="p">,</span>
+        <span class="n">cycles</span><span class="p">[</span><span class="n">scores</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">scores</span><span class="o">.</span><span class="n">scorable</span><span class="p">,</span> <span class="s2">"cycle_id"</span><span class="p">]</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">(</span><span class="n">dtype</span><span class="o">=</span><span class="nb">int</span><span class="p">)],</span>
+        <span class="n">config</span><span class="p">,</span>
+        <span class="n">edges</span><span class="p">,</span>
+        <span class="n">firing_units</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span>
+        <span class="sa">f</span><span class="s2">"Example </span><span class="si">{</span><span class="n">start</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2">–</span><span class="si">{</span><span class="n">stop</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2"> s on the recording clock, "</span>
+        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">boundaries</span><span class="p">)</span><span class="si">}</span><span class="s2"> saved boundaries; triggered average of </span><span class="si">{</span><span class="n">n_cycles</span><span class="si">}</span><span class="s2"> cycles"</span><span class="p">,</span>
+        <span class="n">flush</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="p">)</span>
+
+    <span class="n">fig</span><span class="p">,</span> <span class="n">left</span><span class="p">,</span> <span class="n">right</span> <span class="o">=</span> <span class="n">_comparison_figure</span><span class="p">()</span>
+    <span class="n">lfp_ax</span><span class="p">,</span> <span class="n">raster</span><span class="p">,</span> <span class="n">speed_ax</span><span class="p">,</span> <span class="n">position_ax</span> <span class="o">=</span> <span class="n">left</span>
+    <span class="n">lfp_ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span>
+        <span class="s2">"Continuous example · one traversal"</span><span class="p">,</span> <span class="n">loc</span><span class="o">=</span><span class="s2">"left"</span><span class="p">,</span> <span class="n">fontweight</span><span class="o">=</span><span class="s2">"bold"</span>
+    <span class="p">)</span>
+    <span class="n">lfp_ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">lfp_t</span><span class="p">,</span> <span class="n">raw</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"0.66"</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mf">0.65</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s2">"Raw"</span><span class="p">)</span>
+    <span class="n">lfp_ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">lfp_t</span><span class="p">,</span> <span class="n">filtered</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"#1c2332"</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mf">1.15</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s2">"4–12 Hz"</span><span class="p">)</span>
+    <span class="n">lfp_ax</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="s2">"LFP (ADC counts)"</span><span class="p">)</span>
+    <span class="n">lfp_ax</span><span class="o">.</span><span class="n">legend</span><span class="p">(</span><span class="n">loc</span><span class="o">=</span><span class="s2">"upper right"</span><span class="p">,</span> <span class="n">ncols</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">fontsize</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">frameon</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">u</span><span class="p">,</span> <span class="n">spikes</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">unit_spikes</span><span class="p">):</span>
+        <span class="n">selected</span> <span class="o">=</span> <span class="n">spikes</span><span class="p">[(</span><span class="n">spikes</span> <span class="o">&gt;=</span> <span class="n">start</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">spikes</span> <span class="o">&lt;</span> <span class="n">stop</span><span class="p">)]</span>
+        <span class="n">raster</span><span class="o">.</span><span class="n">scatter</span><span class="p">(</span>
+            <span class="n">selected</span> <span class="o">-</span> <span class="n">start</span><span class="p">,</span>
+            <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">selected</span><span class="p">),</span> <span class="n">place_peaks</span><span class="p">[</span><span class="n">u</span><span class="p">]),</span>
+            <span class="n">marker</span><span class="o">=</span><span class="s2">"|"</span><span class="p">,</span>
+            <span class="n">s</span><span class="o">=</span><span class="mi">25</span><span class="p">,</span>
+            <span class="n">c</span><span class="o">=</span><span class="s2">"#1c2332"</span><span class="p">,</span>
+            <span class="n">alpha</span><span class="o">=</span><span class="mf">0.82</span><span class="p">,</span>
+            <span class="n">linewidths</span><span class="o">=</span><span class="mf">0.9</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="n">raster</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">t</span><span class="p">[</span><span class="n">track</span><span class="p">]</span> <span class="o">-</span> <span class="n">start</span><span class="p">,</span> <span class="n">x</span><span class="p">[</span><span class="n">track</span><span class="p">],</span> <span class="n">color</span><span class="o">=</span><span class="s2">"#00758a"</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mf">1.6</span><span class="p">)</span>
+    <span class="n">raster</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="s2">"Place-field peak (cm)"</span><span class="p">)</span>
+    <span class="n">image</span> <span class="o">=</span> <span class="n">position_ax</span><span class="o">.</span><span class="n">pcolormesh</span><span class="p">(</span>
+        <span class="n">example_time</span> <span class="o">-</span> <span class="n">start</span><span class="p">,</span>
+        <span class="n">spatial</span><span class="p">,</span>
+        <span class="n">example_posterior</span><span class="o">.</span><span class="n">T</span><span class="p">,</span>
+        <span class="n">shading</span><span class="o">=</span><span class="s2">"nearest"</span><span class="p">,</span>
+        <span class="n">cmap</span><span class="o">=</span><span class="s2">"inferno"</span><span class="p">,</span>
+        <span class="n">vmax</span><span class="o">=</span><span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">nanquantile</span><span class="p">(</span><span class="n">example_posterior</span><span class="p">,</span> <span class="mf">0.993</span><span class="p">)),</span>
+    <span class="p">)</span>
+    <span class="n">position_ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span>
+        <span class="n">t</span><span class="p">[</span><span class="n">track</span><span class="p">]</span> <span class="o">-</span> <span class="n">start</span><span class="p">,</span> <span class="n">x</span><span class="p">[</span><span class="n">track</span><span class="p">],</span> <span class="n">color</span><span class="o">=</span><span class="s2">"#92e5fa"</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mf">1.25</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s2">"Tracked position"</span>
+    <span class="p">)</span>
+    <span class="n">position_ax</span><span class="o">.</span><span class="n">set</span><span class="p">(</span>
+        <span class="n">xlabel</span><span class="o">=</span><span class="s2">"Time in excerpt (s)"</span><span class="p">,</span>
+        <span class="n">ylabel</span><span class="o">=</span><span class="s2">"Decoded position (cm)"</span><span class="p">,</span>
+        <span class="n">xlim</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">stop</span> <span class="o">-</span> <span class="n">start</span><span class="p">),</span>
+    <span class="p">)</span>
+    <span class="n">position_ax</span><span class="o">.</span><span class="n">legend</span><span class="p">(</span><span class="n">loc</span><span class="o">=</span><span class="s2">"upper right"</span><span class="p">,</span> <span class="n">fontsize</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">frameon</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">facecolor</span><span class="o">=</span><span class="s2">"white"</span><span class="p">)</span>
+    <span class="n">_plot_running_speed</span><span class="p">(</span>
+        <span class="n">speed_ax</span><span class="p">,</span>
+        <span class="n">t</span><span class="p">[</span><span class="n">track</span><span class="p">]</span> <span class="o">-</span> <span class="n">start</span><span class="p">,</span>
+        <span class="n">decoder</span><span class="o">.</span><span class="n">smoothed_speed_cm_s</span><span class="p">[</span><span class="n">track</span><span class="p">],</span>
+        <span class="n">config</span><span class="o">.</span><span class="n">run_speed_cm_s</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="k">for</span> <span class="n">trace</span> <span class="ow">in</span> <span class="n">left</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">boundary</span> <span class="ow">in</span> <span class="n">boundaries</span><span class="p">:</span>
+            <span class="n">trace</span><span class="o">.</span><span class="n">axvline</span><span class="p">(</span><span class="n">boundary</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"#ed5a50"</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mf">0.65</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.75</span><span class="p">)</span>
+    <span class="n">fig</span><span class="o">.</span><span class="n">colorbar</span><span class="p">(</span><span class="n">image</span><span class="p">,</span> <span class="n">ax</span><span class="o">=</span><span class="n">position_ax</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s2">"Posterior mass"</span><span class="p">,</span> <span class="n">pad</span><span class="o">=</span><span class="mf">0.02</span><span class="p">)</span>
+
+    <span class="n">_plot_triggered_average</span><span class="p">(</span>
+        <span class="n">fig</span><span class="p">,</span>
+        <span class="n">right</span><span class="p">,</span>
+        <span class="n">time_ms</span><span class="p">,</span>
+        <span class="n">n_cycles</span><span class="p">,</span>
+        <span class="n">edges</span><span class="p">,</span>
+        <span class="n">average</span><span class="p">,</span>
+        <span class="n">distinct_anchor</span><span class="o">=</span><span class="n">anchor_spike_times</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">cmap</span><span class="o">=</span><span class="n">cmap</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">fig</span><span class="o">.</span><span class="n">suptitle</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">basepath</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2"> · 20 ms windows stepped by 5 ms"</span><span class="p">,</span> <span class="n">fontweight</span><span class="o">=</span><span class="s2">"bold"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">out</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">fig</span>
+    <span class="n">out</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">fig</span><span class="o">.</span><span class="n">savefig</span><span class="p">(</span><span class="n">out</span><span class="p">,</span> <span class="n">dpi</span><span class="o">=</span><span class="mi">165</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">export_pdf</span><span class="p">:</span>
+        <span class="n">fig</span><span class="o">.</span><span class="n">savefig</span><span class="p">(</span><span class="n">out</span><span class="o">.</span><span class="n">with_suffix</span><span class="p">(</span><span class="s2">".pdf"</span><span class="p">),</span> <span class="n">dpi</span><span class="o">=</span><span class="mi">300</span><span class="p">)</span>
+    <span class="n">plt</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
+    <span class="k">return</span> <span class="kc">None</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
