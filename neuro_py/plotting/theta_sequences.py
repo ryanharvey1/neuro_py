@@ -989,6 +989,7 @@ def plot_theta_sequence_cheeseboard(
     anchor_spike_times: Sequence[_Float] | None = None,
     example_cycle_ids: Sequence[int] | None = None,
     trial_intervals: ArrayLike | None = None,
+    map_sigma_cm: float | None = None,
     export_pdf: bool = False,
     cmap: str = "magma",
 ) -> tuple[Figure, Figure] | None:
@@ -1027,6 +1028,9 @@ def plot_theta_sequence_cheeseboard(
         full plotted context must fit within one trial. The decoder still
         fits all eligible running data. Continuous examples are selected as
         usual. If omitted, average all scorable cycles with supported context.
+    map_sigma_cm : float, optional
+        Gaussian standard deviation for the spatial rate maps, in centimeters.
+        Pass the same value used to compute the cycle scores. Defaults to 3 cm.
     export_pdf : bool, optional
         Save PDFs alongside the PNG figures.
     cmap : str, optional
@@ -1041,7 +1045,7 @@ def plot_theta_sequence_cheeseboard(
     t, xy, spikes = timestamps, position, spike_times
     if xy.ndim != 2 or xy.shape[1] != 2:
         raise ValueError("Cheeseboard plotting requires two position coordinates")
-    config = ThetaSequenceConfig()
+    config = ThetaSequenceConfig(map_sigma_cm=map_sigma_cm)
     decoder = ThetaSequenceDecoder(t, xy, spikes, config=config)
     bouts = decoder.running_intervals
     if example_cycle_ids is None:

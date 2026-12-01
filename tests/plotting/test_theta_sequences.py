@@ -14,6 +14,7 @@ from neuro_py.plotting.theta_sequences import (
     _time_windows,
     plot_population_theta_sweeps,
     plot_theta_cycle_source_comparison,
+    plot_theta_sequence_cheeseboard,
     plot_theta_sequence_linear,
 )
 
@@ -163,6 +164,60 @@ def test_time_grid_extends_score_windows_without_rescaling_cycle_length() -> Non
     assert (left[:, peak] < cycles[:, 0]).all() and (
         right[:, peak] > cycles[:, 0]
     ).all()
+
+
+def test_cheeseboard_plot_uses_requested_map_smoothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    t = np.arange(0, 4, 0.01)
+    xy = np.column_stack((t * 25, t * 4))
+    spikes = [t[20::3], t[40::2], t[55::4]]
+    cycles = np.array([[1.0, 1.1], [1.1, 1.22]])
+    scores = pd.DataFrame(
+        {
+            "start": cycles[:, 0],
+            "stop": cycles[:, 1],
+            "cycle_id": [0, 1],
+            "scorable": [True, True],
+            "eligible": [True, True],
+        }
+    )
+    lfp_t = np.arange(0, 1, 0.001)
+    lfp = np.sin(2 * np.pi * 8 * lfp_t)
+    monkeypatch.setattr(
+        "neuro_py.plotting.theta_sequences._lfp_excerpt",
+        lambda *_: (lfp_t, lfp, lfp),
+    )
+    monkeypatch.setattr(
+        "neuro_py.plotting.theta_sequences._board_annotations",
+        lambda *_: (np.empty((0, 2)), np.empty((0, 2))),
+    )
+
+    averages = []
+    for sigma in (None, 6):
+        figures = plot_theta_sequence_cheeseboard(
+            tmp_path,
+            t,
+            xy,
+            spikes,
+            cycles,
+            scores,
+            theta_channel=0,
+            epoch_name="task",
+            example_cycle_ids=[0, 1],
+            map_sigma_cm=sigma,
+        )
+        assert figures is not None
+        overview, continuous = figures
+        try:
+            ax = next(
+                ax for ax in overview.axes if ax.get_ylabel() == "Ahead / behind (cm)"
+            )
+            averages.append(ax.collections[0].get_array())
+        finally:
+            plt.close(overview)
+            plt.close(continuous)
+    assert not np.allclose(*averages, equal_nan=True)
 
 
 @pytest.mark.parametrize("dimensions", [1, 2])
