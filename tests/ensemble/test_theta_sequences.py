@@ -473,6 +473,26 @@ def test_lfp_skips_segments_shorter_than_filter_padding(linear_session: tuple) -
     assert result.cycles.duration.median() == pytest.approx(1.0, abs=0.05)
 
 
+def test_maps_interpolate_spikes_and_dwell_before_applying_minimum_dwell() -> None:
+    t = np.array([0, 0.04, 0.08, 0.12])
+    x = np.array([0, 10, 20, 30])
+    spikes = [[0.03], [], [0.07]]
+    config = ThetaSequenceConfig(
+        map_bin_cm=5, map_sigma_cm=0, speed_sigma_s=0, min_run_s=0
+    )
+    fitted = ThetaSequenceDecoder(t, x, spikes, config=config)
+
+    # Both spikes land at the centers of bins crossed between video samples.
+    peaks = fitted.place_field_peaks(0.06)
+    np.testing.assert_array_equal(peaks[[0, 2], 0], [7.5, 17.5])
+    assert peaks.shape == (3, 1)
+
+    stricter = ThetaSequenceDecoder(
+        t, x, spikes, config=replace(config, map_min_occupancy_s=0.021)
+    )
+    assert np.isnan(stricter.place_field_peaks(0.06)).all()
+
+
 def test_external_linear_routes_choose_independent_maps_and_boundaries() -> None:
     t = np.arange(0, 8, 0.01)
     x = 30 * (t % 2)

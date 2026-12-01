@@ -3,11 +3,14 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+import nelpy as nel
 import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike, NDArray
-from scipy.ndimage import gaussian_filter, gaussian_filter1d
+from scipy.ndimage import gaussian_filter1d
 from scipy.signal import butter, find_peaks, hilbert, sosfiltfilt, welch
+
+from neuro_py.tuning.maps import NDimensionalBinner
 
 _Float = NDArray[np.float64]
 _Int = NDArray[np.int64]
@@ -25,7 +28,10 @@ class ThetaSequenceConfig:
     population firing trigger. Only complete windows within the scored
     interval are used, and coverage is relative to that interval.
     `map_bin_cm` and `map_sigma_cm` default to 2.5 and 4 in 1D, and 3
-    and 3 in 2D. `score_fraction` selects a prespecified portion of each
+    and 3 in 2D. SpatialMap's tuning-curve estimator interpolates dwell
+    and spike positions, smooths occupancy and counts before division, and
+    requires `map_min_occupancy_s` of unsmoothed dwell (20 ms by default).
+    `score_fraction` selects a prespecified portion of each
     cycle using normalized elapsed time. Set `n_shuffles` to test spike order.
     `n_folds=1` fits all eligible running data by default and supports the
     fixed-map shuffle. Values above one optionally use `fold_block_s`-second
@@ -375,7 +381,7 @@ def _fit_decoders(
     sigma = config.map_sigma_cm
     if sigma is None:
         sigma = 4 if xy.shape[1] == 1 else 3
-    dwell = np.zeros(len(t))
+    valid_pairs = np.zeros(len(t), dtype=bool)
     cross_validate = config.n_folds > 1
     blocks = (
         _block_ids(t, origin, config.fold_block_s)
@@ -383,19 +389,16 @@ def _fit_decoders(
         else np.zeros(len(t), dtype=np.int64)
     )
     for lo, hi in segments:
-        good = blocks[lo : hi - 1] == blocks[lo + 1 : hi]
-        dwell[lo : hi - 1] = np.diff(t[lo:hi]) * good
-    use = (dwell > 0) & (speed >= config.map_speed_cm_s)
+        valid_pairs[lo : hi - 1] = blocks[lo : hi - 1] == blocks[lo + 1 : hi]
+    use = valid_pairs & (speed >= config.map_speed_cm_s)
     if not use.any():
         return (), {}
     dims = xy.shape[1]
     low = np.floor(xy[use].min(axis=0) / width) * width
     shape = tuple(np.floor((xy[use].max(axis=0) - low) / width).astype(int) + 1)
     axes = tuple(a + width * (np.arange(n) + 0.5) for a, n in zip(low, shape))
+    edges = [a + width * np.arange(n + 1) for a, n in zip(low, shape)]
     coords = np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1).reshape(-1, dims)
-    flat = np.zeros(len(t), dtype=np.int64)
-    indices = np.floor((xy[use] - low) / width).astype(int)
-    flat[use] = np.ravel_multi_index(indices.T, shape)
     fold = blocks % config.n_folds
     groups = (
         np.unique(route_codes[use])
@@ -403,42 +406,44 @@ def _fit_decoders(
         else ((1, -1) if dims == 1 else (0,))
     )
     decoders = {}
-    spike_samples = [np.searchsorted(t, unit, side="right") - 1 for unit in spikes]
+    support = nel.EpochArray([[t[0], np.nextafter(t[-1], np.inf)]])
+    pos = nel.AnalogSignalArray(
+        data=xy.T, timestamps=t, fs=1 / np.median(np.diff(t)), support=support
+    )
+    st = nel.SpikeTrainArray(timestamps=spikes, support=support, fs=30000)
+    # Use SpatialMap's shared estimator with the decoder's exact grid and
+    # training epochs, which already enforce speed and tracking continuity.
+    binner = NDimensionalBinner()
     for group in groups:
         selected = use.copy()
         if route_codes is not None:
             selected &= route_codes == group
         elif dims == 1:
             selected &= direction[:, 0] * group > 0
-        labels = fold * len(coords) + flat
-        occupancy = np.bincount(
-            labels[selected],
-            weights=dwell[selected],
-            minlength=config.n_folds * len(coords),
-        ).reshape(config.n_folds, -1)
-        counts = np.empty((config.n_folds, len(coords), len(spikes)))
-        for u, samples in enumerate(spike_samples):
-            samples = samples[samples >= 0]
-            counts[:, :, u] = np.bincount(
-                labels[samples[selected[samples]]],
-                minlength=config.n_folds * len(coords),
-            ).reshape(config.n_folds, -1)
-        total_occ = occupancy.sum(axis=0)
-        total_counts = counts.sum(axis=0)
         for k in range(config.n_folds):
-            train_occ = total_occ - occupancy[k] if cross_validate else total_occ
-            mask = (train_occ > 0) & (train_occ >= config.map_min_occupancy_s)
+            training = selected & (fold != k) if cross_validate else selected
+            runs = _runs(training)
+            if not runs:
+                continue
+            # Each run indexes the starts of valid sample pairs. Include
+            # the final pair's right endpoint for position interpolation.
+            train_epochs = nel.EpochArray(
+                [(t[a], np.nextafter(t[b], np.inf)) for a, b in runs]
+            )
+            _, occupancy, ratemap = binner.create_nd_tuning_curve(
+                st_data=st,
+                pos_data=pos[train_epochs],
+                bin_edges=edges,
+                min_duration=config.map_min_occupancy_s,
+                tuning_curve_sigma=sigma,
+                smooth_before_division=True,
+                interpolate_dwell=True,
+            )
+            dwell = occupancy.ravel()
+            mask = (dwell > 0) & (dwell >= config.map_min_occupancy_s * (1 - 1e-9))
             if mask.sum() < 2:
                 continue
-            train_counts = total_counts - counts[k] if cross_validate else total_counts
-            smooth_occ = gaussian_filter(
-                train_occ.reshape(shape), sigma / width
-            ).ravel()
-            smooth_counts = gaussian_filter(
-                train_counts.reshape((*shape, len(spikes))),
-                (*([sigma / width] * dims), 0),
-            ).reshape(len(coords), len(spikes))
-            rates = (smooth_counts[mask] / smooth_occ[mask, None]).T
+            rates = ratemap.reshape(len(spikes), len(coords))[:, mask]
             decoders[k, int(group)] = _Decoder(
                 np.log(np.maximum(rates, 1e-10)),
                 rates.sum(axis=0),
