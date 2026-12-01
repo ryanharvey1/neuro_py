@@ -19,6 +19,17 @@ from neuro_py.stats.stats import get_significant_events
 from neuro_py.tuning import fields
 
 
+_DEFAULT_MIN_DURATION_S = 0.05
+
+
+def _mask_low_dwell(
+    ratemap: NDArray[Any], occupancy: NDArray[Any], min_duration: float
+) -> None:
+    # A sampling rate inferred from timestamps can put an equal dwell time
+    # just below the cutoff due to floating-point roundoff.
+    ratemap[:, occupancy < min_duration * (1 - 1e-9)] = 0
+
+
 def _flat_spatial_bins(
     positions: NDArray[np.float64],
     bin_edges: List[NDArray[Any]],
@@ -182,7 +193,7 @@ class NDimensionalBinner:
         st_data: Union[nel.SpikeTrainArray, nel.AnalogSignalArray],
         pos_data: Union[nel.AnalogSignalArray, nel.PositionArray],
         bin_edges: List[NDArray[Any]],
-        min_duration: float = 0.1,
+        min_duration: float = _DEFAULT_MIN_DURATION_S,
         minbgrate: Union[int, float] = 0,
         tuning_curve_sigma: Optional[
             Union[int, float, List[Union[int, float]], NDArray[Any]]
@@ -203,7 +214,7 @@ class NDimensionalBinner:
         bin_edges : List[np.ndarray]
             List of bin edges for each dimension.
         min_duration : float, optional
-            Minimum duration for a valid bin. Default is 0.1.
+            Minimum unsmoothed occupancy per bin, in seconds. Default is 0.05.
         minbgrate : Union[int, float], optional
             Minimum background firing rate. Default is 0.
         tuning_curve_sigma : Optional[Union[int, float, List[Union[int, float]], np.ndarray]], optional
@@ -269,8 +280,7 @@ class NDimensionalBinner:
         ratemap[ratemap < minbgrate] = minbgrate
 
         # Apply minimum background occupancy (after minimum background firing rate)
-        for uu in range(st_data.data.shape[0]):
-            ratemap[uu][occupancy < min_duration] = 0
+        _mask_low_dwell(ratemap, occupancy, min_duration)
 
         # Create appropriate tuning curve object based on dimensions
         if n_dims == 1:
@@ -533,7 +543,8 @@ class SpatialMap(NDimensionalBinner):
     smooth_mode : str, optional
         Mode for smoothing curve (str) reflect, constant, nearest, mirror, wrap. Default is "reflect".
     min_duration : float, optional
-        Minimum duration for a tuning curve. Default is 0.1.
+        Minimum unsmoothed occupancy per bin, in seconds. Default is 0.05,
+        equivalent to two position samples at 40 Hz.
     minbgrate : Union[int, float], optional
         Minimum firing rate for tuning curve; will set to this if lower. Default is 0.
     n_shuff : int, optional
@@ -630,7 +641,7 @@ class SpatialMap(NDimensionalBinner):
         y_minmax: Optional[List[Union[int, float]]] = None,
         dim_minmax: Optional[List[List[Union[int, float]]]] = None,
         smooth_mode: str = "reflect",
-        min_duration: float = 0.1,
+        min_duration: float = _DEFAULT_MIN_DURATION_S,
         minbgrate: Union[int, float] = 0,
         n_shuff: int = 500,
         parallel_shuff: bool = True,
@@ -931,8 +942,7 @@ class SpatialMap(NDimensionalBinner):
         ratemap[ratemap < self.minbgrate] = self.minbgrate
 
         # enforce minimum background occupancy
-        for uu in range(st_run.data.shape[0]):
-            ratemap[uu][occupancy < self.min_duration] = 0
+        _mask_low_dwell(ratemap, occupancy, self.min_duration)
 
         # Nelpy reconstructs equally spaced bins from these endpoints. Use the
         # histogram extent, which may extend beyond a non-divisible x_max.
@@ -1129,8 +1139,7 @@ class SpatialMap(NDimensionalBinner):
             ratemap = self.compute_ratemap_2d(st_run, pos_run, occupancy)
 
         # enforce minimum background occupancy
-        for uu in range(st_run.data.shape[0]):
-            ratemap[uu][occupancy < self.min_duration] = 0
+        _mask_low_dwell(ratemap, occupancy, self.min_duration)
 
         # enforce minimum background firing rate
         # background firing rate of xx Hz

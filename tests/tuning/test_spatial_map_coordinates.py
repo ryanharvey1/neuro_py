@@ -137,6 +137,26 @@ def test_smoothing_uses_histogram_bin_widths(dimensions: int, continuous: bool) 
 
 
 @pytest.mark.parametrize("dimensions", [1, 2, 3])
+def test_default_minimum_dwell_accepts_two_40_hz_samples(dimensions: int) -> None:
+    # A small sampling rate error is typical when inferred from timestamps.
+    fs = 40 * (1 + 1e-11)
+    timestamps = np.arange(12) / fs
+    coordinates = np.repeat([0.25, 1.25, 2.25], [1, 2, 9])
+    pos = nel.AnalogSignalArray(
+        np.tile(coordinates, (dimensions, 1)), timestamps=timestamps, fs=fs
+    )
+    spikes = nel.SpikeTrainArray(timestamps[[0, 1, 4]], fs=20000)
+    spatial = SpatialMap(pos, spikes, speed_thres=0, s_binsize=1, tuning_curve_sigma=0)
+
+    single_sample, two_samples = (0,) * dimensions, (1,) * dimensions
+    assert spatial.min_duration == 0.05
+    assert spatial.occupancy[single_sample] == pytest.approx(1 / fs)
+    assert spatial.ratemap[0][single_sample] == 0
+    assert spatial.occupancy[two_samples] < 0.05
+    assert spatial.ratemap[0][two_samples] == pytest.approx(fs / 2)
+
+
+@pytest.mark.parametrize("dimensions", [1, 2, 3])
 @pytest.mark.parametrize("min_duration", [0, 0.1])
 @pytest.mark.parametrize("interpolate_dwell", [False, True])
 @pytest.mark.parametrize("smooth_before_division", [False, True])
