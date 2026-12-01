@@ -159,7 +159,10 @@ def test_smoothing_counts_and_occupancy_weights_rates_by_sampling(
     spatial = SpatialMap(pos, spikes, smooth_before_division=True, **options)
 
     pos_run = spatial.pos[spatial.run_epochs]
-    occupancy = np.histogramdd(pos_run.data.T, bins=edges)[0] / pos_run.fs
+    crossing_time = timestamps[1] + 0.75 * (timestamps[2] - timestamps[1])
+    occupancy = np.zeros((7,) * dimensions)
+    occupancy[(0,) * dimensions] = crossing_time - pos_run.abscissa_vals[0]
+    occupancy[(1,) * dimensions] = pos_run.abscissa_vals[-1] - crossing_time
     smoothed_occupancy = gaussian_filter(occupancy, sigma=sigma_bins, mode="constant")
     counts = np.stack(
         [
@@ -182,7 +185,7 @@ def test_smoothing_counts_and_occupancy_weights_rates_by_sampling(
         out=np.zeros_like(counts),
         where=(smoothed_occupancy > 0) & (occupancy >= min_duration),
     )
-    np.testing.assert_array_equal(spatial.occupancy, occupancy)
+    np.testing.assert_allclose(spatial.occupancy, occupancy)
     np.testing.assert_allclose(spatial.ratemap, expected)
 
     if dimensions < 3:
@@ -206,7 +209,10 @@ def test_count_smoothing_option_preserves_continuous_maps(dimensions: int) -> No
     np.testing.assert_array_equal(opted_in.ratemap, original.ratemap)
 
 
-def test_count_smoothing_excludes_spikes_interpolated_into_unvisited_bins() -> None:
+@pytest.mark.parametrize("sigma", [0, 1])
+def test_count_smoothing_retains_spikes_in_bins_crossed_between_samples(
+    sigma: float,
+) -> None:
     timestamps = np.arange(200) / 40
     pos = nel.AnalogSignalArray(
         np.repeat([0.25, 8.25], [100, 100]), timestamps=timestamps, fs=40
@@ -218,7 +224,7 @@ def test_count_smoothing_excludes_spikes_interpolated_into_unvisited_bins() -> N
         spikes,
         speed_thres=0,
         s_binsize=1,
-        tuning_curve_sigma=1,
+        tuning_curve_sigma=sigma,
         min_duration=0,
         minbgrate=0,
         smooth_mode="constant",
@@ -226,12 +232,136 @@ def test_count_smoothing_excludes_spikes_interpolated_into_unvisited_bins() -> N
     )
 
     assert spatial.st_run.n_events == 2
-    assert spatial.occupancy[4] == 0
-    counts = np.zeros_like(spatial.occupancy)
-    counts[0] = 1
-    smoothed_counts = gaussian_filter(counts, sigma=1, mode="constant")
-    smoothed_occupancy = gaussian_filter(spatial.occupancy, sigma=1, mode="constant")
+    pos_run = spatial.pos[spatial.run_epochs]
+    elapsed = timestamps[100] - timestamps[99]
+    occupancy = np.full(9, elapsed / 8)
+    occupancy[0] = timestamps[99] - pos_run.abscissa_vals[0] + 0.75 * elapsed / 8
+    occupancy[-1] = pos_run.abscissa_vals[-1] - timestamps[100] + 0.25 * elapsed / 8
+    np.testing.assert_allclose(spatial.occupancy, occupancy)
+    counts = np.zeros_like(occupancy)
+    counts[[0, 4]] = 1
+    smoothed_counts = gaussian_filter(counts, sigma=sigma, mode="constant")
+    smoothed_occupancy = gaussian_filter(occupancy, sigma=sigma, mode="constant")
     np.testing.assert_allclose(spatial.ratemap[0], smoothed_counts / smoothed_occupancy)
+
+
+def test_interpolated_dwell_does_not_bridge_tracking_gaps() -> None:
+    timestamps = np.r_[np.arange(10), np.arange(20, 30)] / 40
+    pos = nel.AnalogSignalArray(
+        np.repeat([0.25, 3.25], [10, 10]), timestamps=timestamps, fs=40
+    )
+    spikes = nel.SpikeTrainArray([timestamps[3], timestamps[-3]], fs=20000)
+    spatial = SpatialMap(
+        pos,
+        spikes,
+        speed_thres=0,
+        s_binsize=1,
+        tuning_curve_sigma=0,
+        min_duration=0,
+        smooth_before_division=True,
+    )
+    np.testing.assert_array_equal(spatial.occupancy[1:3], 0)
+    assert np.all(spatial.occupancy[[0, 3]] > 0)
+
+
+def test_interpolated_dwell_splits_at_distinct_crossings_on_each_axis() -> None:
+    timestamps = np.arange(6) / 40
+    pos = nel.AnalogSignalArray(
+        np.repeat(np.array([[1, 9], [5, 1]], dtype=np.uint16), 3, axis=1),
+        timestamps=timestamps,
+        fs=40,
+    )
+    spike = timestamps[2] + 0.5 / 40
+    spatial = SpatialMap(
+        pos,
+        nel.SpikeTrainArray([spike], fs=20000),
+        speed_thres=0,
+        s_binsize=4,
+        x_minmax=[0, 12],
+        y_minmax=[0, 8],
+        tuning_curve_sigma=0,
+        min_duration=0,
+        smooth_before_division=True,
+    )
+
+    expected = np.array([[0.125, 2.25], [0.5, 0], [2.125, 0]]) / 40
+    np.testing.assert_allclose(spatial.occupancy, expected)
+    rates = np.zeros_like(expected)
+    rates[1, 0] = 1 / expected[1, 0]
+    np.testing.assert_allclose(spatial.ratemap[0], rates)
+
+
+def test_interpolated_spike_at_bin_edge_follows_path_at_turn() -> None:
+    timestamps = np.arange(5) / 40
+    pos = nel.AnalogSignalArray(
+        [0.25, 0.25, 1, 0.25, 0.25], timestamps=timestamps, fs=40
+    )
+    spatial = SpatialMap(
+        pos,
+        nel.SpikeTrainArray([timestamps[2]], fs=20000),
+        x_minmax=[0, 2],
+        speed_thres=0,
+        s_binsize=1,
+        tuning_curve_sigma=0,
+        min_duration=0,
+        smooth_before_division=True,
+    )
+    np.testing.assert_allclose(spatial.occupancy, [0.1, 0])
+    np.testing.assert_allclose(spatial.ratemap[0], [10, 0])
+
+
+def test_interpolated_spike_at_corner_uses_a_traversed_bin() -> None:
+    timestamps = np.arange(4) / 32
+    pos = nel.AnalogSignalArray(
+        np.repeat([[0.1, 1.9], [0.2, 1.8]], 2, axis=1), timestamps=timestamps, fs=32
+    )
+    spatial = SpatialMap(
+        pos,
+        nel.SpikeTrainArray([(timestamps[1] + timestamps[2]) / 2], fs=20000),
+        speed_thres=0,
+        s_binsize=1,
+        tuning_curve_sigma=0,
+        min_duration=0,
+        smooth_before_division=True,
+    )
+    np.testing.assert_allclose(spatial.occupancy, np.eye(2) * 1.5 / 32)
+    np.testing.assert_allclose(spatial.ratemap[0], [[0, 0], [0, 32 / 1.5]])
+
+
+def test_interpolated_dwell_covers_union_of_overlapping_epochs() -> None:
+    timestamps = np.arange(80) / 40
+    pos = nel.AnalogSignalArray(
+        np.ones(80) * 0.25,
+        timestamps=timestamps,
+        fs=40,
+        support=nel.EpochArray([[0, timestamps[-1]], [0.3, 0.5]]),
+    )
+    spatial = SpatialMap(
+        pos,
+        nel.SpikeTrainArray([0.8], fs=20000),
+        speed_thres=0,
+        s_binsize=1,
+        tuning_curve_sigma=0,
+        min_duration=0,
+        smooth_before_division=True,
+    )
+    np.testing.assert_allclose(spatial.occupancy, [timestamps[-1]])
+    np.testing.assert_allclose(spatial.ratemap[0], [1 / timestamps[-1]])
+
+
+def test_interpolated_dwell_supports_empty_automatic_bins() -> None:
+    timestamps = np.arange(8) / 40
+    pos = nel.AnalogSignalArray(np.ones(8), timestamps=timestamps, fs=40)
+    spatial = SpatialMap(
+        pos,
+        nel.SpikeTrainArray([timestamps[2]], fs=20000),
+        speed_thres=0,
+        s_binsize=1,
+        tuning_curve_sigma=0,
+        smooth_before_division=True,
+    )
+    assert spatial.occupancy.size == 0
+    assert spatial.ratemap.shape == (1, 0)
 
 
 def test_remapping_a_spatial_map_pickled_before_count_smoothing() -> None:
