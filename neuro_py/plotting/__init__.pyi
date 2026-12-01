@@ -16,6 +16,8 @@ __all__ = (
     "AngleAnnotation",
     "paired_lines",
     "plot_2d_replay",
+    "plot_theta_sequence_linear",
+    "plot_theta_sequence_cheeseboard",
 )
 
 from .decorators import (
@@ -37,3 +39,4 @@ from .figure_helpers import (
     show_scaled,
 )
 from .replay import plot_2d_replay
+from .theta_sequences import plot_theta_sequence_cheeseboard, plot_theta_sequence_linear

@@ -33,6 +33,12 @@ __all__ = [
     "bottom_up_replay_detection",
     "explained_variance",
     "jump_distance",
+    "ThetaSequenceConfig",
+    "ThetaSequenceDecoder",
+    "ThetaPositionDecode",
+    "ThetaPopulationTriggers",
+    "ThetaSequenceResult",
+    "analyze_theta_sequences",
 ]
 
 from . import decoding
@@ -76,3 +82,11 @@ from .replay import (
 )
 from .similarity_index import similarity_index
 from .similaritymat import similaritymat
+from .theta_sequences import (
+    ThetaPopulationTriggers,
+    ThetaPositionDecode,
+    ThetaSequenceConfig,
+    ThetaSequenceDecoder,
+    ThetaSequenceResult,
+    analyze_theta_sequences,
+)

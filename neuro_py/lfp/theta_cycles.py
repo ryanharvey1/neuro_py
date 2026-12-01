@@ -263,7 +263,9 @@ def _detect_bycycle_features(
     return features
 
 
-def get_theta_channel(basepath: str, tag: str = "CA1so") -> Optional[int]:
+def get_theta_channel(
+    basepath: str, tag: str = "CA1so", *, preferred: int | None = None
+) -> Optional[int]:
     """
     Get the theta channel for the specified brain region. First looks in channel_tags, then in brain regions.
     If not found or all channels are bad, returns None.
@@ -274,6 +276,9 @@ def get_theta_channel(basepath: str, tag: str = "CA1so") -> Optional[int]:
         The base path for loading data.
     tag : str, optional
         The tag identifying the brain region. Default is "CA1so".
+    preferred : int, optional
+        If supplied, validate this zero-based channel against the tag or
+        brain region. Return None if it is unannotated or marked bad.
 
     Returns
     -------
@@ -281,47 +286,38 @@ def get_theta_channel(basepath: str, tag: str = "CA1so") -> Optional[int]:
         The index of the theta channel (0-based), or None if not found or all channels are bad.
     """
     brain_region = loading.load_brain_regions(basepath)
-    channel_tags = loading.load_channel_tags(basepath)
-    if not isinstance(brain_region, dict):
-        return None
-
-    # First, check in channel_tags
-    if tag in channel_tags:
-        ch = channel_tags[tag]["channels"] - 1  # correct for 0-based indexing
-        if isinstance(ch, (np.ndarray, list)) and len(ch) > 1:
-            print(
-                f"Multiple theta channels found for {tag} in {basepath}. Using the first one."
-            )
-            ch = ch[0]
-        return int(ch)
-
-    # Then try brain_region
-    if tag in brain_region:
-        print(
-            f"Input tag: {tag} not found in {basepath} channel_tags. Looking in brain regions."
-        )
-        region_chan = brain_region[tag]["channels"] - 1  # 0-based indexing
-
-        # Ensure iterable
-        if isinstance(region_chan, (int, np.integer)):
-            region_chan = np.array([region_chan])
-        else:
-            region_chan = np.asarray(region_chan)
-
-        bad_ch = channel_tags.get("Bad", {}).get("channels", [])
-        bad_ch = np.asarray(bad_ch)
-
-        for chan in region_chan:
-            if chan not in bad_ch:
-                print(
-                    f"Multiple theta channels found for {tag} in {basepath}. Using the first good one."
-                )
-                return int(chan)
-
-        print(f"Input tag: {tag} found in brain regions but all channels are bad.")
-        return None
-
-    print(f"Input tag: {tag} not found in {basepath} channel_tags or brain regions.")
+    try:
+        channel_tags = loading.load_channel_tags(basepath)
+    except (IndexError, KeyError):
+        channel_tags = {}
+    if not isinstance(channel_tags, dict):
+        channel_tags = {}
+    # Channel tags retain MATLAB's indexing. Brain-region channels have
+    # already been converted by load_brain_regions.
+    tagged = (
+        np.asarray(
+            channel_tags.get(tag, {}).get("channels", []), dtype=np.int64
+        ).ravel()
+        - 1
+    )
+    bad = (
+        np.asarray(
+            channel_tags.get("Bad", {}).get("channels", []), dtype=np.int64
+        ).ravel()
+        - 1
+    )
+    regional = (
+        brain_region.get(tag, {}).get("channels", [])
+        if isinstance(brain_region, dict)
+        else []
+    )
+    for channel in np.r_[tagged, np.asarray(regional, dtype=np.int64).ravel()]:
+        if (
+            channel >= 0
+            and channel not in bad
+            and (preferred is None or channel == preferred)
+        ):
+            return int(channel)
     return None
 
 

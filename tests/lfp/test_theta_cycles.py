@@ -1,6 +1,7 @@
 import numpy as np
+import pytest
 
-from neuro_py.lfp.theta_cycles import _detect_bycycle_features
+from neuro_py.lfp.theta_cycles import _detect_bycycle_features, get_theta_channel
 
 
 def test_native_theta_cycle_detector_returns_saved_feature_columns() -> None:
@@ -17,7 +18,9 @@ def test_native_theta_cycle_detector_returns_saved_feature_columns() -> None:
 
     features = _detect_bycycle_features(signal, fs, (6, 10), thresholds)
 
-    assert {"sample_peak", "sample_last_trough", "band_amp", "is_burst"}.issubset(features.columns)
+    assert {"sample_peak", "sample_last_trough", "band_amp", "is_burst"}.issubset(
+        features.columns
+    )
     assert features["sample_peak"].is_monotonic_increasing
     assert features["is_burst"].any()
 
@@ -53,3 +56,52 @@ def test_native_theta_cycle_detector_matches_bycycle_1_2_golden_features() -> No
         features["is_burst"].head(6).to_numpy(),
         [False, False, True, True, True, True],
     )
+
+
+def test_theta_channel_uses_zero_based_brain_regions_and_excludes_bad_channels(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from neuro_py.lfp.theta_cycles import loading
+
+    monkeypatch.setattr(
+        loading,
+        "load_brain_regions",
+        lambda _: {
+            "CA1so": {"channels": np.array([0, 2, 4], dtype=np.uint8)},
+            "CA1sp": {"channels": np.array([1], dtype=np.uint8)},
+        },
+    )
+    monkeypatch.setattr(
+        loading, "load_channel_tags", lambda _: {"Bad": {"channels": [3]}}
+    )
+
+    assert get_theta_channel("session") == 0
+    assert get_theta_channel("session", preferred=4) == 4
+    assert get_theta_channel("session", preferred=2) is None
+    assert get_theta_channel("session", preferred=1) is None
+
+
+def test_theta_channel_converts_matlab_tags_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from neuro_py.lfp.theta_cycles import loading
+
+    monkeypatch.setattr(loading, "load_brain_regions", lambda _: None)
+    monkeypatch.setattr(
+        loading, "load_channel_tags", lambda _: {"CA1so": {"channels": 1}}
+    )
+
+    assert get_theta_channel("session") == 0
+
+
+def test_theta_channel_falls_back_when_matlab_channel_tags_are_empty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from neuro_py.lfp.theta_cycles import loading
+
+    monkeypatch.setattr(
+        loading, "load_brain_regions", lambda _: {"CA1so": {"channels": 2}}
+    )
+    monkeypatch.setattr(loading, "load_channel_tags", lambda _: np.empty((0, 0)))
+
+    assert get_theta_channel("session", preferred=2) == 2
