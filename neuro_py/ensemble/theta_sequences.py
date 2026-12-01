@@ -647,7 +647,7 @@ def _make_cycle_table(intervals: _Float, dimension: int) -> pd.DataFrame:
 
 @dataclass
 class ThetaPositionDecode:
-    """Held-out posteriors and frame metadata from a continuous decode.
+    """Position posteriors and frame metadata from a continuous decode.
 
     `times`, `spike_count`, and `supported` match the shape of the input
     window arrays. `posterior` appends the spatial axes, in x[, y] order.
