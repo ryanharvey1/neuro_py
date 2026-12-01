@@ -394,12 +394,16 @@ def _fit_decoders(
     if not use.any():
         return (), {}
     dims = xy.shape[1]
-    low = np.floor(xy[use].min(axis=0) / width) * width
-    shape = tuple(np.floor((xy[use].max(axis=0) - low) / width).astype(int) + 1)
+    # Both endpoints contribute to interpolated dwell, including the last
+    # sample before a speed, route, fold, or tracking boundary.
+    positions = xy[use | np.r_[False, use[:-1]]]
+    low = np.floor(positions.min(axis=0) / width) * width
+    shape = tuple(np.floor((positions.max(axis=0) - low) / width).astype(int) + 1)
     axes = tuple(a + width * (np.arange(n) + 0.5) for a, n in zip(low, shape))
     edges = [a + width * np.arange(n + 1) for a, n in zip(low, shape)]
     coords = np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1).reshape(-1, dims)
     fold = blocks % config.n_folds
+    inferred_direction = dims == 1 and route_codes is None
     groups = (
         np.unique(route_codes[use])
         if route_codes is not None
@@ -418,21 +422,22 @@ def _fit_decoders(
         selected = use.copy()
         if route_codes is not None:
             selected &= route_codes == group
-        elif dims == 1:
+        elif inferred_direction:
             selected &= direction[:, 0] * group > 0
         for k in range(config.n_folds):
             training = selected & (fold != k) if cross_validate else selected
             runs = _runs(training)
             if not runs:
                 continue
-            # Each run indexes the starts of valid sample pairs. Include
-            # the final pair's right endpoint for position interpolation.
-            train_epochs = nel.EpochArray(
-                [(t[a], np.nextafter(t[b], np.inf)) for a, b in runs]
-            )
+            intervals = t[np.asarray(runs, dtype=np.int64)]
+            # Inferred directions can share an endpoint at a turn. Use
+            # half-open spike intervals to give that spike to one direction.
+            train_spikes = st[nel.EpochArray(intervals)] if inferred_direction else st
+            # Include the final pair's right endpoint for position interpolation.
+            intervals[:, 1] = np.nextafter(intervals[:, 1], np.inf)
             _, occupancy, ratemap = binner.create_nd_tuning_curve(
-                st_data=st,
-                pos_data=pos[train_epochs],
+                st_data=train_spikes,
+                pos_data=pos[nel.EpochArray(intervals)],
                 bin_edges=edges,
                 min_duration=config.map_min_occupancy_s,
                 tuning_curve_sigma=sigma,

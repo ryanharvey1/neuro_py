@@ -476,21 +476,35 @@ def test_lfp_skips_segments_shorter_than_filter_padding(linear_session: tuple) -
 def test_maps_interpolate_spikes_and_dwell_before_applying_minimum_dwell() -> None:
     t = np.array([0, 0.04, 0.08, 0.12])
     x = np.array([0, 10, 20, 30])
-    spikes = [[0.03], [], [0.07]]
+    spikes = [[0.03], [], [0.07], [0.11]]
     config = ThetaSequenceConfig(
         map_bin_cm=5, map_sigma_cm=0, speed_sigma_s=0, min_run_s=0
     )
     fitted = ThetaSequenceDecoder(t, x, spikes, config=config)
 
-    # Both spikes land at the centers of bins crossed between video samples.
+    # Spikes land at centers of bins crossed between video samples, including
+    # the last interpolated segment where the right endpoint extends the grid.
     peaks = fitted.place_field_peaks(0.06)
-    np.testing.assert_array_equal(peaks[[0, 2], 0], [7.5, 17.5])
-    assert peaks.shape == (3, 1)
+    np.testing.assert_array_equal(peaks[[0, 2, 3], 0], [7.5, 17.5, 27.5])
+    assert peaks.shape == (4, 1)
 
     stricter = ThetaSequenceDecoder(
         t, x, spikes, config=replace(config, map_min_occupancy_s=0.021)
     )
     assert np.isnan(stricter.place_field_peaks(0.06)).all()
+
+
+def test_spike_at_inferred_direction_change_trains_only_the_new_map() -> None:
+    t = np.arange(6) * 0.04
+    x = [0, 10, 20, 15, 0, -10]
+    config = ThetaSequenceConfig(
+        map_bin_cm=5, map_sigma_cm=0, speed_sigma_s=0, map_min_occupancy_s=0
+    )
+    fitted = ThetaSequenceDecoder(t, x, [[t[3]]], config=config)
+
+    # The positive-direction unit is silent, so its peak ties at the first bin.
+    assert fitted.place_field_peaks(t[1])[0, 0] == 2.5
+    assert fitted.place_field_peaks(t[3])[0, 0] == 12.5
 
 
 def test_external_linear_routes_choose_independent_maps_and_boundaries() -> None:
