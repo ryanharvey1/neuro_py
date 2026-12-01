@@ -38,7 +38,11 @@ jobs:
         run: |
           archive="$RUNNER_TEMP/wavpack-5.9.0.tar.xz"
           prefix="$RUNNER_TEMP/wavpack-tools"
-          curl --fail --location --retry 3 'https://github.com/dbry/WavPack/releases/download/5.9.0/wavpack-5.9.0.tar.xz' --output "$archive"
+          # The upstream site serves the same archive without a GitHub release redirect.
+          download_args=(--fail --location --retry 2 --retry-all-errors
+                         --connect-timeout 10 --max-time 60 --output "$archive")
+          curl "${download_args[@]}" 'https://www.wavpack.com/wavpack-5.9.0.tar.xz' ||
+            curl "${download_args[@]}" 'https://github.com/dbry/WavPack/releases/download/5.9.0/wavpack-5.9.0.tar.xz'
           # SHA-256 published by the official GitHub release asset metadata.
           python -c 'import hashlib, pathlib, sys; actual = hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest(); sys.exit(0 if actual == "b5291bc4e6d69ebbd3da3800c5bf4a70f19bb92679b23e09b3b612c1e648d1ff" else "WavPack download checksum mismatch")' "$archive"
           tar -xJf "$archive" -C "$RUNNER_TEMP"
