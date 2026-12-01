@@ -10,12 +10,32 @@ import numpy as np
 from joblib import Parallel, delayed
 from numpy.typing import NDArray
 from scipy.io import savemat
+from scipy.ndimage import gaussian_filter
 from scipy.spatial.distance import pdist
 from scipy.stats import binned_statistic_dd
 from typing_extensions import override
 
 from neuro_py.stats.stats import get_significant_events
 from neuro_py.tuning import fields
+
+
+def _spike_counts_to_rates(
+    counts: NDArray[np.float64],
+    occupancy: NDArray[Any],
+    sigma_bins: NDArray[Any] | None,
+    mode: str,
+) -> None:
+    if sigma_bins is not None and np.any(sigma_bins > 0):
+        sigma = tuple(sigma_bins)
+        # Interpolated spikes can land in bins without observed dwell time.
+        # Keep counts and occupancy on the same support before smoothing.
+        counts[:, occupancy == 0] = 0
+        occupancy = gaussian_filter(occupancy, sigma=sigma, mode=mode)
+        # The leading axis indexes units, which must remain independent.
+        gaussian_filter(counts, sigma=(0, *sigma), mode=mode, output=counts)
+        counts[:, occupancy == 0] = 0
+
+    np.divide(counts, occupancy, where=occupancy != 0, out=counts)
 
 
 class NDimensionalBinner:
@@ -41,6 +61,7 @@ class NDimensionalBinner:
             Union[int, float, List[Union[int, float]], NDArray[Any]]
         ] = None,
         smooth_mode: str = "reflect",
+        smooth_before_division: bool = False,
     ) -> tuple[Any, NDArray[Any], NDArray[Any]]:
         """
         Create an N-dimensional tuning curve from spike and position data.
@@ -62,6 +83,11 @@ class NDimensionalBinner:
             or an array/list with sigma values for each dimension. Default is None (no smoothing).
         smooth_mode : str, optional
             Smoothing mode. Default is "reflect".
+        smooth_before_division : bool, optional
+            For spike trains, smooth spike counts and occupancy separately before
+            dividing to obtain firing rates. Only counts in bins with observed
+            dwell time contribute. Use raw occupancy for the minimum duration
+            and returned occupancy. Default is False.
 
         Notes
         -----
@@ -85,8 +111,29 @@ class NDimensionalBinner:
         # Compute occupancy
         occupancy = self._compute_occupancy_nd(pos_data, bin_edges)
 
+        sigma_array = None
+        if tuning_curve_sigma is not None:
+            sigma_array = np.asarray(tuning_curve_sigma)
+            if sigma_array.ndim != 0 and len(sigma_array) != n_dims:
+                raise ValueError(
+                    f"Length of tuning_curve_sigma array ({len(sigma_array)}) must match "
+                    f"number of dimensions ({n_dims})"
+                )
+
+        smooth_spikes = smooth_before_division and isinstance(
+            st_data, nel.core._eventarray.SpikeTrainArray
+        )
+        sigma_bins = None
+        if smooth_spikes and sigma_array is not None and np.any(sigma_array > 0):
+            bin_widths = np.array(
+                [(edges[-1] - edges[0]) / (len(edges) - 1) for edges in bin_edges]
+            )
+            sigma_bins = sigma_array / bin_widths
+
         # Compute ratemap
-        ratemap = self._compute_ratemap_nd(st_data, pos_data, occupancy, bin_edges)
+        ratemap = self._compute_ratemap_nd(
+            st_data, pos_data, occupancy, bin_edges, sigma_bins, smooth_mode
+        )
 
         # Apply minimum background firing rate (before minimum duration check)
         ratemap[ratemap < minbgrate] = minbgrate
@@ -122,25 +169,14 @@ class NDimensionalBinner:
         tc._occupancy = occupancy
 
         # Apply smoothing if requested
-        if tuning_curve_sigma is not None:
-            # Handle array or scalar sigma values
-            if np.isscalar(tuning_curve_sigma):
-                # Single value: use for all dimensions
-                scalar_sigma: Any = tuning_curve_sigma
-                if scalar_sigma > 0 and hasattr(tc, "smooth"):
-                    tc.smooth(sigma=scalar_sigma, inplace=True, mode=smooth_mode)
-            else:
-                # Array/list: convert to numpy array
-                sigma_array = np.asarray(tuning_curve_sigma)
-                if len(sigma_array) != n_dims:
-                    raise ValueError(
-                        f"Length of tuning_curve_sigma array ({len(sigma_array)}) must match "
-                        f"number of dimensions ({n_dims})"
-                    )
-
-                # Check if any sigma values are positive and smooth if so
-                if np.any(sigma_array > 0) and hasattr(tc, "smooth"):
-                    tc.smooth(sigma=sigma_array, inplace=True, mode=smooth_mode)
+        if (
+            not smooth_spikes
+            and sigma_array is not None
+            and np.any(sigma_array > 0)
+            and hasattr(tc, "smooth")
+        ):
+            sigma = sigma_array.item() if sigma_array.ndim == 0 else sigma_array
+            tc.smooth(sigma=sigma, inplace=True, mode=smooth_mode)
 
         return tc, occupancy, ratemap
 
@@ -189,6 +225,8 @@ class NDimensionalBinner:
         pos_data: Union[nel.AnalogSignalArray, nel.PositionArray],
         occupancy: NDArray[Any],
         bin_edges: List[NDArray[Any]],
+        sigma_bins: NDArray[Any] | None,
+        smooth_mode: str,
     ) -> NDArray[Any]:
         """
         Compute N-dimensional ratemap.
@@ -203,6 +241,10 @@ class NDimensionalBinner:
             Occupancy array.
         bin_edges : List[np.ndarray]
             Bin edges for each dimension.
+        sigma_bins : np.ndarray or None
+            Gaussian widths in bins for smoothing spike counts and occupancy.
+        smooth_mode : str
+            Boundary mode for Gaussian smoothing.
 
         Notes
         -----
@@ -295,11 +337,7 @@ class NDimensionalBinner:
         # Normalize by occupancy only for spike-train (counts -> rates).
         # Analog signals were binned as means already and should not be divided.
         if isinstance(st_data, nel.core._eventarray.SpikeTrainArray):
-            # Handle division by zero using broadcasting (avoids memory-intensive tiling)
-            occupancy_expanded = np.expand_dims(occupancy, 0)  # Add unit dimension
-            np.divide(
-                ratemap, occupancy_expanded, where=occupancy_expanded != 0, out=ratemap
-            )
+            _spike_counts_to_rates(ratemap, occupancy, sigma_bins, smooth_mode)
 
         # Remove NaNs and infs
         bad_idx = np.isnan(ratemap) | np.isinf(ratemap)
@@ -363,6 +401,13 @@ class SpatialMap(NDimensionalBinner):
         Extra smoothing sigma to apply before field detection. Default is 2.
     max_gap : float, optional
         Maximum gap size (in seconds) to interpolate over. Default is 0.1.
+    smooth_before_division : bool, optional
+        If True, smooth spike counts and occupancy separately before dividing
+        to obtain firing rates. This weights the smoothed rates by time spent
+        in neighboring bins. Only counts in bins with observed dwell time
+        contribute. The reported occupancy and `min_duration` use raw
+        occupancy. Continuous signals keep their usual smoothing.
+        Default is False, which smooths firing rates after division.
 
     Attributes
     ----------
@@ -411,6 +456,9 @@ class SpatialMap(NDimensionalBinner):
     <TuningCurve2D at 0x21ea37a9110> with shape (10, 7, 7)
     """
 
+    # Maps serialized before this option was added use the default on remapping.
+    smooth_before_division: bool = False
+
     def __init__(
         self,
         pos: Union[nel.AnalogSignalArray, nel.PositionArray],
@@ -437,6 +485,7 @@ class SpatialMap(NDimensionalBinner):
         place_field_min_peak: Union[int, float] = 3,
         place_field_sigma: Union[int, float] = 2,
         max_gap: float = 0.1,
+        smooth_before_division: bool = False,
     ) -> None:
         # Initialize the parent class
         super().__init__()
@@ -447,6 +496,7 @@ class SpatialMap(NDimensionalBinner):
         self.dir_epoch = dir_epoch
         self.speed_thres = speed_thres
         self.smooth_mode = smooth_mode
+        self.smooth_before_division = smooth_before_division
         self.min_duration = min_duration
         self.minbgrate = minbgrate
         self.n_shuff = n_shuff
@@ -697,6 +747,7 @@ class SpatialMap(NDimensionalBinner):
                 minbgrate=self.minbgrate,
                 tuning_curve_sigma=self.tuning_curve_sigma_array,
                 smooth_mode=self.smooth_mode,
+                smooth_before_division=self.smooth_before_division,
             )
             return tc, st_run
 
@@ -725,7 +776,10 @@ class SpatialMap(NDimensionalBinner):
 
         tc._occupancy = occupancy
 
-        if self.tuning_curve_sigma is not None:
+        if self.tuning_curve_sigma is not None and not (
+            self.smooth_before_division
+            and isinstance(st_run, nel.core._eventarray.SpikeTrainArray)
+        ):
             if self.tuning_curve_sigma > 0:
                 tc.smooth(
                     sigma=self.tuning_curve_sigma, inplace=True, mode=self.smooth_mode
@@ -817,7 +871,12 @@ class SpatialMap(NDimensionalBinner):
 
         # divide by occupancy only for spike-train (counts -> rates).
         if isinstance(st_run, nel.core._eventarray.SpikeTrainArray):
-            np.divide(ratemap, occupancy, where=occupancy != 0, out=ratemap)
+            sigma_bins = None
+            if self.smooth_before_division:
+                sigma_bins = (
+                    self.tuning_curve_sigma_array[:1] / self.s_binsize_array[:1]
+                )
+            _spike_counts_to_rates(ratemap, occupancy, sigma_bins, self.smooth_mode)
 
         # remove nans and infs
         bad_idx = np.isnan(ratemap) | np.isinf(ratemap)
@@ -883,6 +942,7 @@ class SpatialMap(NDimensionalBinner):
                 minbgrate=self.minbgrate,
                 tuning_curve_sigma=self.tuning_curve_sigma_array,
                 smooth_mode=self.smooth_mode,
+                smooth_before_division=self.smooth_before_division,
             )
             return tc, st_run
 
@@ -917,7 +977,10 @@ class SpatialMap(NDimensionalBinner):
         )
         tc._occupancy = occupancy
 
-        if self.tuning_curve_sigma is not None:
+        if self.tuning_curve_sigma is not None and not (
+            self.smooth_before_division
+            and isinstance(st_run, nel.core._eventarray.SpikeTrainArray)
+        ):
             if self.tuning_curve_sigma > 0:
                 tc.smooth(
                     sigma=self.tuning_curve_sigma, inplace=True, mode=self.smooth_mode
@@ -1010,7 +1073,12 @@ class SpatialMap(NDimensionalBinner):
 
         # divide by occupancy only for spike-train (counts -> rates).
         if isinstance(st_run, nel.core._eventarray.SpikeTrainArray):
-            np.divide(ratemap, occupancy, where=occupancy != 0, out=ratemap)
+            sigma_bins = None
+            if self.smooth_before_division:
+                sigma_bins = (
+                    self.tuning_curve_sigma_array[:2] / self.s_binsize_array[:2]
+                )
+            _spike_counts_to_rates(ratemap, occupancy, sigma_bins, self.smooth_mode)
 
         bad_idx = np.isnan(ratemap) | np.isinf(ratemap)
         ratemap[bad_idx] = 0
@@ -1073,6 +1141,7 @@ class SpatialMap(NDimensionalBinner):
             minbgrate=self.minbgrate,
             tuning_curve_sigma=self.tuning_curve_sigma_array,
             smooth_mode=self.smooth_mode,
+            smooth_before_division=self.smooth_before_division,
         )
 
         return tc, st_run
