@@ -41,10 +41,14 @@ jobs:
           # The upstream site serves the same archive without a GitHub release redirect.
           download_args=(--fail --location --retry 2 --retry-all-errors
                          --connect-timeout 10 --max-time 60 --output "$archive")
-          curl "${download_args[@]}" 'https://www.wavpack.com/wavpack-5.9.0.tar.xz' ||
-            curl "${download_args[@]}" 'https://github.com/dbry/WavPack/releases/download/5.9.0/wavpack-5.9.0.tar.xz'
-          # SHA-256 published by the official GitHub release asset metadata.
-          python -c 'import hashlib, pathlib, sys; actual = hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest(); sys.exit(0 if actual == "b5291bc4e6d69ebbd3da3800c5bf4a70f19bb92679b23e09b3b612c1e648d1ff" else "WavPack download checksum mismatch")' "$archive"
+          download_archive() {
+            curl "${download_args[@]}" "$1" &&
+              # SHA-256 published by the official GitHub release asset metadata.
+              python -c 'import hashlib, pathlib, sys; actual = hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest(); sys.exit(0 if actual == "b5291bc4e6d69ebbd3da3800c5bf4a70f19bb92679b23e09b3b612c1e648d1ff" else "WavPack download checksum mismatch")' "$archive"
+          }
+          nonce="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$RANDOM"
+          download_archive 'https://www.wavpack.com/wavpack-5.9.0.tar.xz' ||
+            download_archive "https://github.com/dbry/WavPack/releases/download/5.9.0/wavpack-5.9.0.tar.xz?download_nonce=$nonce"
           tar -xJf "$archive" -C "$RUNNER_TEMP"
           cd "$RUNNER_TEMP/wavpack-5.9.0"
           ./configure --prefix="$prefix" --disable-shared --disable-dependency-tracking
@@ -58,11 +62,28 @@ jobs:
         run: |
           $archive = Join-Path $env:RUNNER_TEMP 'wavpack-5.9.0-x64.zip'
           $destination = Join-Path $env:RUNNER_TEMP 'wavpack-5.9.0'
-          Invoke-WebRequest -Uri 'https://github.com/dbry/WavPack/releases/download/5.9.0/wavpack-5.9.0-x64.zip' -OutFile $archive
           # SHA-256 published by the official GitHub release asset metadata.
           $expected = 'ad5e94bcde6f4edfc859210d98f144f225805a391c633c68f6dbb15a9e52570e'
-          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected) {
-            throw 'WavPack download checksum mismatch'
+          $releaseUrl = 'https://github.com/dbry/WavPack/releases/download/5.9.0/wavpack-5.9.0-x64.zip'
+          $assetUrl = 'https://api.github.com/repos/dbry/WavPack/releases/assets/342148996'
+          $downloaded = $false
+          foreach ($url in @($releaseUrl, $assetUrl, $releaseUrl)) {
+            # Give each request a fresh cache key to avoid expired signed redirects.
+            $requestUri = '{0}?download_nonce={1}' -f $url, [guid]::NewGuid().ToString('N')
+            try {
+              Invoke-WebRequest -Uri $requestUri -Headers @{ Accept = 'application/octet-stream' } -TimeoutSec 40 -OutFile $archive
+              if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected) {
+                Write-Warning "WavPack download checksum mismatch from $url"
+                continue
+              }
+              $downloaded = $true
+              break
+            } catch {
+              Write-Warning "WavPack download failed from $url"
+            }
+          }
+          if (-not $downloaded) {
+            throw 'Could not download the WavPack 5.9.0 Windows archive after three attempts'
           }
           Expand-Archive -LiteralPath $archive -DestinationPath $destination
           $destination | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
