@@ -37,12 +37,10 @@ def _flat_spatial_bins(
     return flat
 
 
-def _interpolated_spike_map(
+def _interpolated_spike_counts(
     st: nel.SpikeTrainArray,
     pos: Union[nel.AnalogSignalArray, nel.PositionArray],
     bin_edges: List[NDArray[Any]],
-    sigma: NDArray[Any] | None,
-    mode: str,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """Bin dwell times and spikes along the same piecewise-linear path."""
     shape = tuple(len(edges) - 1 for edges in bin_edges)
@@ -144,15 +142,27 @@ def _interpolated_spike_map(
                 spike_bins[spike_bins >= 0], minlength=occupancy.size
             ).reshape(shape)
 
+    return occupancy, counts
+
+
+def _spike_counts_to_rates(
+    counts: NDArray[np.float64],
+    occupancy: NDArray[np.float64],
+    bin_edges: List[NDArray[Any]],
+    sigma: NDArray[Any] | None,
+    mode: str,
+) -> None:
     denominator = occupancy
-    if sigma is not None and np.any(sigma > 0):
+    if occupancy.size and sigma is not None and np.any(sigma > 0):
+        # A spike can interpolate into a bin with no sampled dwell. Skip
+        # such counts so they do not spread into bins with measured dwell.
+        counts[:, occupancy == 0] = 0
         bin_widths = [(edges[-1] - edges[0]) / (len(edges) - 1) for edges in bin_edges]
         sigma_bins = tuple(sigma / bin_widths)
         denominator = gaussian_filter(occupancy, sigma=sigma_bins, mode=mode)
         gaussian_filter(counts, sigma=(0, *sigma_bins), mode=mode, output=counts)
         counts[:, denominator == 0] = 0
-    np.divide(counts, denominator, where=denominator > 0, out=counts)
-    return occupancy, counts
+    np.divide(counts, denominator, where=denominator != 0, out=counts)
 
 
 class NDimensionalBinner:
@@ -179,6 +189,7 @@ class NDimensionalBinner:
         ] = None,
         smooth_mode: str = "reflect",
         smooth_before_division: bool = False,
+        interpolate_dwell: bool = False,
     ) -> tuple[Any, NDArray[Any], NDArray[Any]]:
         """
         Create an N-dimensional tuning curve from spike and position data.
@@ -202,9 +213,12 @@ class NDimensionalBinner:
             Smoothing mode. Default is "reflect".
         smooth_before_division : bool, optional
             For spike trains, smooth spike counts and occupancy separately before
-            dividing to obtain firing rates. Estimate occupancy from the same
-            linear path as spike positions. Use unsmoothed dwell time for the
-            minimum duration and returned occupancy. Default is False.
+            dividing to obtain firing rates. Default is False.
+        interpolate_dwell : bool, optional
+            For spike trains, allocate dwell time and spikes along the same
+            linear path between position samples. By default, estimate occupancy
+            by binning the position samples. The returned occupancy and minimum
+            duration use unsmoothed dwell time for either estimate.
 
         Notes
         -----
@@ -235,13 +249,18 @@ class NDimensionalBinner:
                 )
 
         smooth_spikes = False
-        if smooth_before_division and isinstance(
+        if (smooth_before_division or interpolate_dwell) and isinstance(
             st_data, nel.core._eventarray.SpikeTrainArray
         ):
-            occupancy, ratemap = _interpolated_spike_map(
-                st_data, pos_data, bin_edges, sigma_array, smooth_mode
+            occupancy, ratemap = self._compute_spike_map(
+                st_data,
+                pos_data,
+                bin_edges,
+                interpolate_dwell,
+                sigma_array if smooth_before_division else None,
+                smooth_mode,
             )
-            smooth_spikes = True
+            smooth_spikes = smooth_before_division
         else:
             occupancy = self._compute_occupancy_nd(pos_data, bin_edges)
             ratemap = self._compute_ratemap_nd(st_data, pos_data, occupancy, bin_edges)
@@ -330,12 +349,35 @@ class NDimensionalBinner:
 
         return occupancy / pos_data.fs
 
+    def _compute_spike_map(
+        self,
+        st_data: nel.SpikeTrainArray,
+        pos_data: Union[nel.AnalogSignalArray, nel.PositionArray],
+        bin_edges: List[NDArray[Any]],
+        interpolate_dwell: bool,
+        sigma: NDArray[Any] | None,
+        mode: str,
+    ) -> tuple[NDArray[Any], NDArray[Any]]:
+        if interpolate_dwell:
+            occupancy, ratemap = _interpolated_spike_counts(
+                st_data, pos_data, bin_edges
+            )
+            _spike_counts_to_rates(ratemap, occupancy, bin_edges, sigma, mode)
+        else:
+            occupancy = self._compute_occupancy_nd(pos_data, bin_edges)
+            ratemap = self._compute_ratemap_nd(
+                st_data, pos_data, occupancy, bin_edges, sigma, mode
+            )
+        return occupancy, ratemap
+
     def _compute_ratemap_nd(
         self,
         st_data: Union[nel.SpikeTrainArray, nel.AnalogSignalArray],
         pos_data: Union[nel.AnalogSignalArray, nel.PositionArray],
         occupancy: NDArray[Any],
         bin_edges: List[NDArray[Any]],
+        sigma: NDArray[Any] | None = None,
+        mode: str = "reflect",
     ) -> NDArray[Any]:
         """
         Compute N-dimensional ratemap.
@@ -350,6 +392,10 @@ class NDimensionalBinner:
             Occupancy array.
         bin_edges : List[np.ndarray]
             Bin edges for each dimension.
+        sigma : np.ndarray or None, optional
+            Gaussian widths in position units for smoothing before division.
+        mode : str, optional
+            Boundary mode for Gaussian smoothing.
 
         Notes
         -----
@@ -442,7 +488,7 @@ class NDimensionalBinner:
         # Normalize by occupancy only for spike-train (counts -> rates).
         # Analog signals were binned as means already and should not be divided.
         if isinstance(st_data, nel.core._eventarray.SpikeTrainArray):
-            np.divide(ratemap, occupancy, where=occupancy != 0, out=ratemap)
+            _spike_counts_to_rates(ratemap, occupancy, bin_edges, sigma, mode)
 
         # Remove NaNs and infs
         bad_idx = np.isnan(ratemap) | np.isinf(ratemap)
@@ -508,11 +554,14 @@ class SpatialMap(NDimensionalBinner):
         Maximum gap size (in seconds) to interpolate over. Default is 0.1.
     smooth_before_division : bool, optional
         If True, smooth spike counts and occupancy separately before dividing
-        to obtain firing rates. Estimate dwell time along the same linear
-        path used for spike positions within each running epoch. The reported
-        occupancy and `min_duration` use the unsmoothed dwell time.
-        Continuous signals keep their usual smoothing.
+        to obtain firing rates. Continuous signals keep their usual smoothing.
         Default is False, which smooths firing rates after division.
+    interpolate_dwell : bool, optional
+        For spike trains, estimate dwell time and place spikes along the same
+        linear path between position samples in each running epoch. Default
+        is False, which estimates occupancy by binning position samples.
+        The reported occupancy and `min_duration` use unsmoothed dwell time
+        in both cases.
 
     Attributes
     ----------
@@ -561,8 +610,9 @@ class SpatialMap(NDimensionalBinner):
     <TuningCurve2D at 0x21ea37a9110> with shape (10, 7, 7)
     """
 
-    # Maps serialized before this option was added use the default on remapping.
+    # Older serialized maps use these defaults on remapping.
     smooth_before_division: bool = False
+    interpolate_dwell: bool = False
 
     def __init__(
         self,
@@ -591,6 +641,7 @@ class SpatialMap(NDimensionalBinner):
         place_field_sigma: Union[int, float] = 2,
         max_gap: float = 0.1,
         smooth_before_division: bool = False,
+        interpolate_dwell: bool = False,
     ) -> None:
         # Initialize the parent class
         super().__init__()
@@ -602,6 +653,7 @@ class SpatialMap(NDimensionalBinner):
         self.speed_thres = speed_thres
         self.smooth_mode = smooth_mode
         self.smooth_before_division = smooth_before_division
+        self.interpolate_dwell = interpolate_dwell
         self.min_duration = min_duration
         self.minbgrate = minbgrate
         self.n_shuff = n_shuff
@@ -853,21 +905,23 @@ class SpatialMap(NDimensionalBinner):
                 tuning_curve_sigma=self.tuning_curve_sigma_array,
                 smooth_mode=self.smooth_mode,
                 smooth_before_division=self.smooth_before_division,
+                interpolate_dwell=self.interpolate_dwell,
             )
             return tc, st_run
 
         smooth_spikes = False
-        if self.smooth_before_division and isinstance(
+        if (self.smooth_before_division or self.interpolate_dwell) and isinstance(
             st_run, nel.core._eventarray.SpikeTrainArray
         ):
-            occupancy, ratemap = _interpolated_spike_map(
+            occupancy, ratemap = self._compute_spike_map(
                 st_run,
                 pos_run,
                 [self.x_edges],
-                self.tuning_curve_sigma_array,
+                self.interpolate_dwell,
+                self.tuning_curve_sigma_array if self.smooth_before_division else None,
                 self.smooth_mode,
             )
-            smooth_spikes = True
+            smooth_spikes = self.smooth_before_division
         else:
             occupancy = self.compute_occupancy_1d(pos_run)
             ratemap = self.compute_ratemap_1d(st_run, pos_run, occupancy)
@@ -1049,6 +1103,7 @@ class SpatialMap(NDimensionalBinner):
                 tuning_curve_sigma=self.tuning_curve_sigma_array,
                 smooth_mode=self.smooth_mode,
                 smooth_before_division=self.smooth_before_division,
+                interpolate_dwell=self.interpolate_dwell,
             )
             return tc, st_run
 
@@ -1057,17 +1112,18 @@ class SpatialMap(NDimensionalBinner):
         ext_nx, ext_ny = len(self.x_edges) - 1, len(self.y_edges) - 1
 
         smooth_spikes = False
-        if self.smooth_before_division and isinstance(
+        if (self.smooth_before_division or self.interpolate_dwell) and isinstance(
             st_run, nel.core._eventarray.SpikeTrainArray
         ):
-            occupancy, ratemap = _interpolated_spike_map(
+            occupancy, ratemap = self._compute_spike_map(
                 st_run,
                 pos_run,
                 [self.x_edges, self.y_edges],
-                self.tuning_curve_sigma_array,
+                self.interpolate_dwell,
+                self.tuning_curve_sigma_array if self.smooth_before_division else None,
                 self.smooth_mode,
             )
-            smooth_spikes = True
+            smooth_spikes = self.smooth_before_division
         else:
             occupancy = self.compute_occupancy_2d(pos_run)
             ratemap = self.compute_ratemap_2d(st_run, pos_run, occupancy)
@@ -1250,6 +1306,7 @@ class SpatialMap(NDimensionalBinner):
             tuning_curve_sigma=self.tuning_curve_sigma_array,
             smooth_mode=self.smooth_mode,
             smooth_before_division=self.smooth_before_division,
+            interpolate_dwell=self.interpolate_dwell,
         )
 
         return tc, st_run
