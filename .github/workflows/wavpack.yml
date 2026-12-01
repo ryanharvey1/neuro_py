@@ -58,7 +58,23 @@ jobs:
         run: |
           $archive = Join-Path $env:RUNNER_TEMP 'wavpack-5.9.0-x64.zip'
           $destination = Join-Path $env:RUNNER_TEMP 'wavpack-5.9.0'
-          Invoke-WebRequest -Uri 'https://github.com/dbry/WavPack/releases/download/5.9.0/wavpack-5.9.0-x64.zip' -OutFile $archive
+          $releaseUrl = 'https://github.com/dbry/WavPack/releases/download/5.9.0/wavpack-5.9.0-x64.zip'
+          $assetUrl = 'https://api.github.com/repos/dbry/WavPack/releases/assets/342148996'
+          $downloaded = $false
+          foreach ($url in @($releaseUrl, $assetUrl, $releaseUrl)) {
+            # Give each request a fresh cache key to avoid expired signed redirects.
+            $requestUri = '{0}?download_nonce={1}' -f $url, [guid]::NewGuid().ToString('N')
+            try {
+              Invoke-WebRequest -Uri $requestUri -Headers @{ Accept = 'application/octet-stream' } -TimeoutSec 40 -OutFile $archive
+              $downloaded = $true
+              break
+            } catch {
+              Write-Warning "WavPack download failed from $url"
+            }
+          }
+          if (-not $downloaded) {
+            throw 'Could not download the WavPack 5.9.0 Windows archive after three attempts'
+          }
           # SHA-256 published by the official GitHub release asset metadata.
           $expected = 'ad5e94bcde6f4edfc859210d98f144f225805a391c633c68f6dbb15a9e52570e'
           if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected) {
