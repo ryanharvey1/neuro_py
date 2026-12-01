@@ -184,6 +184,36 @@ def test_triggered_average_preserves_mass_across_neighboring_cycles(
     np.testing.assert_allclose(ahead.sum(axis=1), 1)
 
 
+def test_trial_average_requires_entire_context_in_one_trial() -> None:
+    config = ThetaSequenceConfig()
+    t = np.arange(0, 4, 0.01)
+    xy = np.column_stack((t * 25, t * 4))
+    spikes = [t[20::3], t[40::2], t[55::4]]
+    decoder = ThetaSequenceDecoder(t, xy, spikes, config=config)
+    cycles = np.array([[1.0, 1.1], [2.0, 2.1], [3.0, 3.1]])
+    edges = np.arange(-74, 75, 4, dtype=float)
+    time, count, average = _cycle_time_average(
+        decoder,
+        cycles,
+        config,
+        edges,
+        spikes,
+        trial_intervals=[[0.8, 1.3], [1.8, 2.1], [2.1, 2.4]],
+    )
+    expected_time, expected_count, expected = _cycle_time_average(
+        decoder, cycles[:1], config, edges, spikes
+    )
+    np.testing.assert_array_equal(time, expected_time)
+    assert count == expected_count == 1
+    for actual, wanted in zip(average, expected):
+        np.testing.assert_array_equal(actual, wanted)
+
+    with pytest.raises(ValueError, match="full context inside a trial"):
+        _cycle_time_average(
+            decoder, cycles, config, edges, spikes, trial_intervals=[[1.0, 1.1]]
+        )
+
+
 def test_triggered_average_requires_full_running_context() -> None:
     config = ThetaSequenceConfig()
     t = np.arange(0, 4, 0.01)

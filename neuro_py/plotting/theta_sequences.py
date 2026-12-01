@@ -18,7 +18,11 @@ from scipy.signal import butter, sosfiltfilt
 from scipy.spatial.distance import cdist
 
 from neuro_py.ensemble import ThetaSequenceConfig, ThetaSequenceDecoder
-from neuro_py.ensemble.theta_sequences import _pooled_firing, _regular_theta_trace
+from neuro_py.ensemble.theta_sequences import (
+    _intervals,
+    _pooled_firing,
+    _regular_theta_trace,
+)
 from neuro_py.io.loading import load_extracellular_metadata, loadLFP
 from neuro_py.lfp import get_theta_channel
 from neuro_py.plotting.replay import plot_2d_replay
@@ -87,13 +91,17 @@ def _plot_triggered_average(
     *,
     distinct_anchor: bool,
     cmap: str,
+    trial_only: bool = False,
 ) -> None:
     """Draw the same travel-aligned summary for either spatial decoder."""
     ahead, rate, error = average
     firing_ax, error_ax, position_ax = axes
-    firing_ax.set_title(
-        f"CA1so-triggered average · {n_cycles:,} cycles", loc="left", fontweight="bold"
+    label = (
+        "CA1so-triggered average\nDuring trials"
+        if trial_only
+        else "CA1so-triggered average"
     )
+    firing_ax.set_title(f"{label} · {n_cycles:,} cycles", loc="left", fontweight="bold")
     firing_ax.plot(time_ms, rate, color="#1c2332")
     firing_ax.set_ylabel(
         "Reference firing rate\n(Hz per unit)"
@@ -755,6 +763,8 @@ def _cycle_time_average(
     config: ThetaSequenceConfig,
     edges: _Float,
     firing_units: Sequence[_Float],
+    *,
+    trial_intervals: ArrayLike | None = None,
 ) -> tuple[_Float, int, tuple[_Float, _Float, _Float]]:
     """Average continuous decode windows around cycle starts in travel coordinates."""
     if not len(cycles):
@@ -762,6 +772,21 @@ def _cycle_time_average(
     if not decoder.spatial_axes:
         raise _NoAverageCycles("No fitted spatial maps")
     time_ms, starts, stops = _time_windows(cycles, config)
+    if trial_intervals is not None:
+        trials = _intervals(trial_intervals, "trial_intervals")
+        if not len(trials):
+            raise _NoAverageCycles(
+                "No trial intervals supplied for the triggered average"
+            )
+        context_start = np.minimum(cycles[:, 0], starts[:, 0])
+        context_stop = np.maximum(cycles[:, 1], stops[:, -1])
+        trial = np.searchsorted(trials[:, 0], context_start, side="right") - 1
+        inside = (trial >= 0) & (context_stop <= trials[trial, 1])
+        if not inside.any():
+            raise _NoAverageCycles(
+                "No scorable cycles with full context inside a trial"
+            )
+        cycles, starts, stops = cycles[inside], starts[inside], stops[inside]
     n_time, n_grid = len(time_ms), len(edges) - 1
     dimensions = len(decoder.spatial_axes)
     ahead = np.zeros((n_time, n_grid))
@@ -963,6 +988,7 @@ def plot_theta_sequence_cheeseboard(
     epoch_name: str,
     anchor_spike_times: Sequence[_Float] | None = None,
     example_cycle_ids: Sequence[int] | None = None,
+    trial_intervals: ArrayLike | None = None,
     export_pdf: bool = False,
     cmap: str = "magma",
 ) -> tuple[Figure, Figure] | None:
@@ -995,6 +1021,12 @@ def plot_theta_sequence_cheeseboard(
     example_cycle_ids : sequence of int, optional
         Consecutive saved cycle IDs for the continuous example. The default
         selects an excerpt by 2D ordering score.
+    trial_intervals : array_like, shape (n_trials, 2), optional
+        Sorted, nonoverlapping trial start and stop times on the recording
+        clock. To contribute to the triggered average, a saved cycle and its
+        full plotted context must fit within one trial. The decoder still
+        fits all eligible running data. Continuous examples are selected as
+        usual. If omitted, average all scorable cycles with supported context.
     export_pdf : bool, optional
         Save PDFs alongside the PNG figures.
     cmap : str, optional
@@ -1030,6 +1062,16 @@ def plot_theta_sequence_cheeseboard(
                 "example_cycle_ids must identify consecutive running theta cycles"
             )
     times = example[["start", "stop"]].to_numpy()
+    edges = np.arange(-74, 75, 4, dtype=np.float64)
+    firing_units = spikes if anchor_spike_times is None else anchor_spike_times
+    time_ms, n_cycles, average = _cycle_time_average(
+        decoder,
+        cycles[scores.loc[scores.scorable, "cycle_id"].to_numpy(dtype=int)],
+        config,
+        edges,
+        firing_units,
+        trial_intervals=trial_intervals,
+    )
     continuous = _plot_board_continuous(
         basepath,
         t,
@@ -1045,15 +1087,6 @@ def plot_theta_sequence_cheeseboard(
         flush=True,
     )
 
-    edges = np.arange(-74, 75, 4, dtype=np.float64)
-    firing_units = spikes if anchor_spike_times is None else anchor_spike_times
-    time_ms, n_cycles, average = _cycle_time_average(
-        decoder,
-        cycles[scores.loc[scores.scorable, "cycle_id"].to_numpy(dtype=int)],
-        config,
-        edges,
-        firing_units,
-    )
     print(f"Triggered average: {n_cycles} cycles", flush=True)
     fig, left, right = _comparison_figure()
     _plot_board_traversal(
@@ -1078,6 +1111,7 @@ def plot_theta_sequence_cheeseboard(
         average,
         distinct_anchor=anchor_spike_times is not None,
         cmap=cmap,
+        trial_only=trial_intervals is not None,
     )
     fig.suptitle(f"{basepath.name} · 20 ms windows stepped by 5 ms", fontweight="bold")
     if out is None:
