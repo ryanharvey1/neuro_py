@@ -289,10 +289,11 @@ def plot_theta_sequence_linear(
         raster.scatter(
             selected - start,
             np.full(len(selected), place_peaks[u]),
-            s=3,
+            marker="|",
+            s=25,
             c="#1c2332",
-            alpha=0.65,
-            linewidths=0,
+            alpha=0.82,
+            linewidths=0.9,
         )
     raster.plot(t[track] - start, x[track], color="#00758a", lw=1.6)
     raster.set_ylabel("Place-field peak (cm)")
@@ -510,7 +511,7 @@ def _plot_board_continuous(
     signal.tick_params(labelbottom=False)
     active = [unit[(unit >= start) & (unit < stop)] - start for unit in spikes]
     rows = [unit for unit in active if len(unit)]
-    raster.eventplot(rows, color="#242b37", linewidths=0.9, linelengths=1.8)
+    raster.eventplot(rows, color="#242b37", linewidths=1.1, linelengths=2.4)
     raster.set(
         xlim=(0, duration),
         ylim=(-2, len(rows) + 6),
@@ -915,7 +916,7 @@ def _plot_board_traversal(
         for i in np.argsort(peaks, kind="stable")
     ]
     active = [row for row in spike_rows if len(row)]
-    raster.eventplot(active, color="#1c2332", linewidths=0.8, linelengths=1.65)
+    raster.eventplot(active, color="#1c2332", linewidths=1.1, linelengths=2.4)
     raster.set(ylabel="Active CA1 units", ylim=(-2, len(active) + 1))
 
     image = position_ax.pcolormesh(
