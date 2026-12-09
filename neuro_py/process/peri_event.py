@@ -1166,45 +1166,56 @@ _GAUSSIAN_TRUNCATE = 4.0
 
 def _gaussian_peth_lags(
     window: Sequence[float] | None, bin_width: float, n_bins: int
-) -> NDArray[np.float64]:
-    """Return the histogram's lag coordinates for a Gaussian PETH."""
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """Return the evaluation grid and its output labels."""
     if window is None:
         if n_bins <= 0:
             raise ValueError("n_bins must be positive")
         # Use the same symmetric, zero-centered layout as crossCorr.
         full_bins = n_bins + int(n_bins % 2 == 0)
         half_lag = (full_bins - 1) * bin_width / 2
-        return np.linspace(-half_lag, half_lag, full_bins, dtype=np.float64)
+        lags = np.linspace(-half_lag, half_lag, full_bins, dtype=np.float64)
+        return lags, lags
 
     if len(window) != 2:
         raise ValueError("window must contain two increasing, finite bounds")
-    window_start, window_stop = map(float, window)
-    if not (
-        np.isfinite(window_start)
-        and np.isfinite(window_stop)
-        and window_start < window_stop
-    ):
+    bounds = np.asarray(window, dtype=np.float64)
+    if not np.all(np.isfinite(bounds)) or bounds[0] >= bounds[1]:
         raise ValueError("window must contain two increasing, finite bounds")
 
-    # The histogram takes its lags from the symmetric window
-    # [-half_width, half_width] and keeps those inside the requested window.
-    # crossCorr centers its bins on multiples of bin_width.
-    half_width = max(abs(window_start), abs(window_stop))
-    steps = half_width / bin_width
-    roundoff = float((2 * steps + 2) * (np.spacing(half_width) + np.spacing(bin_width)))
-    if abs(half_width - round(steps) * bin_width) <= roundoff:
-        # Same expression as the histogram, so the two indexes compare equal.
-        lags = np.arange(-half_width, half_width + bin_width / 2, bin_width)
-    else:
-        # The histogram's grid would miss zero here, so use crossCorr's centers.
-        count = int(np.floor(steps))
-        lags = np.arange(-count, count + 1) * bin_width
-    # Keep endpoint lags that roundoff placed just outside the window.
-    tolerance = min(bin_width / 4, roundoff)
-    inside = (lags >= window_start - tolerance) & (lags <= window_stop + tolerance)
-    if not np.any(inside):
+    # Find the requested integer indices without constructing a grid from
+    # minus the largest absolute lag to plus the largest absolute lag.
+    steps = bounds / bin_width
+    nearest = np.rint(steps)
+    nearest_lags = nearest * bin_width
+    alignment_tolerance = (
+        np.spacing(np.abs(bounds))
+        + np.abs(nearest) * np.spacing(bin_width)
+        + np.spacing(np.abs(nearest_lags))
+    ) / 2
+    on_grid = np.abs(bounds - nearest_lags) <= alignment_tolerance
+    start, stop = np.where(on_grid, nearest, steps)
+    first, last = int(np.ceil(start)), int(np.floor(stop))
+    if first > last:
         raise ValueError("window must contain at least one multiple of bin_width")
-    return np.asarray(lags[inside], dtype=np.float64)
+    indices = np.arange(first, last + 1)
+    lags = np.asarray(indices * bin_width, dtype=np.float64)
+
+    # Match legacy histogram labels where its symmetric grid is aligned and
+    # the drift from its arange step is negligible relative to one sample.
+    outer = np.argmax(np.abs(bounds))
+    if not on_grid[outer]:
+        return lags, lags
+    legacy_start = -abs(bounds[outer])
+    legacy_step = (legacy_start + bin_width) - legacy_start
+    labels = np.asarray(
+        legacy_start + (indices + abs(int(nearest[outer]))) * legacy_step,
+        dtype=np.float64,
+    )
+    label_tolerance = np.sqrt(np.finfo(np.float64).eps) * bin_width
+    if np.any(np.abs(labels - lags) > label_tolerance):
+        return lags, lags
+    return lags, labels
 
 
 def _gaussian_spike_peth(
@@ -1221,7 +1232,7 @@ def _gaussian_spike_peth(
         raise ValueError("gaussian_sigma must be positive and finite")
     if np.ndim(bin_width) != 0 or not np.isfinite(bin_width) or bin_width <= 0:
         raise ValueError("bin_width must be positive and finite")
-    lags = _gaussian_peth_lags(window, bin_width, n_bins)
+    lags, labels = _gaussian_peth_lags(window, bin_width, n_bins)
 
     kernel_rate = getattr(nelpy_utils, "kernel_rate", None)
     if kernel_rate is None:
@@ -1243,21 +1254,33 @@ def _gaussian_spike_peth(
     # the window edges. Average only events recorded across that whole span.
     reach = _GAUSSIAN_TRUNCATE * sigma
     span_start, span_stop = lags[0] - reach, lags[-1] + reach
-    times = np.sort(times[np.isfinite(times)])
+    included_events = np.flatnonzero(np.isfinite(times))
+    times = times[included_events]
     if isinstance(data, SpikeTrainArray):
         if data.support.isempty:
             raise ValueError("No fully recorded event windows")
         intervals = data.support.merge().data
-        starts, stops = times + span_start, times + span_stop
-        # Account for roundoff when adding offsets to events on the recording clock.
-        tolerance = (
-            4
-            * np.finfo(float).eps
-            * np.maximum(1.0, np.maximum(np.abs(starts), np.abs(stops)))
+        # Find the interval containing the middle of the required span.
+        # Relative bounds preserve small offsets on a large recording clock.
+        midpoint = times + (lags[0] + (lags[-1] - lags[0]) / 2)
+        epochs = np.searchsorted(intervals[:, 0], midpoint, side="right") - 1
+        recorded = intervals[epochs]
+        recording_lags = recorded - times[:, None]
+        required = np.array([span_start, span_stop])
+        # Allow half an ULP for each timestamp and the required lag.
+        roundoff = (
+            np.spacing(np.abs(times[:, None]))
+            + np.spacing(np.abs(times[:, None] + required))
+            + np.spacing(np.abs(required))
+        ) / 2
+        valid = (
+            (epochs >= 0)
+            & (midpoint < recorded[:, 1])
+            & (recording_lags[:, 0] <= span_start + roundoff[:, 0])
+            & (recording_lags[:, 1] >= span_stop - roundoff[:, 1])
         )
-        epochs = np.searchsorted(intervals[:, 0], starts + tolerance, side="right") - 1
-        valid = (epochs >= 0) & (stops <= intervals[epochs, 1] + tolerance)
         times = times[valid]
+        included_events = included_events[valid]
         spike_trains, fs = data.data, data.fs
     else:
         spike_trains, fs = [np.sort(data)], 1 / bin_width
@@ -1306,7 +1329,9 @@ def _gaussian_spike_peth(
         edge_correction=False,
     )
     values = rate.data[:, pad : pad + lags.size] / times.size
-    return pd.DataFrame(values.T, index=lags)
+    result = pd.DataFrame(values.T, index=labels)
+    result.attrs["event_indices"] = included_events.tolist()
+    return result
 
 
 def peth(
@@ -1354,15 +1379,15 @@ def peth(
     gaussian_sigma : float, optional
         Positive standard deviation of a Gaussian kernel in seconds. Available
         for averaged ``SpikeTrainArray`` inputs and one-dimensional real-valued
-        NumPy arrays of spike times for a single unit. Evaluates the rate from
-        exact spike times at the histogram's lags: the multiples of
-        ``bin_width`` in ``window``, endpoints included, so lag zero is sampled
-        whenever the window contains it. With a symmetric ``window`` whose
-        half-width is a multiple of ``bin_width``, or with ``window`` omitted
-        and an even ``n_bins``, the index is identical to the histogram's. With
-        an asymmetric window, every histogram lag is reused, plus any endpoint
-        the histogram drops to roundoff. With ``window`` omitted and an odd
-        ``n_bins``, ``n_bins`` lags are centered on zero.
+        NumPy arrays of spike times for a single unit. Evaluates the rate at
+        multiples of ``bin_width`` within ``window``, including endpoints
+        on the grid. When the outer bound is a multiple of ``bin_width``,
+        the output uses the histogram labels at those lags if their rounding
+        drift is negligible. The Gaussian grid retains endpoint samples even
+        when histogram mode drops them. Off-grid windows use the exact lag grid
+        and can have different labels from the histogram. With ``window``
+        omitted, an even ``n_bins`` gives the same ``n_bins + 1`` lags
+        as the histogram and an odd ``n_bins`` gives ``n_bins`` lags.
         Each sample uses every spike within four standard deviations of its
         lag, including spikes outside ``window``. The default, None, uses the
         histogram for point-process data.
@@ -1379,6 +1404,10 @@ def peth(
             DataFrame with time bins as index and each series/signal as columns.
             Values are rates (Hz) for point process data or averaged
             signal values for continuous data.
+            In Gaussian mode, ``result.attrs["event_indices"]`` gives the
+            zero-based positions of the events used in the average, in input
+            order. This includes fully recorded silent events and excludes
+            nonfinite events and events without full recording support.
         If average=False:
             Tuple of (peth_matrix, time_bins) where:
             - peth_matrix: 3D array with shape (n_time_bins, n_signals, n_events)

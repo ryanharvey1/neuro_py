@@ -59,6 +59,7 @@ def test_gaussian_peth_uses_full_recorded_windows_and_counts_silent_trials() -> 
     )
 
     assert isinstance(result, pd.DataFrame)
+    assert result.attrs["event_indices"] == [0, 2]
     lags = result.index.to_numpy()
     np.testing.assert_allclose(lags, [-0.2, -0.1, 0.0, 0.1, 0.2], atol=1e-15)
     # The lags reach from -0.2 to 0.2 s, so each event needs recorded support
@@ -69,6 +70,30 @@ def test_gaussian_peth_uses_full_recorded_windows_and_counts_silent_trials() -> 
     expected = gaussian_sum(lags, np.array([-0.25, 0.0, 0.35]), 0.06) / 2
     np.testing.assert_allclose(result[0], expected)
     np.testing.assert_array_equal(result[1], 0)
+
+
+def test_gaussian_peth_reports_the_trial_cohort_at_each_bandwidth() -> None:
+    events = np.array([1.0, 0.23])
+    spikes = SpikeTrainArray([1.0], fs=1000, support=EpochArray([0, 2]))
+    window = [-0.1, 0.1]
+
+    narrow = peth(spikes, events, window=window, bin_width=0.02, gaussian_sigma=0.02)
+    wide = peth(spikes, events, window=window, bin_width=0.02, gaussian_sigma=0.04)
+
+    assert isinstance(narrow, pd.DataFrame)
+    assert isinstance(wide, pd.DataFrame)
+    assert narrow.attrs["event_indices"] == [0, 1]
+    assert wide.attrs["event_indices"] == [0]
+    # Reuse the wider kernel's cohort when comparing smoothing widths.
+    same_events = peth(
+        spikes,
+        events[wide.attrs["event_indices"]],
+        window=window,
+        bin_width=0.02,
+        gaussian_sigma=0.02,
+    )
+    assert isinstance(same_events, pd.DataFrame)
+    np.testing.assert_allclose(same_events[0], 2 * narrow[0])
 
 
 def test_gaussian_peth_default_lags_match_histogram_and_capture_narrow_peak() -> None:
@@ -139,6 +164,31 @@ def test_gaussian_peth_explicit_window_samples_an_event_coincident_spike() -> No
     lags = result.index.to_numpy()
     np.testing.assert_allclose(result[0], gaussian_sum(lags, np.array([0.0]), sigma))
     assert result[0].iloc[np.argmin(np.abs(lags))] > 0
+
+
+@pytest.mark.parametrize(
+    ("window", "bin_width", "first", "last"),
+    [
+        ([-0.15, 0.25], 0.04, -3, 6),
+        ([100.0, 100.002], 0.001, 100_000, 100_002),
+        ([1023.9999999, 1024.00000025], 0.001, 1_024_000, 1_024_000),
+    ],
+)
+def test_gaussian_peth_uses_exact_lags_when_histogram_labels_drift(
+    window: list[float], bin_width: float, first: int, last: int
+) -> None:
+    rate = peth(
+        np.array([first * bin_width]),
+        np.array([0.0]),
+        window=window,
+        bin_width=bin_width,
+        gaussian_sigma=bin_width,
+    )
+
+    assert isinstance(rate, pd.DataFrame)
+    lags = np.arange(first, last + 1) * bin_width
+    np.testing.assert_array_equal(rate.index, lags)
+    np.testing.assert_allclose(rate[0], gaussian_sum(lags, lags[:1], bin_width))
 
 
 def test_gaussian_peth_narrow_kernel_can_fall_between_samples() -> None:
@@ -293,6 +343,29 @@ def test_gaussian_peth_preserves_event_coincident_spikes_on_large_clocks(
     np.testing.assert_allclose(result[0], expected)
 
 
+def test_gaussian_peth_rejects_incomplete_support_on_large_clocks() -> None:
+    clock = 1e12
+    tick = np.spacing(clock)
+    start, stop = clock + 3 * tick, clock + 1
+    recorded_event = clock + 0.5
+    spikes = SpikeTrainArray(
+        [start, recorded_event, stop - 2 * tick],
+        fs=30_000,
+        support=EpochArray([start, stop]),
+    )
+    events = np.array([clock, start + tick, recorded_event, stop - tick])
+
+    rate = peth(spikes, events, n_bins=1, bin_width=0.0001, gaussian_sigma=0.0001)
+
+    assert isinstance(rate, pd.DataFrame)
+    # The first event is outside support. The second and fourth are recorded,
+    # but their required kernel spans cross one of the support boundaries.
+    assert rate.attrs["event_indices"] == [2]
+    np.testing.assert_allclose(
+        rate[0], gaussian_sum(np.array([0.0]), np.array([0.0]), 0.0001)
+    )
+
+
 @pytest.mark.parametrize(
     ("window", "n_lags"),
     [([0, 0.01], 2), ([0, 0.03], 4), ([10, 10.01], 2), ([10, 10.03], 4)],
@@ -396,6 +469,7 @@ def test_gaussian_peth_numpy_counts_silent_windows_without_support() -> None:
     )
 
     assert isinstance(result, pd.DataFrame)
+    assert result.attrs["event_indices"] == [1, 3]
     expected = gaussian_sum(result.index.to_numpy(), np.array([0.04]), 0.05) / 2
     np.testing.assert_allclose(result[0], expected, atol=1e-12)
 
