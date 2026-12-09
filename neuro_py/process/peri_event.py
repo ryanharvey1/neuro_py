@@ -1173,19 +1173,43 @@ def _gaussian_spike_peth(
     if np.ndim(bin_width) != 0 or not np.isfinite(bin_width) or bin_width <= 0:
         raise ValueError("bin_width must be positive and finite")
 
+    output_lags = None
     if window is None:
-        half_width = n_bins * bin_width / 2
-        window_start, window_stop = -half_width, half_width
+        if n_bins <= 0:
+            raise ValueError("n_bins must be positive")
+        # Use the same symmetric, zero-centered layout as crossCorr.
+        full_bins = n_bins + int(n_bins % 2 == 0)
+        half_lag = (full_bins - 1) * bin_width / 2
+        output_lags = np.linspace(-half_lag, half_lag, full_bins)
+        duration = full_bins * bin_width
+        window_start, window_stop = -duration / 2, duration / 2
     else:
         if len(window) != 2:
             raise ValueError("window must contain two increasing, finite bounds")
         window_start, window_stop = map(float, window)
-    if not (
-        np.isfinite(window_start)
-        and np.isfinite(window_stop)
-        and window_start < window_stop
-    ):
-        raise ValueError("window must contain two increasing, finite bounds")
+        if not (
+            np.isfinite(window_start)
+            and np.isfinite(window_stop)
+            and window_start < window_stop
+        ):
+            raise ValueError("window must contain two increasing, finite bounds")
+
+        duration = window_stop - window_start
+        full_bins = int(np.floor(duration / bin_width))
+        next_width = (full_bins + 1) * bin_width
+        # Match nelpy's bin-width roundoff policy using the original lag bounds.
+        width_roundoff = (
+            np.spacing(abs(window_start))
+            + np.spacing(abs(window_stop))
+            + np.spacing(duration)
+            + np.spacing(next_width)
+            + (full_bins + 1) * np.spacing(bin_width)
+        ) / 2
+        if width_roundoff < bin_width / 2 and next_width - duration <= width_roundoff:
+            full_bins += 1
+        if full_bins == 0:
+            raise ValueError("bin_width is longer than the event window")
+    pooled_duration = max(duration, full_bins * bin_width)
 
     kernel_rate = getattr(nelpy_utils, "kernel_rate", None)
     if kernel_rate is None:
@@ -1194,23 +1218,6 @@ def _gaussian_spike_peth(
             "Upgrade with: python -m pip install --upgrade --force-reinstall --no-deps "
             "'nelpy @ git+https://github.com/nelpy/nelpy.git'"
         )
-
-    duration = window_stop - window_start
-    full_bins = int(np.floor(duration / bin_width))
-    next_width = (full_bins + 1) * bin_width
-    # Match nelpy's bin-width roundoff policy using the original lag bounds.
-    width_roundoff = (
-        np.spacing(abs(window_start))
-        + np.spacing(abs(window_stop))
-        + np.spacing(duration)
-        + np.spacing(next_width)
-        + (full_bins + 1) * np.spacing(bin_width)
-    ) / 2
-    if width_roundoff < bin_width / 2 and next_width - duration <= width_roundoff:
-        full_bins += 1
-    if full_bins == 0:
-        raise ValueError("bin_width is longer than the event window")
-    pooled_duration = max(duration, full_bins * bin_width)
 
     times = np.atleast_1d(np.asarray(events, dtype=float))
     if times.ndim != 1:
@@ -1274,10 +1281,9 @@ def _gaussian_spike_peth(
     # rate. The denominator includes every complete window, even silent ones.
     pooled = SpikeTrainArray(aligned, support=EpochArray([0, pooled_duration]), fs=fs)
     rate = kernel_rate(pooled, ds=bin_width, sigma=sigma, edge_correction=False)
-    return pd.DataFrame(
-        rate.data[:, :full_bins].T / times.size,
-        index=rate.abscissa_vals[:full_bins] + window_start,
-    )
+    if output_lags is None:
+        output_lags = rate.abscissa_vals[:full_bins] + window_start
+    return pd.DataFrame(rate.data[:, :full_bins].T / times.size, index=output_lags)
 
 
 def peth(
@@ -1325,11 +1331,14 @@ def peth(
     gaussian_sigma : float, optional
         Positive standard deviation of a Gaussian kernel in seconds. Available
         for averaged ``SpikeTrainArray`` inputs and one-dimensional real-valued
-        NumPy arrays of spike times for a single unit. Evaluates the firing rate
-        from exact spike times at the centers of full ``bin_width`` bins in the
-        half-open window ``[start, end)``. A partial final bin can still contain
-        spikes that contribute to the rate. The default, None, uses the histogram
-        for point-process data.
+        NumPy arrays of spike times for a single unit. Evaluates the rate from
+        exact spike times on a grid spaced by ``bin_width``. With the default
+        arguments, the grid matches the histogram's 101 lags and includes zero.
+        When ``window`` is omitted, an even ``n_bins`` is increased by one to
+        give a symmetric grid with a sample at zero. An explicit ``window``
+        instead uses the centers of its full bins and includes spike times in
+        ``[start, end)``, including any partial final bin. The default, None,
+        uses the histogram for point-process data.
     support : EpochArray, optional
         Recording intervals in seconds for NumPy spike times when using
         ``gaussian_sigma``. If omitted, every event window is assumed to be
@@ -1407,6 +1416,11 @@ def peth(
       and last spikes. A ValueError is raised if no window qualifies. Each
       window contributes only its own spikes, with Gaussian mass truncated at
       four standard deviations and no correction at the window boundaries.
+      The rate can dip near either endpoint even for stationary firing because
+      spikes outside the window contribute no kernel mass. Where the recording
+      supports it, extract a wider window and crop the lags after smoothing.
+      A narrow kernel can also fall between output samples. Reduce ``bin_width``
+      when more samples are needed to resolve the shape of the rate curve.
     - For continuous data (analog signals), uses event_triggered_average
         - For continuous data, output resolution follows the signal sampling rate;
             `bin_width` is ignored unless you resample beforehand

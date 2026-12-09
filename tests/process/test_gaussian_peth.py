@@ -67,6 +67,40 @@ def test_gaussian_peth_uses_full_recorded_windows_and_counts_silent_trials() -> 
     np.testing.assert_array_equal(result[1], 0)
 
 
+def test_gaussian_peth_default_lags_match_histogram_and_capture_narrow_peak() -> None:
+    events = np.array([0.5])
+    spikes = SpikeTrainArray(events, fs=1000, support=EpochArray([0, 1]))
+    sigma = 0.0002
+
+    histogram = peth(spikes, events)
+    gaussian = peth(spikes, events, gaussian_sigma=sigma)
+
+    assert isinstance(gaussian, pd.DataFrame)
+    assert isinstance(histogram, pd.DataFrame)
+    assert gaussian.shape == (101, 1)
+    pd.testing.assert_index_equal(gaussian.index, histogram.index)
+    expected = gaussian_sum(gaussian.index.to_numpy(), np.array([0.0]), sigma)
+    np.testing.assert_allclose(gaussian[0], expected)
+    assert gaussian.loc[0.0, 0] > 0
+
+
+def test_gaussian_peth_explicit_window_can_sample_between_narrow_peaks() -> None:
+    events = np.array([0.5])
+    spikes = SpikeTrainArray(events, fs=1000, support=EpochArray([0, 1]))
+
+    result = peth(spikes, events, window=[-0.1, 0.1], gaussian_sigma=0.0002)
+
+    assert isinstance(result, pd.DataFrame)
+    assert result.shape == (100, 1)
+    np.testing.assert_allclose(np.min(np.abs(result.index)), 0.001)
+    np.testing.assert_array_equal(result[0], 0)
+
+
+def test_gaussian_peth_requires_positive_implicit_bin_count() -> None:
+    with pytest.raises(ValueError, match="n_bins must be positive"):
+        peth(np.array([0.5]), np.array([0.5]), n_bins=0, gaussian_sigma=0.01)
+
+
 def test_gaussian_peth_reuses_spikes_in_overlapping_windows() -> None:
     spikes = SpikeTrainArray([[1]], fs=1000, support=EpochArray([0, 2]))
     events = np.array([1.125, 1.0])
@@ -87,7 +121,7 @@ def test_gaussian_peth_returns_zeros_for_a_silent_recording() -> None:
     result = peth(spikes, np.array([0.5]), n_bins=4, bin_width=0.1, gaussian_sigma=0.02)
 
     assert isinstance(result, pd.DataFrame)
-    assert result.shape == (4, 2)
+    assert result.shape == (5, 2)
     np.testing.assert_array_equal(result.to_numpy(), 0)
 
 
@@ -235,7 +269,7 @@ def test_gaussian_peth_rejects_inputs_without_an_averaged_spike_rate() -> None:
 
 def test_gaussian_peth_numpy_counts_silent_windows_without_support() -> None:
     spikes = np.array([0.54])
-    events = np.array([0.5, 1.5])
+    events = np.array([np.nan, 1.5, np.inf, 0.5, -np.inf])
 
     result = peth(
         spikes, events, window=[-0.2, 0.2], bin_width=0.04, gaussian_sigma=0.05
@@ -250,7 +284,7 @@ def test_gaussian_peth_numpy_accepts_an_empty_unit() -> None:
     result = peth(np.array([]), np.array([0.5]), n_bins=4, gaussian_sigma=0.05)
 
     assert isinstance(result, pd.DataFrame)
-    assert result.shape == (4, 1)
+    assert result.shape == (5, 1)
     np.testing.assert_array_equal(result[0], 0)
 
 
@@ -295,6 +329,9 @@ def test_gaussian_peth_numpy_validates_spike_times_and_support() -> None:
         peth(np.array([0.5]), events, gaussian_sigma=0.1, support=[0, 1])
     with pytest.raises(ValueError, match="support is only accepted"):
         peth(np.array([0.5]), events, support=EpochArray([0, 1]))
+    spikes = SpikeTrainArray(events, fs=1000, support=EpochArray([0, 1]))
+    with pytest.raises(ValueError, match="support is only accepted"):
+        peth(spikes, events, gaussian_sigma=0.1, support=EpochArray([0, 1]))
 
 
 @pytest.mark.parametrize("sigma", [0, -0.1, np.nan, np.inf])
