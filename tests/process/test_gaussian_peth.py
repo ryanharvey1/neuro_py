@@ -227,10 +227,74 @@ def test_gaussian_peth_rejects_inputs_without_an_averaged_spike_rate() -> None:
     events = np.array([0.5])
     spikes = SpikeTrainArray([[0.5]], fs=1000, support=EpochArray([0, 1]))
 
-    with pytest.raises(TypeError, match="SpikeTrainArray"):
-        peth(np.array([0.5]), events, gaussian_sigma=0.1)
+    with pytest.raises(TypeError, match="1-D real NumPy array"):
+        peth(np.array([[0.5]]), events, gaussian_sigma=0.1)
     with pytest.raises(ValueError, match="average=True"):
         peth(spikes, events, average=False, gaussian_sigma=0.1)
+
+
+def test_gaussian_peth_numpy_counts_silent_windows_without_support() -> None:
+    spikes = np.array([0.54])
+    events = np.array([0.5, 1.5])
+
+    result = peth(
+        spikes, events, window=[-0.2, 0.2], bin_width=0.04, gaussian_sigma=0.05
+    )
+
+    assert isinstance(result, pd.DataFrame)
+    expected = gaussian_sum(result.index.to_numpy(), np.array([0.04]), 0.05) / 2
+    np.testing.assert_allclose(result[0], expected, atol=1e-12)
+
+
+def test_gaussian_peth_numpy_accepts_an_empty_unit() -> None:
+    result = peth(np.array([]), np.array([0.5]), n_bins=4, gaussian_sigma=0.05)
+
+    assert isinstance(result, pd.DataFrame)
+    assert result.shape == (4, 1)
+    np.testing.assert_array_equal(result[0], 0)
+
+
+def test_gaussian_peth_numpy_support_matches_spike_train_array_across_a_gap() -> None:
+    start, stop = 0.0, 1.0
+    support = EpochArray([[start, stop], [2, 3]])
+    spikes = np.array([1.02, 0.28, 0.05, np.nextafter(start, -np.inf)])
+    events = np.array([2.5, 1.0, 0.25])
+    spike_array = SpikeTrainArray(spikes, fs=1000, support=support)
+
+    actual = peth(
+        spikes,
+        events,
+        window=[-0.25, 0.25],
+        bin_width=0.1,
+        gaussian_sigma=0.075,
+        support=support,
+    )
+    expected = peth(
+        spike_array,
+        events,
+        window=[-0.25, 0.25],
+        bin_width=0.1,
+        gaussian_sigma=0.075,
+    )
+
+    assert isinstance(actual, pd.DataFrame)
+    assert isinstance(expected, pd.DataFrame)
+    pd.testing.assert_frame_equal(actual, expected)
+    # The middle event crosses a gap. The late event is recorded and silent.
+    expected_rate = (
+        gaussian_sum(actual.index.to_numpy(), np.array([-0.2, 0.03]), 0.075) / 2
+    )
+    np.testing.assert_allclose(actual[0], expected_rate)
+
+
+def test_gaussian_peth_numpy_validates_spike_times_and_support() -> None:
+    events = np.array([0.5])
+    with pytest.raises(ValueError, match="NumPy spike times must be finite"):
+        peth(np.array([np.nan]), events, gaussian_sigma=0.1)
+    with pytest.raises(TypeError, match="support must be a nelpy EpochArray"):
+        peth(np.array([0.5]), events, gaussian_sigma=0.1, support=[0, 1])
+    with pytest.raises(ValueError, match="support is only accepted"):
+        peth(np.array([0.5]), events, support=EpochArray([0, 1]))
 
 
 @pytest.mark.parametrize("sigma", [0, -0.1, np.nan, np.inf])

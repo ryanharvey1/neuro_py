@@ -1159,12 +1159,13 @@ def event_triggered_average_fast(
 
 
 def _gaussian_spike_peth(
-    data: SpikeTrainArray,
+    data: SpikeTrainArray | NDArray[np.float64],
     events: NDArray[Any],
     window: Sequence[float] | None,
     bin_width: float,
     n_bins: int,
     sigma: float,
+    support: EpochArray | None,
 ) -> pd.DataFrame:
     """Average exact-time Gaussian rates over complete peri-event windows."""
     if np.ndim(sigma) != 0 or not np.isfinite(sigma) or sigma <= 0:
@@ -1214,23 +1215,30 @@ def _gaussian_spike_peth(
     times = np.atleast_1d(np.asarray(events, dtype=float))
     if times.ndim != 1:
         raise ValueError("events must be one-dimensional")
-    if data.support.isempty:
-        raise ValueError("No fully recorded event windows")
+    if isinstance(data, np.ndarray) and support is not None:
+        # Let nelpy restrict raw timestamps to the actual recording intervals.
+        data = SpikeTrainArray([data], fs=1 / bin_width, support=support)
 
     times = np.sort(times[np.isfinite(times)])
     starts, stops = times + window_start, times + window_stop
-    support = data.support.merge().data
-    # Account for roundoff when adding offsets to events on the recording clock.
-    tolerance = (
-        4
-        * np.finfo(float).eps
-        * np.maximum(1.0, np.maximum(np.abs(starts), np.abs(stops)))
-    )
-    epochs = np.searchsorted(support[:, 0], starts + tolerance, side="right") - 1
-    valid = (epochs >= 0) & (stops <= support[epochs, 1] + tolerance)
-    if not np.any(valid):
+    if isinstance(data, SpikeTrainArray):
+        if data.support.isempty:
+            raise ValueError("No fully recorded event windows")
+        intervals = data.support.merge().data
+        # Account for roundoff when adding offsets to events on the recording clock.
+        tolerance = (
+            4
+            * np.finfo(float).eps
+            * np.maximum(1.0, np.maximum(np.abs(starts), np.abs(stops)))
+        )
+        epochs = np.searchsorted(intervals[:, 0], starts + tolerance, side="right") - 1
+        valid = (epochs >= 0) & (stops <= intervals[epochs, 1] + tolerance)
+        times, starts, stops = times[valid], starts[valid], stops[valid]
+        spike_trains, fs = data.data, data.fs
+    else:
+        spike_trains, fs = [np.sort(data)], 1 / bin_width
+    if times.size == 0:
         raise ValueError("No fully recorded event windows")
-    times, starts, stops = times[valid], starts[valid], stops[valid]
 
     # Use one ULP on the recording clock to decide whether a lag is on an
     # edge. Bound the tolerance so it cannot cross zero or consume the window.
@@ -1249,7 +1257,7 @@ def _gaussian_spike_peth(
     event_indices = np.arange(times.size)
 
     aligned = []
-    for unit in data.data:
+    for unit in spike_trains:
         spikes = np.asarray(unit, dtype=float)
         first = np.searchsorted(spikes, search_starts)
         last = np.searchsorted(spikes, search_stops, side="right")
@@ -1264,9 +1272,7 @@ def _gaussian_spike_peth(
 
     # A sum of kernels is linear, so pool aligned spikes before evaluating the
     # rate. The denominator includes every complete window, even silent ones.
-    pooled = SpikeTrainArray(
-        aligned, support=EpochArray([0, pooled_duration]), fs=data.fs
-    )
+    pooled = SpikeTrainArray(aligned, support=EpochArray([0, pooled_duration]), fs=fs)
     rate = kernel_rate(pooled, ds=bin_width, sigma=sigma, edge_correction=False)
     return pd.DataFrame(
         rate.data[:, :full_bins].T / times.size,
@@ -1283,6 +1289,7 @@ def peth(
     average: bool = True,
     *,
     gaussian_sigma: float | None = None,
+    support: EpochArray | None = None,
 ) -> Union[pd.DataFrame, Tuple[NDArray[Any], NDArray[Any]]]:
     """
     Compute peri-event time histogram (PETH) for nelpy data objects or numpy arrays.
@@ -1317,11 +1324,17 @@ def peth(
         If False, returns event-wise PETH matrix and time bins array.
     gaussian_sigma : float, optional
         Positive standard deviation of a Gaussian kernel in seconds. Available
-        for averaged ``SpikeTrainArray`` inputs. Evaluates the firing rate from
-        exact spike times at the centers of full ``bin_width`` bins in the
+        for averaged ``SpikeTrainArray`` inputs and one-dimensional real-valued
+        NumPy arrays of spike times for a single unit. Evaluates the firing rate
+        from exact spike times at the centers of full ``bin_width`` bins in the
         half-open window ``[start, end)``. A partial final bin can still contain
         spikes that contribute to the rate. The default, None, uses the histogram
         for point-process data.
+    support : EpochArray, optional
+        Recording intervals in seconds for NumPy spike times when using
+        ``gaussian_sigma``. If omitted, every event window is assumed to be
+        fully recorded, including windows with no spikes. SpikeTrainArray inputs
+        use their own recording support.
 
     Returns
     -------
@@ -1337,6 +1350,7 @@ def peth(
 
     Examples
     --------
+    >>> from nelpy import EpochArray
     >>> # Use the actual recording intervals, including periods without spikes.
     >>> # recording_intervals contains one [start, stop] pair in seconds per segment.
     >>> st, _ = loading.load_spikes(basepath, support=EpochArray(recording_intervals))
@@ -1380,13 +1394,17 @@ def peth(
     >>> spikes = np.array([spike_train_1, spike_train_2], dtype=object)
     >>> peth_df = peth(spikes, events, window=[-0.5, 0.5])
 
+    >>> # Gaussian rate for one unit, with recording support supplied separately
+    >>> rate_df = peth(np.asarray(spike_train_1), events, window=[-0.5, 0.5],
+    ...                gaussian_sigma=0.02, support=EpochArray(recording_intervals))
+
     Notes
     -----
     - The default point-process path uses crossCorr to compute firing rates.
-    - Gaussian rates use ``nelpy.utils.kernel_rate`` and average only events whose
-      entire window is covered by SpikeTrainArray.support without a gap.
-      Supply the actual recording intervals to include silent windows outside
-      the first and last spikes. A ValueError is raised if no window qualifies. Each
+    - Gaussian rates use ``nelpy.utils.kernel_rate``. When recording support
+      is available, only windows fully covered by it are averaged. Supply the
+      actual recording intervals to include silent windows outside the first
+      and last spikes. A ValueError is raised if no window qualifies. Each
       window contributes only its own spikes, with Gaussian mass truncated at
       four standard deviations and no correction at the window boundaries.
     - For continuous data (analog signals), uses event_triggered_average
@@ -1404,14 +1422,30 @@ def peth(
     crossCorr : Cross-correlogram computation
     """
 
+    support_error = "support is only accepted for NumPy spike times with gaussian_sigma"
     if gaussian_sigma is not None:
-        if not isinstance(data, SpikeTrainArray):
-            raise TypeError("gaussian_sigma requires a SpikeTrainArray")
         if not average:
             raise ValueError("gaussian_sigma requires average=True")
+        if isinstance(data, SpikeTrainArray):
+            if support is not None:
+                raise ValueError(support_error)
+        elif (
+            isinstance(data, np.ndarray) and data.ndim == 1 and data.dtype.kind in "fiu"
+        ):
+            data = np.asarray(data, dtype=float)
+            if not np.all(np.isfinite(data)):
+                raise ValueError("NumPy spike times must be finite")
+            if support is not None and not isinstance(support, EpochArray):
+                raise TypeError("support must be a nelpy EpochArray")
+        else:
+            raise TypeError(
+                "gaussian_sigma requires a SpikeTrainArray or a 1-D real NumPy array"
+            )
         return _gaussian_spike_peth(
-            data, events, window, bin_width, n_bins, gaussian_sigma
+            data, events, window, bin_width, n_bins, gaussian_sigma, support
         )
+    if support is not None:
+        raise ValueError(support_error)
 
     # Determine data type and extract spike/signal data
     is_continuous = False
