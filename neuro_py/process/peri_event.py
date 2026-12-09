@@ -1186,6 +1186,31 @@ def _gaussian_spike_peth(
     ):
         raise ValueError("window must contain two increasing, finite bounds")
 
+    kernel_rate = getattr(nelpy_utils, "kernel_rate", None)
+    if kernel_rate is None:
+        raise ImportError(
+            "Gaussian PETH requires nelpy with kernel_rate (commit 0baa910 or newer). "
+            "Upgrade with: python -m pip install --upgrade --force-reinstall --no-deps "
+            "'nelpy @ git+https://github.com/nelpy/nelpy.git'"
+        )
+
+    duration = window_stop - window_start
+    full_bins = int(np.floor(duration / bin_width))
+    next_width = (full_bins + 1) * bin_width
+    # Match nelpy's bin-width roundoff policy using the original lag bounds.
+    width_roundoff = (
+        np.spacing(abs(window_start))
+        + np.spacing(abs(window_stop))
+        + np.spacing(duration)
+        + np.spacing(next_width)
+        + (full_bins + 1) * np.spacing(bin_width)
+    ) / 2
+    if width_roundoff < bin_width / 2 and next_width - duration <= width_roundoff:
+        full_bins += 1
+    if full_bins == 0:
+        raise ValueError("bin_width is longer than the event window")
+    pooled_duration = max(duration, full_bins * bin_width)
+
     times = np.atleast_1d(np.asarray(events, dtype=float))
     if times.ndim != 1:
         raise ValueError("events must be one-dimensional")
@@ -1207,27 +1232,45 @@ def _gaussian_spike_peth(
         raise ValueError("No fully recorded event windows")
     times, starts, stops = times[valid], starts[valid], stops[valid]
 
+    # Use one ULP on the recording clock to decide whether a lag is on an
+    # edge. Bound the tolerance so it cannot cross zero or consume the window.
+    start_roundoff = np.minimum(
+        np.spacing(np.maximum(np.abs(times), np.abs(starts))),
+        min(abs(window_start) / 2, duration / 4),
+    )
+    stop_roundoff = np.minimum(
+        np.spacing(np.maximum(np.abs(times), np.abs(stops))),
+        min(abs(window_stop) / 2, duration / 4),
+    )
+    search_starts = np.nextafter(starts - start_roundoff, -np.inf)
+    search_stops = np.nextafter(stops, np.inf)
+    lower_lags = window_start - start_roundoff
+    upper_lags = window_stop - stop_roundoff
+    event_indices = np.arange(times.size)
+
     aligned = []
     for unit in data.data:
         spikes = np.asarray(unit, dtype=float)
-        _, event_index, spike_index = sync(
-            spikes, times, durations=(window_start, window_stop)
+        first = np.searchsorted(spikes, search_starts)
+        last = np.searchsorted(spikes, search_stops, side="right")
+        spike_index, event_index = _sync_fill_indices(
+            first, last, event_indices, int(np.sum(last - first))
         )
-        # sync includes right endpoints. Keep the half-open spike window.
-        included = spikes[spike_index] < stops[event_index]
-        relative = spikes[spike_index[included]] - starts[event_index[included]]
+        lags = spikes[spike_index] - times[event_index]
+        included = (lags >= lower_lags[event_index]) & (lags < upper_lags[event_index])
+        # A roundoff-equivalent left-edge spike belongs at zero after rebasing.
+        relative = np.maximum(lags[included] - window_start, 0)
         aligned.append(np.sort(relative))
 
     # A sum of kernels is linear, so pool aligned spikes before evaluating the
     # rate. The denominator includes every complete window, even silent ones.
     pooled = SpikeTrainArray(
-        aligned, support=EpochArray([0, window_stop - window_start]), fs=data.fs
+        aligned, support=EpochArray([0, pooled_duration]), fs=data.fs
     )
-    rate = nelpy_utils.kernel_rate(
-        pooled, ds=bin_width, sigma=sigma, edge_correction=False
-    )
+    rate = kernel_rate(pooled, ds=bin_width, sigma=sigma, edge_correction=False)
     return pd.DataFrame(
-        rate.data.T / times.size, index=rate.abscissa_vals + window_start
+        rate.data[:, :full_bins].T / times.size,
+        index=rate.abscissa_vals[:full_bins] + window_start,
     )
 
 
@@ -1294,8 +1337,9 @@ def peth(
 
     Examples
     --------
-    >>> # With SpikeTrainArray - averaged across events
-    >>> st, _ = loading.load_spikes(basepath)
+    >>> # Use the actual recording intervals, including periods without spikes.
+    >>> # recording_intervals contains one [start, stop] pair in seconds per segment.
+    >>> st, _ = loading.load_spikes(basepath, support=EpochArray(recording_intervals))
     >>> ripples = loading.load_ripples_events(basepath, return_epoch_array=True)
     >>> peth_df = peth(st, ripples.starts, window=[-0.5, 0.5], bin_width=0.01)
 
@@ -1340,8 +1384,9 @@ def peth(
     -----
     - The default point-process path uses crossCorr to compute firing rates.
     - Gaussian rates use ``nelpy.utils.kernel_rate`` and average only events whose
-      entire window is recorded without a gap. Silent windows count in the
-      average. A ValueError is raised if there are no complete windows. Each
+      entire window is covered by SpikeTrainArray.support without a gap.
+      Supply the actual recording intervals to include silent windows outside
+      the first and last spikes. A ValueError is raised if no window qualifies. Each
       window contributes only its own spikes, with Gaussian mass truncated at
       four standard deviations and no correction at the window boundaries.
     - For continuous data (analog signals), uses event_triggered_average

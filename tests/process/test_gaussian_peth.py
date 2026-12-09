@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from nelpy import EpochArray, SpikeTrainArray
+from nelpy import utils as nelpy_utils
 from numpy.typing import NDArray
 from scipy.special import erf
 
@@ -123,6 +124,91 @@ def test_gaussian_peth_accepts_recorded_boundary_with_float_roundoff() -> None:
     np.testing.assert_allclose(
         result[0], gaussian_sum(result.index.to_numpy(), np.array([0.0]), 0.05)
     )
+
+
+@pytest.mark.parametrize(
+    ("event", "window", "expected_spikes"),
+    [(0.1, [0, 0.2], []), (0.4, [-0.1, 0.1], [-0.1])],
+)
+def test_gaussian_peth_has_half_open_decimal_boundaries(
+    event: float, window: list[float], expected_spikes: list[float]
+) -> None:
+    spikes = SpikeTrainArray([[0.3]], fs=1000, support=EpochArray([0, 1]))
+
+    result = peth(
+        spikes, np.array([event]), window=window, bin_width=0.01, gaussian_sigma=0.05
+    )
+
+    assert isinstance(result, pd.DataFrame)
+    expected = gaussian_sum(result.index.to_numpy(), np.array(expected_spikes), 0.05)
+    np.testing.assert_allclose(result[0], expected, atol=1e-12)
+
+
+@pytest.mark.parametrize("event", [1e9, 1e12])
+def test_gaussian_peth_preserves_event_coincident_spikes_on_large_clocks(
+    event: float,
+) -> None:
+    spikes = SpikeTrainArray([[event]], fs=30000, support=EpochArray([0, event + 1]))
+
+    result = peth(
+        spikes,
+        np.array([event]),
+        window=[-3e-5, 7e-5],
+        bin_width=2e-5,
+        gaussian_sigma=3e-5,
+    )
+
+    assert isinstance(result, pd.DataFrame)
+    np.testing.assert_allclose(
+        result.index, np.array([-2, 0, 2, 4, 6]) * 1e-5, atol=1e-15
+    )
+    expected = gaussian_sum(result.index.to_numpy(), np.array([0.0]), 3e-5)
+    np.testing.assert_allclose(result[0], expected)
+
+
+@pytest.mark.parametrize(("window", "full_bins"), [([10, 10.01], 1), ([10, 10.03], 3)])
+def test_gaussian_peth_preserves_full_bins_for_shifted_windows(
+    window: list[float], full_bins: int
+) -> None:
+    events = np.array([1.0])
+    spikes = SpikeTrainArray([[11.005]], fs=1000, support=EpochArray([0, 12]))
+
+    result = peth(spikes, events, window=window, bin_width=0.01, gaussian_sigma=0.02)
+
+    assert isinstance(result, pd.DataFrame)
+    assert result.shape == (full_bins, 1)
+    lags = window[0] + (np.arange(full_bins) + 0.5) * 0.01
+    np.testing.assert_allclose(result.index, lags, rtol=0, atol=1e-14)
+    np.testing.assert_allclose(result[0], gaussian_sum(lags, np.array([10.005]), 0.02))
+
+
+def test_gaussian_peth_rejects_a_window_shorter_than_one_full_bin() -> None:
+    spikes = SpikeTrainArray([[11.005]], fs=1000, support=EpochArray([0, 12]))
+
+    with pytest.raises(ValueError, match="bin_width is longer than the event window"):
+        peth(
+            spikes,
+            np.array([1.0]),
+            window=[10, 10.009],
+            bin_width=0.01,
+            gaussian_sigma=0.02,
+        )
+
+
+def test_gaussian_peth_explains_how_to_upgrade_older_nelpy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delattr(nelpy_utils, "kernel_rate")
+    events = np.array([0.5])
+    spike_times = np.array([0.5])
+    spikes = SpikeTrainArray(spike_times, fs=1000, support=EpochArray([0, 1]))
+
+    with pytest.raises(ImportError, match="kernel_rate.*0baa910.*pip install"):
+        peth(spikes, events, gaussian_sigma=0.02)
+
+    result = peth(spikes, events, bin_width=0.01, n_bins=4)
+    assert isinstance(result, pd.DataFrame)
+    np.testing.assert_array_equal(result[0], crossCorr(events, spike_times, 0.01, 4))
 
 
 def test_peth_defaults_to_crosscorr() -> None:
