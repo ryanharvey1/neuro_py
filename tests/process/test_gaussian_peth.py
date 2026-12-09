@@ -1,0 +1,183 @@
+"""Regression tests for exact-time Gaussian peri-event rates."""
+
+import numpy as np
+import pandas as pd
+import pytest
+from nelpy import EpochArray, SpikeTrainArray
+from numpy.typing import NDArray
+from scipy.special import erf
+
+from neuro_py.process.peri_event import crossCorr, peth
+
+
+def gaussian_sum(
+    lags: NDArray[np.float64], spikes: NDArray[np.float64], sigma: float
+) -> NDArray[np.float64]:
+    """Sum unit-area Gaussian kernels truncated at four standard deviations."""
+    offset = (lags[:, None] - spikes) / sigma
+    weight = np.where(np.abs(offset) <= 4, np.exp(-0.5 * offset**2), 0)
+    return weight.sum(axis=1) / (sigma * np.sqrt(2 * np.pi) * erf(4 / np.sqrt(2)))
+
+
+def test_gaussian_peth_resolves_two_latencies_in_one_histogram_bin() -> None:
+    events = np.array([1.0, 2.0, 3.0, 4.0])
+    latencies = np.array([0.092, 0.108])
+    spikes = SpikeTrainArray(
+        events + latencies[:, None], fs=1000, support=EpochArray([0, 5])
+    )
+
+    result = peth(
+        spikes, events, window=[-0.21, 0.21], bin_width=0.02, gaussian_sigma=0.02
+    )
+    hist = peth(spikes, events, window=[-0.2, 0.2], bin_width=0.02)
+
+    assert isinstance(result, pd.DataFrame)
+    assert isinstance(hist, pd.DataFrame)
+    np.testing.assert_array_equal(result.columns, hist.columns)
+    np.testing.assert_allclose(result.index, hist.index, atol=1e-14)
+    np.testing.assert_array_equal(hist[0], hist[1])
+    lags = result.index.to_numpy()
+    expected = np.column_stack(
+        [gaussian_sum(lags, np.array([latency]), 0.02) for latency in latencies]
+    )
+    np.testing.assert_allclose(result, expected, atol=1e-12)
+    centroids = (result.to_numpy().T @ lags) / result.sum(axis=0)
+    np.testing.assert_allclose(centroids, latencies, atol=2e-6)
+
+
+def test_gaussian_peth_uses_full_recorded_windows_and_counts_silent_trials() -> None:
+    spikes = SpikeTrainArray(
+        [[0.24, 0.25, 0.5, 0.75, 0.9, 2.05], []],
+        fs=1000,
+        support=EpochArray([[0, 1], [2, 4]]),
+    )
+    events = np.array([3.5, 1.0, 0.5, 2.1, np.nan])
+
+    result = peth(
+        spikes, events, window=[-0.25, 0.25], bin_width=0.1, gaussian_sigma=0.1
+    )
+
+    assert isinstance(result, pd.DataFrame)
+    lags = result.index.to_numpy()
+    # 0.5 and 3.5 have complete windows. The second is silent. A spike at
+    # the first window's left edge contributes; the spike at its stop does not.
+    expected = gaussian_sum(lags, np.array([-0.25, 0.0]), 0.1) / 2
+    np.testing.assert_allclose(result[0], expected)
+    np.testing.assert_array_equal(result[1], 0)
+
+
+def test_gaussian_peth_reuses_spikes_in_overlapping_windows() -> None:
+    spikes = SpikeTrainArray([[1]], fs=1000, support=EpochArray([0, 2]))
+    events = np.array([1.125, 1.0])
+
+    result = peth(spikes, events, n_bins=3, bin_width=0.125, gaussian_sigma=0.1)
+
+    assert isinstance(result, pd.DataFrame)
+    lags = result.index.to_numpy()
+    np.testing.assert_allclose(lags, [-0.125, 0.0, 0.125])
+    np.testing.assert_allclose(
+        result[0], gaussian_sum(lags, np.array([-0.125, 0.0]), 0.1) / 2
+    )
+
+
+def test_gaussian_peth_returns_zeros_for_a_silent_recording() -> None:
+    spikes = SpikeTrainArray([[], []], fs=1000, support=EpochArray([0, 1]))
+
+    result = peth(spikes, np.array([0.5]), n_bins=4, bin_width=0.1, gaussian_sigma=0.02)
+
+    assert isinstance(result, pd.DataFrame)
+    assert result.shape == (4, 2)
+    np.testing.assert_array_equal(result.to_numpy(), 0)
+
+
+def test_gaussian_peth_includes_spikes_in_the_partial_final_bin() -> None:
+    spikes = SpikeTrainArray([[1.16]], fs=1000, support=EpochArray([0, 2]))
+
+    result = peth(
+        spikes,
+        np.array([1.0]),
+        window=[-0.1, 0.17],
+        bin_width=0.1,
+        gaussian_sigma=0.04,
+    )
+
+    assert isinstance(result, pd.DataFrame)
+    lags = result.index.to_numpy()
+    np.testing.assert_allclose(lags, [-0.05, 0.05])
+    np.testing.assert_allclose(result[0], gaussian_sum(lags, np.array([0.16]), 0.04))
+
+
+def test_gaussian_peth_accepts_recorded_boundary_with_float_roundoff() -> None:
+    spikes = SpikeTrainArray([[0.3]], fs=1000, support=EpochArray([0.2, 0.4]))
+
+    result = peth(
+        spikes,
+        np.array([0.3]),
+        window=[-0.1, 0.1],
+        bin_width=0.05,
+        gaussian_sigma=0.05,
+    )
+
+    assert isinstance(result, pd.DataFrame)
+    assert result.shape == (4, 1)
+    np.testing.assert_allclose(
+        result[0], gaussian_sum(result.index.to_numpy(), np.array([0.0]), 0.05)
+    )
+
+
+def test_peth_defaults_to_crosscorr() -> None:
+    events = np.array([0.5, 1.0])
+    spike_times = np.array([0.4, 0.55, 1.05])
+    spikes = SpikeTrainArray(spike_times, fs=1000, support=EpochArray([0, 2]))
+
+    result = peth(spikes, events, n_bins=4, bin_width=0.125)
+
+    assert isinstance(result, pd.DataFrame)
+    np.testing.assert_array_equal(result.index, np.linspace(-0.25, 0.25, 5))
+    np.testing.assert_array_equal(result[0], crossCorr(events, spike_times, 0.125, 4))
+
+
+def test_gaussian_peth_rejects_inputs_without_an_averaged_spike_rate() -> None:
+    events = np.array([0.5])
+    spikes = SpikeTrainArray([[0.5]], fs=1000, support=EpochArray([0, 1]))
+
+    with pytest.raises(TypeError, match="SpikeTrainArray"):
+        peth(np.array([0.5]), events, gaussian_sigma=0.1)
+    with pytest.raises(ValueError, match="average=True"):
+        peth(spikes, events, average=False, gaussian_sigma=0.1)
+
+
+@pytest.mark.parametrize("sigma", [0, -0.1, np.nan, np.inf])
+def test_gaussian_peth_requires_positive_finite_sigma(sigma: float) -> None:
+    spikes = SpikeTrainArray([[0.5]], fs=1000, support=EpochArray([0, 1]))
+
+    with pytest.raises(ValueError, match="gaussian_sigma"):
+        peth(spikes, np.array([0.5]), gaussian_sigma=sigma)
+
+
+@pytest.mark.parametrize("window", [[0.1], [0.1, -0.1], [0, np.inf]])
+def test_gaussian_peth_requires_an_increasing_finite_window(
+    window: list[float],
+) -> None:
+    spikes = SpikeTrainArray([[0.5]], fs=1000, support=EpochArray([0, 1]))
+
+    with pytest.raises(ValueError, match="window"):
+        peth(spikes, np.array([0.5]), window=window, gaussian_sigma=0.1)
+
+
+def test_gaussian_peth_validates_output_spacing_and_event_shape() -> None:
+    spikes = SpikeTrainArray([[0.5]], fs=1000, support=EpochArray([0, 1]))
+
+    with pytest.raises(ValueError, match="bin_width"):
+        peth(spikes, np.array([0.5]), bin_width=0, gaussian_sigma=0.1)
+    with pytest.raises(ValueError, match="one-dimensional"):
+        peth(spikes, np.array([[0.5]]), gaussian_sigma=0.1)
+
+
+def test_gaussian_peth_rejects_missing_recording_support() -> None:
+    spikes = SpikeTrainArray([[0.5]], fs=1000, support=EpochArray([0, 1]))
+
+    with pytest.raises(ValueError, match="No fully recorded event windows"):
+        peth(spikes, np.array([0.1, 0.9]), window=[-0.2, 0.2], gaussian_sigma=0.1)
+    with pytest.raises(ValueError, match="No fully recorded event windows"):
+        peth(SpikeTrainArray(empty=True), np.array([0.5]), gaussian_sigma=0.1)
