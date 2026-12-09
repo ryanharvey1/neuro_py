@@ -4,9 +4,11 @@ Run from an installed checkout with:
 
     NUMBA_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 python tools/benchmark_gaussian_peth.py
 
-Both methods report the rate on the same 20 ms grid over the same event
-window. The histogram method uses 21 fine bins per output bin (about 1 ms
-each), smooths with a 20 ms Gaussian, and samples at the output centers.
+Both methods report the rate at the same 20 ms lags over the same event
+window. The histogram method uses 21 fine bins per output lag (about 1 ms
+each) over the window plus the Gaussian's four-sigma reach on each side,
+smooths with a 20 ms Gaussian, and samples at the output lags. Like the
+direct estimate, it therefore has no dip at the window edges.
 """
 
 from functools import partial
@@ -25,16 +27,18 @@ from neuro_py.process.peri_event import peth
 SIGMA = 0.02
 OUTPUT_SPACING = 0.02
 FINE_BINS_PER_OUTPUT_BIN = 21
-WINDOW = (-0.21, 0.21)
+WINDOW = (-0.2, 0.2)
 
 
 def _fine_histogram_rate(
     spikes: SpikeTrainArray, events: NDArray[np.float64]
 ) -> pd.DataFrame:
     fine_width = OUTPUT_SPACING / FINE_BINS_PER_OUTPUT_BIN
-    # crossCorr's window is specified by its outer centers. Its inferred bin
-    # edges then match the Gaussian estimate's half-open window.
-    half_window = WINDOW[1] - fine_width / 2
+    # Extend the fine histogram by whole output lags covering the Gaussian's
+    # four-sigma reach. Smoothing then sees the same spikes as the direct
+    # estimate at every retained lag, and the fine centers stay on those lags.
+    pad_lags = int(np.ceil(4 * SIGMA / OUTPUT_SPACING))
+    half_window = WINDOW[1] + pad_lags * OUTPUT_SPACING
     result = peth(
         spikes, events, window=[-half_window, half_window], bin_width=fine_width
     )
@@ -42,7 +46,11 @@ def _fine_histogram_rate(
     smoothed = gaussian_filter1d(
         result.to_numpy(), SIGMA / fine_width, axis=0, mode="constant"
     )
-    centers = slice(FINE_BINS_PER_OUTPUT_BIN // 2, None, FINE_BINS_PER_OUTPUT_BIN)
+    n_lags = round((WINDOW[1] - WINDOW[0]) / OUTPUT_SPACING) + 1
+    first = pad_lags * FINE_BINS_PER_OUTPUT_BIN
+    centers = slice(
+        first, first + n_lags * FINE_BINS_PER_OUTPUT_BIN, FINE_BINS_PER_OUTPUT_BIN
+    )
     return pd.DataFrame(
         smoothed[centers], index=result.index[centers], columns=result.columns
     )

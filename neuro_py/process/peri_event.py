@@ -1158,6 +1158,55 @@ def event_triggered_average_fast(
     return result, time_lags
 
 
+# The Gaussian PETH truncates its kernel at this many standard deviations, as
+# nelpy.utils.kernel_rate does by default. Each averaged event must also be
+# recorded this far beyond its first and last lags.
+_GAUSSIAN_TRUNCATE = 4.0
+
+
+def _gaussian_peth_lags(
+    window: Sequence[float] | None, bin_width: float, n_bins: int
+) -> NDArray[np.float64]:
+    """Return the histogram's lag coordinates for a Gaussian PETH."""
+    if window is None:
+        if n_bins <= 0:
+            raise ValueError("n_bins must be positive")
+        # Use the same symmetric, zero-centered layout as crossCorr.
+        full_bins = n_bins + int(n_bins % 2 == 0)
+        half_lag = (full_bins - 1) * bin_width / 2
+        return np.linspace(-half_lag, half_lag, full_bins, dtype=np.float64)
+
+    if len(window) != 2:
+        raise ValueError("window must contain two increasing, finite bounds")
+    window_start, window_stop = map(float, window)
+    if not (
+        np.isfinite(window_start)
+        and np.isfinite(window_stop)
+        and window_start < window_stop
+    ):
+        raise ValueError("window must contain two increasing, finite bounds")
+
+    # The histogram takes its lags from the symmetric window
+    # [-half_width, half_width] and keeps those inside the requested window.
+    # crossCorr centers its bins on multiples of bin_width.
+    half_width = max(abs(window_start), abs(window_stop))
+    steps = half_width / bin_width
+    roundoff = float((2 * steps + 2) * (np.spacing(half_width) + np.spacing(bin_width)))
+    if abs(half_width - round(steps) * bin_width) <= roundoff:
+        # Same expression as the histogram, so the two indexes compare equal.
+        lags = np.arange(-half_width, half_width + bin_width / 2, bin_width)
+    else:
+        # The histogram's grid would miss zero here, so use crossCorr's centers.
+        count = int(np.floor(steps))
+        lags = np.arange(-count, count + 1) * bin_width
+    # Keep endpoint lags that roundoff placed just outside the window.
+    tolerance = min(bin_width / 4, roundoff)
+    inside = (lags >= window_start - tolerance) & (lags <= window_stop + tolerance)
+    if not np.any(inside):
+        raise ValueError("window must contain at least one multiple of bin_width")
+    return np.asarray(lags[inside], dtype=np.float64)
+
+
 def _gaussian_spike_peth(
     data: SpikeTrainArray | NDArray[np.float64],
     events: NDArray[Any],
@@ -1167,49 +1216,12 @@ def _gaussian_spike_peth(
     sigma: float,
     support: EpochArray | None,
 ) -> pd.DataFrame:
-    """Average exact-time Gaussian rates over complete peri-event windows."""
+    """Average exact-time Gaussian rates over fully recorded peri-event spans."""
     if np.ndim(sigma) != 0 or not np.isfinite(sigma) or sigma <= 0:
         raise ValueError("gaussian_sigma must be positive and finite")
     if np.ndim(bin_width) != 0 or not np.isfinite(bin_width) or bin_width <= 0:
         raise ValueError("bin_width must be positive and finite")
-
-    output_lags = None
-    if window is None:
-        if n_bins <= 0:
-            raise ValueError("n_bins must be positive")
-        # Use the same symmetric, zero-centered layout as crossCorr.
-        full_bins = n_bins + int(n_bins % 2 == 0)
-        half_lag = (full_bins - 1) * bin_width / 2
-        output_lags = np.linspace(-half_lag, half_lag, full_bins)
-        duration = full_bins * bin_width
-        window_start, window_stop = -duration / 2, duration / 2
-    else:
-        if len(window) != 2:
-            raise ValueError("window must contain two increasing, finite bounds")
-        window_start, window_stop = map(float, window)
-        if not (
-            np.isfinite(window_start)
-            and np.isfinite(window_stop)
-            and window_start < window_stop
-        ):
-            raise ValueError("window must contain two increasing, finite bounds")
-
-        duration = window_stop - window_start
-        full_bins = int(np.floor(duration / bin_width))
-        next_width = (full_bins + 1) * bin_width
-        # Match nelpy's bin-width roundoff policy using the original lag bounds.
-        width_roundoff = (
-            np.spacing(abs(window_start))
-            + np.spacing(abs(window_stop))
-            + np.spacing(duration)
-            + np.spacing(next_width)
-            + (full_bins + 1) * np.spacing(bin_width)
-        ) / 2
-        if width_roundoff < bin_width / 2 and next_width - duration <= width_roundoff:
-            full_bins += 1
-        if full_bins == 0:
-            raise ValueError("bin_width is longer than the event window")
-    pooled_duration = max(duration, full_bins * bin_width)
+    lags = _gaussian_peth_lags(window, bin_width, n_bins)
 
     kernel_rate = getattr(nelpy_utils, "kernel_rate", None)
     if kernel_rate is None:
@@ -1226,12 +1238,17 @@ def _gaussian_spike_peth(
         # Let nelpy restrict raw timestamps to the actual recording intervals.
         data = SpikeTrainArray([data], fs=1 / bin_width, support=support)
 
+    # Each sample sums the kernels of every spike within reach of its lag,
+    # including spikes outside the window, so a steady rate stays flat up to
+    # the window edges. Average only events recorded across that whole span.
+    reach = _GAUSSIAN_TRUNCATE * sigma
+    span_start, span_stop = lags[0] - reach, lags[-1] + reach
     times = np.sort(times[np.isfinite(times)])
-    starts, stops = times + window_start, times + window_stop
     if isinstance(data, SpikeTrainArray):
         if data.support.isempty:
             raise ValueError("No fully recorded event windows")
         intervals = data.support.merge().data
+        starts, stops = times + span_start, times + span_stop
         # Account for roundoff when adding offsets to events on the recording clock.
         tolerance = (
             4
@@ -1240,27 +1257,26 @@ def _gaussian_spike_peth(
         )
         epochs = np.searchsorted(intervals[:, 0], starts + tolerance, side="right") - 1
         valid = (epochs >= 0) & (stops <= intervals[epochs, 1] + tolerance)
-        times, starts, stops = times[valid], starts[valid], stops[valid]
+        times = times[valid]
         spike_trains, fs = data.data, data.fs
     else:
         spike_trains, fs = [np.sort(data)], 1 / bin_width
     if times.size == 0:
-        raise ValueError("No fully recorded event windows")
+        raise ValueError(
+            "No fully recorded event windows. Each event must be recorded from "
+            f"{span_start:g} s to {span_stop:g} s around it, which is "
+            f"{_GAUSSIAN_TRUNCATE:g} standard deviations beyond the first and last lags."
+        )
 
-    # Use one ULP on the recording clock to decide whether a lag is on an
-    # edge. Bound the tolerance so it cannot cross zero or consume the window.
-    start_roundoff = np.minimum(
-        np.spacing(np.maximum(np.abs(times), np.abs(starts))),
-        min(abs(window_start) / 2, duration / 4),
-    )
-    stop_roundoff = np.minimum(
-        np.spacing(np.maximum(np.abs(times), np.abs(stops))),
-        min(abs(window_stop) / 2, duration / 4),
-    )
-    search_starts = np.nextafter(starts - start_roundoff, -np.inf)
-    search_stops = np.nextafter(stops, np.inf)
-    lower_lags = window_start - start_roundoff
-    upper_lags = window_stop - stop_roundoff
+    # Gather half a sample beyond the reach so that kernel_rate's truncation,
+    # not roundoff here, decides which spikes contribute. Pad the evaluation
+    # grid by whole samples so that its bin centers land on the output lags.
+    margin = bin_width / 2
+    pad = int(np.ceil((reach + margin) / bin_width))
+    origin = lags[0] - (pad + 0.5) * bin_width
+    gather_start, gather_stop = span_start - margin, span_stop + margin
+    search_starts = np.nextafter(times + gather_start, -np.inf)
+    search_stops = np.nextafter(times + gather_stop, np.inf)
     event_indices = np.arange(times.size)
 
     aligned = []
@@ -1271,19 +1287,26 @@ def _gaussian_spike_peth(
         spike_index, event_index = _sync_fill_indices(
             first, last, event_indices, int(np.sum(last - first))
         )
-        lags = spikes[spike_index] - times[event_index]
-        included = (lags >= lower_lags[event_index]) & (lags < upper_lags[event_index])
-        # A roundoff-equivalent left-edge spike belongs at zero after rebasing.
-        relative = np.maximum(lags[included] - window_start, 0)
-        aligned.append(np.sort(relative))
+        offsets = spikes[spike_index] - times[event_index]
+        offsets = offsets[(offsets >= gather_start) & (offsets <= gather_stop)]
+        aligned.append(np.sort(offsets - origin))
 
     # A sum of kernels is linear, so pool aligned spikes before evaluating the
-    # rate. The denominator includes every complete window, even silent ones.
-    pooled = SpikeTrainArray(aligned, support=EpochArray([0, pooled_duration]), fs=fs)
-    rate = kernel_rate(pooled, ds=bin_width, sigma=sigma, edge_correction=False)
-    if output_lags is None:
-        output_lags = rate.abscissa_vals[:full_bins] + window_start
-    return pd.DataFrame(rate.data[:, :full_bins].T / times.size, index=output_lags)
+    # rate. The denominator includes every recorded event, even silent ones.
+    # The extra half sample keeps roundoff from dropping the last full bin.
+    n_samples = lags.size + 2 * pad
+    pooled = SpikeTrainArray(
+        aligned, support=EpochArray([0, (n_samples + 0.5) * bin_width]), fs=fs
+    )
+    rate = kernel_rate(
+        pooled,
+        ds=bin_width,
+        sigma=sigma,
+        truncate=_GAUSSIAN_TRUNCATE,
+        edge_correction=False,
+    )
+    values = rate.data[:, pad : pad + lags.size] / times.size
+    return pd.DataFrame(values.T, index=lags)
 
 
 def peth(
@@ -1332,18 +1355,22 @@ def peth(
         Positive standard deviation of a Gaussian kernel in seconds. Available
         for averaged ``SpikeTrainArray`` inputs and one-dimensional real-valued
         NumPy arrays of spike times for a single unit. Evaluates the rate from
-        exact spike times on a grid spaced by ``bin_width``. With the default
-        arguments, the grid matches the histogram's 101 lags and includes zero.
-        When ``window`` is omitted, an even ``n_bins`` is increased by one to
-        give a symmetric grid with a sample at zero. An explicit ``window``
-        instead uses the centers of its full bins and includes spike times in
-        ``[start, end)``, including any partial final bin. The default, None,
-        uses the histogram for point-process data.
+        exact spike times at the histogram's lags: the multiples of
+        ``bin_width`` in ``window``, endpoints included, so lag zero is sampled
+        whenever the window contains it. With a symmetric ``window`` whose
+        half-width is a multiple of ``bin_width``, or with ``window`` omitted
+        and an even ``n_bins``, the index is identical to the histogram's. With
+        an asymmetric window, every histogram lag is reused, plus any endpoint
+        the histogram drops to roundoff. With ``window`` omitted and an odd
+        ``n_bins``, ``n_bins`` lags are centered on zero.
+        Each sample uses every spike within four standard deviations of its
+        lag, including spikes outside ``window``. The default, None, uses the
+        histogram for point-process data.
     support : EpochArray, optional
         Recording intervals in seconds for NumPy spike times when using
-        ``gaussian_sigma``. If omitted, every event window is assumed to be
-        fully recorded, including windows with no spikes. SpikeTrainArray inputs
-        use their own recording support.
+        ``gaussian_sigma``. If omitted, every event is assumed to be recorded
+        across its lags and the kernel's reach beyond them, including events
+        with no spikes. SpikeTrainArray inputs use their own recording support.
 
     Returns
     -------
@@ -1366,9 +1393,11 @@ def peth(
     >>> ripples = loading.load_ripples_events(basepath, return_epoch_array=True)
     >>> peth_df = peth(st, ripples.starts, window=[-0.5, 0.5], bin_width=0.01)
 
-    >>> # Evaluate a Gaussian with 20 ms width every 10 ms
+    >>> # Evaluate a Gaussian with 20 ms width every 10 ms, at the same lags
     >>> rate_df = peth(st, ripples.starts, window=[-0.5, 0.5], bin_width=0.01,
     ...                gaussian_sigma=0.02)
+    >>> rate_df.index.equals(peth_df.index)
+    True
 
     >>> # Get event-wise matrix for detailed analysis
     >>> peth_matrix, time_bins = peth(st, ripples.starts, window=[-0.5, 0.5],
@@ -1410,17 +1439,18 @@ def peth(
     Notes
     -----
     - The default point-process path uses crossCorr to compute firing rates.
-    - Gaussian rates use ``nelpy.utils.kernel_rate``. When recording support
-      is available, only windows fully covered by it are averaged. Supply the
-      actual recording intervals to include silent windows outside the first
-      and last spikes. A ValueError is raised if no window qualifies. Each
-      window contributes only its own spikes, with Gaussian mass truncated at
-      four standard deviations and no correction at the window boundaries.
-      The rate can dip near either endpoint even for stationary firing because
-      spikes outside the window contribute no kernel mass. Where the recording
-      supports it, extract a wider window and crop the lags after smoothing.
-      A narrow kernel can also fall between output samples. Reduce ``bin_width``
-      when more samples are needed to resolve the shape of the rate curve.
+    - Gaussian rates use ``nelpy.utils.kernel_rate`` with the kernel truncated
+      at four standard deviations. Each sample sums the kernels of every spike
+      within that reach of its lag, including spikes just outside ``window``,
+      so a stationary rate stays flat up to the first and last lags without
+      edge correction. When recording support is available, an event is
+      averaged only if the support covers its lags plus four standard
+      deviations on each side. Events nearer than that to a gap or to either
+      end of the recording are left out, and a ValueError is raised if none
+      qualify. Supply the actual recording intervals so silent stretches
+      before the first spike and after the last spike count as recorded. A
+      narrow kernel can fall between output samples. Reduce ``bin_width`` when
+      more samples are needed to resolve the shape of the rate curve.
     - For continuous data (analog signals), uses event_triggered_average
         - For continuous data, output resolution follows the signal sampling rate;
             `bin_width` is ignored unless you resample beforehand
