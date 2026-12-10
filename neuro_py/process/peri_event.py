@@ -1016,22 +1016,26 @@ def _continuous_peth_grid(
     spread = np.ptp(intervals)
     if spread > 0 and rounding * sampling_rate < 0.5:
         n_steps = intervals.size
+        grid_duration = duration
+        span_rounding = rounding
         if spread > 2 * rounding:
             n_steps = 0
             if np.max(intervals) * sampling_rate >= 1.5:
-                # A dropped sample can still belong to the same recording grid.
-                steps = np.rint(intervals * sampling_rate)
-                if np.all(steps >= 1) and np.all(
-                    np.abs(intervals - steps / sampling_rate) <= steps * rounding
-                ):
-                    n_steps = int(np.sum(steps))
+                # Estimate the cadence from recorded stretches only. Even a
+                # small bias in the median can miscount steps across a long gap.
+                gaps = intervals >= 1.5 / sampling_rate
+                adjacent = intervals[~gaps]
+                if adjacent.size and np.ptp(adjacent) <= 2 * rounding:
+                    n_steps = adjacent.size
+                    grid_duration = float(np.sum(adjacent, dtype=float))
+                    span_rounding *= int(np.count_nonzero(gaps)) + 1
         if n_steps:
             # The elapsed span divides the endpoint uncertainty by the total
             # number of sample steps. Equal observed intervals already provide
             # an exact cadence and genuinely irregular data keep the median.
-            cadence = n_steps / duration
-            cadence_uncertainty = cadence * rounding / duration
-            if abs(sampling_rate * duration - n_steps) >= 0.5:
+            cadence = n_steps / grid_duration
+            cadence_uncertainty = cadence * span_rounding / grid_duration
+            if abs(sampling_rate * grid_duration - n_steps) >= 0.5:
                 # At this point the median can misalign an event by a sample.
                 sampling_rate = cadence
 

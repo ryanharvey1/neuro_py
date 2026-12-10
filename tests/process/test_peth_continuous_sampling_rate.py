@@ -137,6 +137,18 @@ def test_fractional_span_on_quantized_epoch_clock_keeps_final_lag(average):
     assert lags[-1] < window[1]
 
 
+@pytest.mark.parametrize("average", [True, False])
+def test_epoch_clock_cadence_excludes_recording_gaps(average):
+    fs = 30000
+    recorded_samples = np.r_[np.arange(2 * fs), np.arange(15 * fs, 17 * fs)]
+    timestamps = 1.7e9 + recorded_samples / fs
+    events = timestamps[[15000, 85000]]
+
+    lags = _peth_lags(_signal(timestamps), events, window=[-0.2, 0.2], average=average)
+
+    np.testing.assert_allclose(lags, -0.2 + np.arange(12000) / fs, rtol=0, atol=3e-8)
+
+
 def test_irregular_recording_has_no_extra_lag():
     fs = 20000
     # A dropped sample makes the recording irregular, so values are interpolated.
