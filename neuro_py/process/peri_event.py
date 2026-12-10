@@ -860,6 +860,51 @@ def _event_time_lags(
     return bounds[0] + np.arange(count, dtype=float) / sampling_rate
 
 
+def _measured_rate_window(
+    window: list[float], timestamps: NDArray[Any], sampling_rate: float
+) -> list[float]:
+    """Snap a window to whole samples within the precision of a measured rate.
+
+    ``peth`` takes its rate from the median timestamp difference, so the rate
+    carries the rounding of one difference, and a float32 window carries its
+    own rounding. ``_event_time_lags`` treats an explicit rate as exact, so
+    ``ceil`` adds a lag when that rounding puts the span just above a whole
+    number of samples. A span within that precision of a whole number of
+    samples keeps its start, and its stop moves half a sample before the next
+    lag, so the lag count is robust to roundoff and every lag is unchanged.
+    Any other window is returned as given.
+    """
+    requested = np.asarray(window)
+    bounds = requested.astype(float)
+    if (
+        bounds.shape != (2,)
+        or not np.all(np.isfinite(bounds))
+        or bounds[0] >= bounds[1]
+        or not np.isfinite(sampling_rate)
+        or sampling_rate <= 0
+    ):
+        # Leave validation and its error messages to event_triggered_average.
+        return window
+
+    def precision(values: NDArray[Any]) -> float:
+        kind = values.dtype.kind
+        return float(np.finfo(values.dtype if kind == "f" else float).eps)
+
+    # A difference carries the rounding of both of its timestamps. Timestamps
+    # must increase, so the largest magnitude is at an end.
+    largest = max(abs(timestamps[0]), abs(timestamps[-1]))
+    rounding = 2 * precision(timestamps) * largest
+    span = (bounds[1] - bounds[0]) * sampling_rate
+    tolerance = sampling_rate * (
+        span * rounding + precision(requested) * np.sum(np.abs(bounds))
+    )
+    nearest = np.rint(span)
+    if nearest < 1 or abs(span - nearest) > tolerance:
+        return window
+    # Any stop after lag nearest - 1 and up to lag nearest gives nearest lags.
+    return [float(bounds[0]), float(bounds[0] + (nearest - 0.5) / sampling_rate)]
+
+
 _EVENT_MAX_CHUNK_VALUES = 500_000
 
 
@@ -1259,6 +1304,9 @@ def peth(
             ascending order (crossCorr assumes sorted targets)
     - Returns rates in Hz for point process data
     - Handles both regular and irregularly sampled continuous data
+    - For continuous data, the sampling rate is ``1 / median(diff(timestamps))``.
+        A window spanning a whole number of samples, up to the rounding of the
+        timestamps and the window, returns exactly that many lags
 
     See Also
     --------
@@ -1366,7 +1414,7 @@ def peth(
                 signal,
                 events,
                 sampling_rate=sampling_rate,
-                window=window,
+                window=_measured_rate_window(window, timestamps, sampling_rate),
                 return_average=average,
                 return_pandas=False,
             ),
