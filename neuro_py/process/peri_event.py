@@ -1556,6 +1556,9 @@ def peth(
     - For continuous data (analog signals), uses event_triggered_average
         - For continuous data, output resolution follows the signal sampling rate;
             `bin_width` is ignored unless you resample beforehand
+        - For continuous data, lags cover the half-open window [start, stop) as
+            ``start + arange(n) / sampling_rate``, for symmetric and asymmetric
+            windows alike
         - For numpy/object arrays of spike times, each spike train must be sorted in
             ascending order (crossCorr assumes sorted targets)
     - Returns rates in Hz for point process data
@@ -1685,6 +1688,12 @@ def peth(
             raise ValueError("Continuous data requires timestamps and signal values.")
         if window is None:
             window = [times[0], times[-1]]
+        elif window_original is not None:
+            # Request the asymmetric window itself rather than trimming its
+            # symmetric padding: lags then start exactly at the requested start
+            # and events only need the requested window inside the recording.
+            # Keep the original NumPy scalar precision.
+            window = list(window_original)
 
         # Calculate sampling rate
         sampling_rate = 1 / np.median(np.diff(timestamps))
@@ -1705,11 +1714,10 @@ def peth(
 
         if average:
             # Create DataFrame from averaged result
-            peth_df = pd.DataFrame(result, index=time_lags, columns=np.arange(n_series))
-        else:
-            # Return matrix directly: (n_time_bins, n_signals, n_events)
-            # event_triggered_average already returns in the correct shape
-            return result, time_lags
+            return pd.DataFrame(result, index=time_lags, columns=np.arange(n_series))
+        # Return matrix directly: (n_time_bins, n_signals, n_events)
+        # event_triggered_average already returns in the correct shape
+        return result, time_lags
 
     else:
         # Point process data
