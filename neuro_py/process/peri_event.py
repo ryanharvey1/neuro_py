@@ -258,10 +258,12 @@ def compute_psth(
     bin_width : float, optional
         Width of each time bin in seconds (default is 0.002 seconds).
     n_bins : int, optional
-        Number of bins to create for the histogram (default is 100).
+        Number of bins to create for the histogram (default is 100). An even
+        n_bins gets one more bin so that a bin is centered on zero.
     window : list, optional
         Time window around each event to consider for the PSTH. If None, a
         symmetric window is created based on `n_bins` and `bin_width`.
+        The bins are centered on the multiples of `bin_width` inside the window.
 
     Returns
     -------
@@ -271,7 +273,8 @@ def compute_psth(
 
     Notes
     -----
-    If the specified window is not symmetric around 0, it is adjusted to be symmetric.
+    The histogram is symmetric around 0, so an asymmetric window is computed
+    over the symmetric window that covers it and then trimmed.
     Each trial's times must be sorted in ascending order. This function
     relies on `crossCorr`, which uses binary search and assumes sorted input.
 
@@ -281,33 +284,16 @@ def compute_psth(
     >>> event = np.array([0.1, 0.3])
     >>> psth = compute_psth(spikes, event)
     """
-    window_original: NDArray[Any] | None = None
-    if window is not None:
-        # check if window is symmetric around 0, if not make it so
-        mid = (window[1] - window[0]) / 2.0
-        is_symmetric = np.isclose(mid, window[1]) and np.isclose(-mid, window[0])
-        if not is_symmetric:
-            window_original = np.array(window)
-            window = [-np.max(np.abs(window)), np.max(np.abs(window))]
-
-        times = np.arange(window[0], window[1] + bin_width / 2, bin_width)
-        n_bins = len(times) - 1
-    else:
-        times = np.linspace(
-            -(n_bins * bin_width) / 2, (n_bins * bin_width) / 2, n_bins + 1
-        )
-
-    ccg = pd.DataFrame(index=times, columns=np.arange(len(data)))
+    # crossCorr centers its bins on multiples of bin_width; keep those inside
+    # the window.
+    lags, inside = _peth_lags(window, bin_width, n_bins)
+    ccg = pd.DataFrame(index=lags[inside], columns=np.arange(len(data)))
     # Now we can iterate over trials
     for i, s in enumerate(data):
         # Ensure spike times are float64 for numba compatibility
         s = np.asarray(s, dtype=np.float64)
-        ccg[i] = crossCorr(event, s, bin_width, n_bins)
+        ccg[i] = crossCorr(event, s, bin_width, len(lags))[inside]
 
-    # if window was not symmetric, remove the extra bins
-    if window is not None:
-        if window_original is not None:
-            ccg = ccg.loc[window_original[0] : window_original[1], :]
     return ccg
 
 

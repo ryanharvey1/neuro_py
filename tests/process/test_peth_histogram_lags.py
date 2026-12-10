@@ -1,13 +1,15 @@
-"""Lags of the histogram (crossCorr) PETH for point-process data."""
+"""Lags of the histogram (crossCorr) PETH and PSTH for point-process data."""
 
 import numpy as np
 import pytest
 from numba import njit
 
-from neuro_py.process.peri_event import peth, peth_matrix
+from neuro_py.process.peri_event import compute_psth, peth, peth_matrix
 
 # Far enough apart that no window reaches a neighboring event.
 EVENTS = np.array([100.0, 200.0, 300.0])
+# Each way to compute a histogram PETH.
+MODES = ["average", "event-wise", "compute_psth"]
 
 
 def _spikes_at(offsets: list[float]) -> np.ndarray:
@@ -17,14 +19,17 @@ def _spikes_at(offsets: list[float]) -> np.ndarray:
 
 
 def _lags_and_rates(
-    data: np.ndarray, average: bool, **kwargs
+    data: np.ndarray, mode: str, **kwargs
 ) -> tuple[np.ndarray, np.ndarray]:
     """Return the lags and the event-averaged rates of the first spike train."""
-    if average:
+    if mode == "event-wise":
+        matrix, lags = peth(data, EVENTS, average=False, **kwargs)
+        return lags, matrix[:, 0, :].mean(axis=1)
+    if mode == "average":
         result = peth(data, EVENTS, **kwargs)
-        return result.index.to_numpy(dtype=float), result[0].to_numpy(dtype=float)
-    matrix, lags = peth(data, EVENTS, average=False, **kwargs)
-    return lags, matrix[:, 0, :].mean(axis=1)
+    else:
+        result = compute_psth(data, EVENTS, **kwargs)
+    return result.index.to_numpy(dtype=float), result[0].to_numpy(dtype=float)
 
 
 def _assert_spikes_in_bins(
@@ -41,30 +46,30 @@ def _numba_arange(start: float, stop: float, step: float) -> np.ndarray:
     return np.arange(start, stop, step)
 
 
-@pytest.mark.parametrize("average", [True, False])
+@pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize(("n_bins", "bin_width"), [(21, 0.01), (3, 0.1)])
 def test_default_window_with_odd_n_bins_uses_crosscorr_centers(
-    average: bool, n_bins: int, bin_width: float
+    mode: str, n_bins: int, bin_width: float
 ) -> None:
     half = (n_bins - 1) // 2
     expected = np.arange(-half, half + 1) * bin_width
     offsets = [expected[0], expected[-1]]
 
     lags, rates = _lags_and_rates(
-        _spikes_at(offsets), average, n_bins=n_bins, bin_width=bin_width
+        _spikes_at(offsets), mode, n_bins=n_bins, bin_width=bin_width
     )
 
     np.testing.assert_allclose(lags, expected, rtol=0, atol=1e-12)
     _assert_spikes_in_bins(lags, rates, offsets, bin_width)
 
 
-@pytest.mark.parametrize("average", [True, False])
+@pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize(
     ("half_width", "bin_width", "count"),
     [(0.21, 0.02, 10), (0.5, 0.03, 16), (0.5, 0.07, 7)],
 )
 def test_symmetric_window_off_the_bin_grid_uses_crosscorr_centers(
-    average: bool, half_width: float, bin_width: float, count: int
+    mode: str, half_width: float, bin_width: float, count: int
 ) -> None:
     # crossCorr centers its bins on multiples of bin_width, not on the bounds.
     expected = np.arange(-count, count + 1) * bin_width
@@ -72,7 +77,7 @@ def test_symmetric_window_off_the_bin_grid_uses_crosscorr_centers(
 
     lags, rates = _lags_and_rates(
         _spikes_at(offsets),
-        average,
+        mode,
         window=[-half_width, half_width],
         bin_width=bin_width,
     )
@@ -81,7 +86,7 @@ def test_symmetric_window_off_the_bin_grid_uses_crosscorr_centers(
     _assert_spikes_in_bins(lags, rates, offsets, bin_width)
 
 
-@pytest.mark.parametrize("average", [True, False])
+@pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize(
     ("window", "bin_width", "first", "last"),
     [
@@ -94,14 +99,14 @@ def test_symmetric_window_off_the_bin_grid_uses_crosscorr_centers(
     ],
 )
 def test_asymmetric_window_keeps_every_lag_on_the_grid(
-    average: bool, window: list[float], bin_width: float, first: int, last: int
+    mode: str, window: list[float], bin_width: float, first: int, last: int
 ) -> None:
     # Endpoints on the grid are kept even when np.arange rounds them outward.
     expected = np.arange(first, last + 1) * bin_width
     offsets = [expected[0], expected[-1]]
 
     lags, rates = _lags_and_rates(
-        _spikes_at(offsets), average, window=window, bin_width=bin_width
+        _spikes_at(offsets), mode, window=window, bin_width=bin_width
     )
 
     np.testing.assert_allclose(lags, expected, rtol=0, atol=1e-9)
@@ -119,12 +124,13 @@ def test_symmetric_window_on_the_grid_keeps_previous_lags(
     window = [-half_width, half_width]
 
     averaged = peth(data, EVENTS, window=window, bin_width=bin_width)
+    psth = compute_psth(data, EVENTS, window=window, bin_width=bin_width)
     _, lags = peth(data, EVENTS, window=window, bin_width=bin_width, average=False)
 
     stop = half_width + bin_width / 2
-    np.testing.assert_array_equal(
-        averaged.index.to_numpy(), np.arange(-half_width, stop, bin_width)
-    )
+    previous = np.arange(-half_width, stop, bin_width)
+    np.testing.assert_array_equal(averaged.index.to_numpy(), previous)
+    np.testing.assert_array_equal(psth.index.to_numpy(), previous)
     np.testing.assert_array_equal(lags, _numba_arange(-half_width, stop, bin_width))
 
 
@@ -135,12 +141,13 @@ def test_default_window_with_even_n_bins_keeps_previous_lags(
     data = _spikes_at([0.0])
 
     averaged = peth(data, EVENTS, n_bins=n_bins, bin_width=bin_width)
+    psth = compute_psth(data, EVENTS, n_bins=n_bins, bin_width=bin_width)
     _, lags = peth(data, EVENTS, n_bins=n_bins, bin_width=bin_width, average=False)
 
     half = (n_bins * bin_width) / 2
-    np.testing.assert_array_equal(
-        averaged.index.to_numpy(), np.linspace(-half, half, n_bins + 1)
-    )
+    previous = np.linspace(-half, half, n_bins + 1)
+    np.testing.assert_array_equal(averaged.index.to_numpy(), previous)
+    np.testing.assert_array_equal(psth.index.to_numpy(), previous)
     full_bins = n_bins + 1
     previous = (
         _numba_arange(0, bin_width * full_bins, bin_width)
@@ -150,17 +157,17 @@ def test_default_window_with_even_n_bins_keeps_previous_lags(
     np.testing.assert_array_equal(lags, previous)
 
 
-@pytest.mark.parametrize("average", [True, False])
-def test_float32_bin_width_keeps_window_endpoints(average: bool) -> None:
+@pytest.mark.parametrize("mode", MODES)
+def test_float32_bin_width_keeps_window_endpoints(mode: str) -> None:
     # float32(0.1) exceeds 0.1, so 5 bins reach just past 0.5.
     lags, _ = _lags_and_rates(
-        _spikes_at([0.0]), average, window=[-0.5, 0.5], bin_width=np.float32(0.1)
+        _spikes_at([0.0]), mode, window=[-0.5, 0.5], bin_width=np.float32(0.1)
     )
 
     np.testing.assert_allclose(lags, np.arange(-5, 6) * 0.1, rtol=0, atol=1e-6)
 
 
-@pytest.mark.parametrize("average", [True, False])
+@pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize(
     ("window", "message"),
     [
@@ -170,10 +177,10 @@ def test_float32_bin_width_keeps_window_endpoints(average: bool) -> None:
     ],
 )
 def test_window_without_lags_raises(
-    average: bool, window: list[float], message: str
+    mode: str, window: list[float], message: str
 ) -> None:
     with pytest.raises(ValueError, match=message):
-        peth(_spikes_at([0.0]), EVENTS, window=window, bin_width=0.01, average=average)
+        _lags_and_rates(_spikes_at([0.0]), mode, window=window, bin_width=0.01)
 
 
 def test_peth_matrix_keeps_lags_inside_an_asymmetric_window() -> None:
