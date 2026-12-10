@@ -582,7 +582,7 @@ def peth_matrix(
 
     for event_i in prange(len(time_ref)):  # numba loop
         H[:, event_i] = crossCorr(
-            np.array([time_ref[event_i]]), data, bin_width, n_bins
+            time_ref[event_i : event_i + 1], data, bin_width, n_bins
         )[first:last]
 
     return H, times[first:last]
