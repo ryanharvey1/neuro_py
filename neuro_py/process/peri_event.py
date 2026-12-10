@@ -971,22 +971,14 @@ def _event_time_lags(
     return bounds[0] + np.arange(count, dtype=float) / sampling_rate
 
 
-def _measured_rate_window(
-    window: list[float], timestamps: NDArray[Any], sampling_rate: float
-) -> list[float]:
-    """Snap a window to whole samples within the precision of a measured rate.
-
-    ``peth`` takes its rate from the median timestamp difference, so the rate
-    carries the rounding of one difference, and a float32 window carries its
-    own rounding. ``_event_time_lags`` treats an explicit rate as exact, so
-    ``ceil`` adds a lag when that rounding puts the span just above a whole
-    number of samples. A span within that precision of a whole number of
-    samples keeps its start, and its stop moves half a sample before the next
-    lag, so the lag count is robust to roundoff and every lag is unchanged.
-    Any other window is returned as given.
-    """
+def _continuous_peth_grid(
+    window: list[float], timestamps: NDArray[Any]
+) -> tuple[list[float], float]:
+    """Resolve the continuous PETH window and sampling rate."""
+    intervals = np.diff(timestamps)
+    sampling_rate = float(1 / np.median(intervals))
     requested = np.asarray(window)
-    bounds = requested.astype(float)
+    bounds = requested.astype(float, copy=False)
     if (
         bounds.shape != (2,)
         or not np.all(np.isfinite(bounds))
@@ -995,25 +987,69 @@ def _measured_rate_window(
         or sampling_rate <= 0
     ):
         # Leave validation and its error messages to event_triggered_average.
-        return window
+        return window, sampling_rate
 
     def precision(values: NDArray[Any]) -> float:
         kind = values.dtype.kind
         return float(np.finfo(values.dtype if kind == "f" else float).eps)
 
-    # A difference carries the rounding of both of its timestamps. Timestamps
-    # must increase, so the largest magnitude is at an end.
-    largest = max(abs(timestamps[0]), abs(timestamps[-1]))
-    rounding = 2 * precision(timestamps) * largest
-    span = (bounds[1] - bounds[0]) * sampling_rate
-    tolerance = sampling_rate * (
-        span * rounding + precision(requested) * np.sum(np.abs(bounds))
+    # Each interval carries the rounding of two timestamps. A large absolute
+    # clock can make that uncertainty substantial for a single interval.
+    first, last = float(timestamps[0]), float(timestamps[-1])
+    duration = last - first
+    rounding = 2 * precision(timestamps) * max(abs(first), abs(last))
+    span = float(bounds[1] - bounds[0])
+    window_rounding = precision(requested) * (abs(bounds[0]) + abs(bounds[1]))
+    count = span * sampling_rate
+    # The lag builder already handles arithmetic roundoff. Skip cadence
+    # inference when neither the recording nor the window can drift half a step.
+    if (
+        abs(count - np.rint(count)) <= 1e-9
+        and sampling_rate
+        * (max(duration, span) * sampling_rate * rounding + window_rounding)
+        < 0.5
+    ):
+        return window, sampling_rate
+
+    cadence = sampling_rate
+    cadence_uncertainty = 0.0
+    spread = np.ptp(intervals)
+    if spread > 0 and rounding * sampling_rate < 0.5:
+        n_steps = intervals.size
+        if spread > 2 * rounding:
+            n_steps = 0
+            if np.max(intervals) * sampling_rate >= 1.5:
+                # A dropped sample can still belong to the same recording grid.
+                steps = np.rint(intervals * sampling_rate)
+                if np.all(steps >= 1) and np.all(
+                    np.abs(intervals - steps / sampling_rate) <= steps * rounding
+                ):
+                    n_steps = int(np.sum(steps))
+        if n_steps:
+            # The elapsed span divides the endpoint uncertainty by the total
+            # number of sample steps. Equal observed intervals already provide
+            # an exact cadence and genuinely irregular data keep the median.
+            cadence = n_steps / duration
+            cadence_uncertainty = cadence * rounding / duration
+            if abs(sampling_rate * duration - n_steps) >= 0.5:
+                # At this point the median can misalign an event by a sample.
+                sampling_rate = cadence
+
+    count = span * cadence
+    nearest = np.rint(count)
+    tolerance = max(
+        1e-9,
+        8 * np.finfo(float).eps * abs(count),
+        span * cadence_uncertainty + window_rounding * cadence,
     )
-    nearest = np.rint(span)
-    if nearest < 1 or abs(span - nearest) > tolerance:
-        return window
-    # Any stop after lag nearest - 1 and up to lag nearest gives nearest lags.
-    return [float(bounds[0]), float(bounds[0] + (nearest - 0.5) / sampling_rate)]
+    if nearest < 1 or abs(count - nearest) > tolerance:
+        return window, sampling_rate
+    # Any stop between the final requested lag and the following lag yields
+    # exactly this many samples while preserving the window's requested start.
+    return [
+        float(bounds[0]),
+        float(bounds[0] + (nearest - 0.5) / sampling_rate),
+    ], sampling_rate
 
 
 _EVENT_MAX_CHUNK_VALUES = 500_000
@@ -1721,9 +1757,11 @@ def peth(
             ascending order (crossCorr assumes sorted targets)
     - Returns rates in Hz for point process data
     - Handles both regular and irregularly sampled continuous data
-    - For continuous data, the sampling rate is ``1 / median(diff(timestamps))``.
-        A window spanning a whole number of samples, up to the rounding of the
-        timestamps and the window, returns exactly that many lags
+    - Continuous PETHs normally use the median timestamp interval. When
+        timestamps follow a sample grid and rounding that interval would
+        accumulate at least half a sample of error over the recording, the
+        rate comes from the elapsed recording span. Whole-sample windows
+        return one lag per sample, including when timestamps have a large origin.
 
     See Also
     --------
@@ -1834,8 +1872,7 @@ def peth(
             half_span = (n_bins * bin_width) / 2
             window = [-half_span, half_span]
 
-        # Calculate sampling rate
-        sampling_rate = 1 / np.median(np.diff(timestamps))
+        window, sampling_rate = _continuous_peth_grid(window, timestamps)
 
         # Compute event-triggered average
         result, time_lags = cast(
@@ -1845,7 +1882,7 @@ def peth(
                 signal,
                 events,
                 sampling_rate=sampling_rate,
-                window=_measured_rate_window(window, timestamps, sampling_rate),
+                window=window,
                 return_average=average,
                 return_pandas=False,
             ),

@@ -83,6 +83,60 @@ def test_large_clock_origin_has_no_extra_lag(fs, origin):
     assert len(result) == int(round(0.4 * fs))
 
 
+@pytest.mark.parametrize("average", [True, False])
+@pytest.mark.parametrize("origin", [0.0, 1e9])
+def test_fractional_span_on_exact_clock_keeps_final_lag(average, origin):
+    fs = 32768
+    timestamps = origin + np.arange(4096) / fs
+    window = [0.0, 400.25 / fs]
+    events = timestamps[[1000, 2000]]
+
+    lags = _peth_lags(_signal(timestamps), events, window=window, average=average)
+
+    np.testing.assert_array_equal(lags, np.arange(401) / fs)
+
+
+@pytest.mark.parametrize("average", [True, False])
+@pytest.mark.parametrize(
+    "window", [[-0.2, 0.2], np.array([-0.1, 0.3], dtype=np.float32)]
+)
+def test_quantized_epoch_clock_uses_recording_cadence_for_lag_count(average, window):
+    fs = 30000
+    origin = 1.7e9
+    timestamps = origin + np.arange(2 * fs) / fs
+    event_indices = np.array([15000, 30000])
+    asa = _signal(timestamps)
+
+    result = peth(asa, timestamps[event_indices], window=window, average=average)
+    if average:
+        values, lags = result.to_numpy(), result.index.to_numpy()
+    else:
+        values, lags = result
+
+    cadence = (timestamps.size - 1) / (timestamps[-1] - timestamps[0])
+    offsets = round(float(window[0]) * fs) + np.arange(12000)
+    expected = asa.data.T[event_indices[None, :] + offsets[:, None]].transpose(0, 2, 1)
+    np.testing.assert_array_equal(lags, float(window[0]) + np.arange(12000) / cadence)
+    assert lags[-1] < window[1]
+    np.testing.assert_array_equal(
+        values, expected.mean(axis=2) if average else expected
+    )
+
+
+@pytest.mark.parametrize("average", [True, False])
+def test_fractional_span_on_quantized_epoch_clock_keeps_final_lag(average):
+    fs = 30000
+    timestamps = 1.7e9 + np.arange(2 * fs) / fs
+    window = [0.0, 400.25 / fs]
+    events = timestamps[[15000, 30000]]
+
+    lags = _peth_lags(_signal(timestamps), events, window=window, average=average)
+
+    cadence = (timestamps.size - 1) / (timestamps[-1] - timestamps[0])
+    np.testing.assert_array_equal(lags, np.arange(401) / cadence)
+    assert lags[-1] < window[1]
+
+
 def test_irregular_recording_has_no_extra_lag():
     fs = 20000
     # A dropped sample makes the recording irregular, so values are interpolated.
