@@ -127,36 +127,34 @@ def _spacing(x: float) -> float:
 
 
 @jit(nopython=True)
+def _lag_steps(bound: float, bin_width: float) -> float:
+    """Express a bound in bins, snapping an endpoint within input roundoff."""
+    width = np.float64(bin_width)
+    steps = np.float64(bound) / width
+    # An endpoint's uncertainty depends on that bound and on the error in
+    # bin_width accumulated over its distance from zero.
+    tolerance = (
+        _spacing(bound) / width
+        + abs(steps) * (_spacing(bin_width) / width)
+        + _spacing(steps)
+    )
+    nearest = round(steps)
+    if abs(steps - nearest) <= min(0.25, tolerance):
+        return float(nearest)
+    return steps
+
+
+@jit(nopython=True)
+def _lower_lag_precision(value: float) -> bool:
+    """Whether a scalar has coarser spacing than its float64 representation."""
+    return _spacing(value) > _spacing(np.float64(value))
+
+
+@jit(nopython=True)
 def _crosscorr_lag_grid(
     window_start: float, window_stop: float, bin_width: float
-) -> Tuple[int, bool, float]:
-    """
-    Describe the crossCorr bin centers that cover a peri-event window.
-
-    crossCorr centers its bins on multiples of `bin_width`, symmetrically
-    about zero. A window is covered by the symmetric histogram whose
-    half-width is ``max(|window_start|, |window_stop|)``.
-
-    Parameters
-    ----------
-    window_start, window_stop : float
-        Window bounds in seconds.
-    bin_width : float
-        Bin width in seconds.
-
-    Returns
-    -------
-    count : int
-        The bin centers are ``k * bin_width`` for ``k`` from ``-count`` to
-        ``count``.
-    on_grid : bool
-        Whether the half-width is itself a multiple of `bin_width`, up to
-        roundoff. If so, ``np.arange(-half_width, half_width + bin_width / 2,
-        bin_width)`` gives those bin centers.
-    tolerance : float
-        The most roundoff can move a center. Centers this close outside the
-        window still belong to it.
-    """
+) -> Tuple[int, int, int, bool]:
+    """Return the half-bin count, slice bounds, and whether to keep legacy labels."""
     if not (np.isfinite(bin_width) and bin_width > 0):
         raise ValueError("bin_width must be positive and finite")
     if not (
@@ -166,30 +164,22 @@ def _crosscorr_lag_grid(
     ):
         raise ValueError("window must contain two finite bounds in increasing order")
 
-    width = np.float64(bin_width)
-    half_width = max(abs(np.float64(window_start)), abs(np.float64(window_stop)))
-    steps = half_width / width
-    # Allow for roundoff at the precision the bounds and bin width were given
-    # in (float32 rounds 0.1 by 1.5e-9) and for drift along np.arange.
-    unit = max(_spacing(window_start), _spacing(window_stop)) + _spacing(bin_width)
-    roundoff = float((2 * steps + 2) * unit)
-    tolerance = min(float(width) / 4, roundoff)
-    nearest = round(steps)
-    if abs(half_width - nearest * width) <= roundoff:
-        return nearest, True, tolerance
-    return int(np.floor(steps)), False, tolerance
-
-
-@jit(nopython=True)
-def _lags_in_window(
-    lags: NDArray[Any], window_start: float, window_stop: float, tolerance: float
-) -> Tuple[int, int]:
-    """Return the index range of the sorted `lags` inside the window."""
-    first = np.searchsorted(lags, window_start - tolerance)
-    last = np.searchsorted(lags, window_stop + tolerance, side="right")
-    if first == last:
+    start = _lag_steps(window_start, bin_width)
+    stop = _lag_steps(window_stop, bin_width)
+    first = int(np.ceil(start))
+    last = int(np.floor(stop))
+    if first > last:
         raise ValueError("window must contain at least one multiple of bin_width")
-    return int(first), int(last)
+    count = max(abs(first), abs(last))
+
+    # Keep legacy labels for on-grid float64 windows. Lower-precision inputs
+    # need explicit bin centers: arange can round its step near a large start.
+    legacy = max(abs(start), abs(stop)) == count and not (
+        _lower_lag_precision(window_start)
+        or _lower_lag_precision(window_stop)
+        or _lower_lag_precision(bin_width)
+    )
+    return count, first + count, last + count + 1, legacy
 
 
 def _peth_lags(
@@ -220,19 +210,22 @@ def _peth_lags(
     """
     if window is None:
         full_bins = n_bins + int(n_bins % 2 == 0)
+        if isinstance(bin_width, np.float32):
+            half_count = full_bins // 2
+            return np.arange(-half_count, half_count + 1) * float(bin_width), slice(
+                None
+            )
         half_lag = (full_bins - 1) * bin_width / 2
         return np.linspace(-half_lag, half_lag, full_bins), slice(None)
 
     if len(window) != 2:
         raise ValueError("window must contain two finite bounds in increasing order")
-    count, on_grid, tolerance = _crosscorr_lag_grid(window[0], window[1], bin_width)
-    if on_grid:
-        # Same expression as before, so these lags compare equal to earlier ones.
+    count, first, last, legacy = _crosscorr_lag_grid(window[0], window[1], bin_width)
+    if legacy:
         half_width = np.max(np.abs(window))
         lags = np.arange(-half_width, half_width + bin_width / 2, bin_width)
     else:
-        lags = np.arange(-count, count + 1) * bin_width
-    first, last = _lags_in_window(lags, window[0], window[1], tolerance)
+        lags = np.arange(-count, count + 1) * float(bin_width)
     return lags, slice(first, last)
 
 
@@ -558,28 +551,31 @@ def peth_matrix(
     if window is not None:
         # crossCorr's bins are symmetric about zero, so compute the symmetric
         # histogram that covers the window and keep the bins inside it.
-        count, on_grid, tolerance = _crosscorr_lag_grid(window[0], window[1], bin_width)
-        if on_grid:
-            # Same expression as before, so these lags compare equal to earlier ones.
+        count, first, last, legacy = _crosscorr_lag_grid(
+            window[0], window[1], bin_width
+        )
+        if legacy:
             half_width = max(abs(window[0]), abs(window[1]))
             times = np.arange(-half_width, half_width + bin_width / 2, bin_width)
         else:
             times = np.arange(-count, count + 1) * np.float64(bin_width)
-        n_bins = len(times)
-        first, last = _lags_in_window(times, window[0], window[1], tolerance)
+        n_bins = 2 * count + 1
     else:
         # Ensure n_bins is odd before computing times (crossCorr expects odd)
         n_bins = int(n_bins)
         if np.floor(n_bins / 2) * 2 == n_bins:
             n_bins = n_bins + 1
 
-        # The same values as np.arange(0, bin_width * n_bins, bin_width),
-        # which can have one value too many.
-        times = (
-            np.arange(n_bins) * np.float64(bin_width)
-            - (bin_width * n_bins) / 2
-            + bin_width / 2
-        )
+        if _lower_lag_precision(bin_width):
+            half_count = n_bins // 2
+            times = np.arange(-half_count, half_count + 1) * np.float64(bin_width)
+        else:
+            # Match legacy labels without risking one value too many.
+            times = (
+                np.arange(n_bins) * np.float64(bin_width)
+                - (bin_width * n_bins) / 2
+                + bin_width / 2
+            )
         first, last = 0, n_bins
 
     H = np.zeros((last - first, len(time_ref)))
@@ -1821,7 +1817,8 @@ def peth(
             # Use crossCorr for averaged PETH. Its bins are centered on
             # multiples of bin_width; keep those inside the window.
             lags, inside = _peth_lags(window, bin_width, n_bins)
-            peth_df = pd.DataFrame(index=lags[inside], columns=np.arange(n_series))
+            times = lags[inside]
+            rates = np.empty((len(times), n_series))
 
             for i, s in enumerate(spike_data):
                 # Ensure spike times are float64
@@ -1829,7 +1826,8 @@ def peth(
                     s = np.asarray(s, dtype=np.float64)
                 else:
                     s = np.array([], dtype=np.float64)
-                peth_df[i] = crossCorr(events, s, bin_width, len(lags))[inside]
+                rates[:, i] = crossCorr(events, s, bin_width, len(lags))[inside]
+            return pd.DataFrame(rates, index=times, columns=np.arange(n_series))
         else:
             # Use peth_matrix for event-wise PETH; it keeps the bins inside
             # the window. Build matrix for each spike train:
@@ -1857,8 +1855,6 @@ def peth(
             result_matrix = np.stack(matrices_list, axis=1)
 
             return result_matrix, t
-
-    return peth_df
 
 
 def count_in_interval(

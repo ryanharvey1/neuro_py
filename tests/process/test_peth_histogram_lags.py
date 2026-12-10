@@ -169,6 +169,29 @@ def test_float32_bin_width_keeps_window_endpoints(mode: str) -> None:
 
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize(
+    ("window", "bin_width", "first", "last"),
+    [
+        (np.array([-10, 10], dtype=np.float32), 0.01, -1000, 1000),
+        ([-10.0, 10.0], np.float32(0.01), -1000, 1000),
+        (np.array([-10, 10], dtype=np.float32), np.float32(0.01), -1000, 1000),
+        (np.array([49.99, 49.998], dtype=np.float32), 0.01, 4999, 4999),
+        (np.array([0.001, 10.0], dtype=np.float32), 0.01, 1, 1000),
+        (None, np.float32(0.01), -10, 10),
+    ],
+)
+def test_float32_lags_stay_at_crosscorr_centers(mode, window, bin_width, first, last):
+    expected = np.arange(first, last + 1) * float(bin_width)
+    offsets = sorted({expected[0], expected[-1]})
+    lags, rates = _lags_and_rates(
+        _spikes_at(offsets), mode, window=window, bin_width=bin_width, n_bins=21
+    )
+
+    np.testing.assert_array_equal(lags, expected)
+    _assert_spikes_in_bins(lags, rates, offsets, float(bin_width))
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize(
     ("window", "message"),
     [
         ([0.001, 0.009], "multiple of bin_width"),
