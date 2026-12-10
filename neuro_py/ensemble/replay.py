@@ -10,8 +10,10 @@ from nelpy.core import BinnedSpikeTrainArray
 from nelpy.decoding import decode1D as decode
 from numba import jit, njit, prange
 from numpy.typing import NDArray
+from typing_extensions import override
 
 from neuro_py.ensemble.pairwise_bias_correlation import (
+    bias_tensor,
     cosine_similarity_matrices,
     skew_bias_matrix,
 )
@@ -1284,6 +1286,428 @@ class PairwiseBias(object):
         return self.transform(
             post_spikes, post_neurons, post_intervals, allow_reverse_replay, parallel
         )
+
+
+def _masked_bias_cosine(
+    task_block: NDArray[np.float64],
+    post_block: NDArray[np.float64],
+    task_norm: float,
+    task_sum: float,
+    n_outside: int,
+    fillneutral: float,
+) -> float:
+    """
+    Cosine similarity of a full task bias tensor with a post bias tensor that
+    is only computed on the neurons active in the post sequence.
+
+    Every post entry outside ``post_block`` involves a silent neuron and so
+    equals ``fillneutral``; its contribution is added analytically from the
+    full task tensor's norm and sum. The result equals
+    ``cosine_similarity_matrices(task, post)`` on the full tensors.
+    """
+    # A NaN task_norm marks an all-NaN task tensor.
+    if np.isnan(task_norm):
+        return np.nan
+    fill_is_nan = bool(np.isnan(fillneutral))
+    post_nan = np.isnan(post_block)
+    if post_nan.all() and (fill_is_nan or n_outside == 0):
+        return np.nan
+
+    task_vals = np.nan_to_num(task_block).ravel()
+    post_vals = np.nan_to_num(post_block).ravel()
+    dot = float(task_vals @ post_vals)
+    post_sq = float(post_vals @ post_vals)
+    if not fill_is_nan and fillneutral != 0:
+        dot += fillneutral * (task_sum - float(task_vals.sum()))
+        post_sq += fillneutral**2 * n_outside
+
+    denom = task_norm * np.sqrt(post_sq)
+    if denom == 0:
+        return 0.0
+    return dot / denom
+
+
+def _higher_order_bias_shuffles(
+    spikes: NDArray[np.float64],
+    local_ids: NDArray[np.int64],
+    n_active: int,
+    task_blocks: List[NDArray[np.float64]],
+    task_norm: float,
+    task_sum: float,
+    n_outside: int,
+    order: int,
+    fillneutral: float,
+    num_shuffles: int,
+) -> Tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """
+    Observed and neuron-identity-shuffled correlations of one post interval
+    against each task template in ``task_blocks``.
+
+    Returns arrays of shape ``(n_templates,)`` and
+    ``(n_templates, num_shuffles)``.
+    """
+
+    def correlate(ids: NDArray[np.int64]) -> List[float]:
+        post_block = bias_tensor(
+            spikes, ids, n_active, order=order, kind="skew", fillneutral=fillneutral
+        )
+        return [
+            _masked_bias_cosine(
+                block, post_block, task_norm, task_sum, n_outside, fillneutral
+            )
+            for block in task_blocks
+        ]
+
+    observed = np.asarray(correlate(local_ids), dtype=np.float64)
+    shuffled = np.empty((len(task_blocks), num_shuffles), dtype=np.float64)
+    for i_shuffle in range(num_shuffles):
+        shuffled[:, i_shuffle] = correlate(np.random.permutation(local_ids))
+    return observed, shuffled
+
+
+class HigherOrderBias(PairwiseBias):
+    r"""
+    Order-k bias correlation for comparing task and post-task spike sequences.
+
+    Generalizes :class:`PairwiseBias` from pairs of neurons to ordered
+    k-tuples of neurons using the higher-order biases of [1]_ (Sec. 2.4).
+    The task and each post-task interval are summarized by their order-k skew
+    bias tensors (:func:`~neuro_py.ensemble.pairwise_bias_correlation.bias_tensor`),
+    compared by cosine similarity, and tested against shuffles of neuron
+    identity within each interval. With ``order=2`` the results equal those of
+    :class:`PairwiseBias`.
+
+    Parameters
+    ----------
+    order : int, optional
+        Number of neurons per bias, k (k >= 2). Default is 3.
+    num_shuffles : int, optional
+        Number of shuffles to perform for significance testing. Default is 300.
+    n_jobs : int, optional
+        Number of parallel jobs to run for computing correlations. Default is 10.
+    fillneutral : float, optional
+        Value for tuples with a repeated or silent neuron. Default is
+        ``np.nan``, which excludes them from the cosine similarity.
+
+    Attributes
+    ----------
+    order : int
+        Number of neurons per bias.
+    total_neurons : int, or None
+        Number of neurons, ``max(task_neurons) + 1``.
+    task_skew_bias : np.ndarray, or None
+        Order-k skew bias tensor of the task, shape
+        ``(total_neurons,) * order``.
+    observed_correlation_ : np.ndarray, or None
+        Cosine similarity between the task and each post-task interval.
+        Shape ``(n_intervals,)``.
+    shuffled_correlations_ : np.ndarray, or None
+        Cosine similarities for the shuffled intervals. Shape
+        ``(n_intervals, num_shuffles)``.
+    z_score_ : np.ndarray, or None
+        Z-score of ``observed_correlation_`` against the shuffles.
+    p_value_ : np.ndarray, or None
+        p-value for the significance test.
+    observed_correlation_reverse_, shuffled_correlations_reverse_, z_score_reverse_ : np.ndarray, or None
+        The same quantities against the time-reversed task template, set by
+        :meth:`transform` with ``allow_reverse_replay=True`` (else None).
+
+    Notes
+    -----
+    Reversing a sequence maps each bias :math:`\beta_{v_1 \dots v_k}` to
+    :math:`\beta_{v_k \dots v_1}`. For pairs this is just a sign flip, which is
+    why :class:`PairwiseBias` detects reverse replay with an absolute value.
+    For :math:`k \geq 3` it is not, so reverse replay is scored against the
+    reversed template (the task tensor with its axes reversed) and the test
+    statistic is the larger of the forward and reverse correlations. For
+    ``order=2`` this reduces to the absolute value.
+
+    As in :class:`PairwiseBias`, tuples involving neurons that are silent in
+    either sequence are set to zero before taking the cosine (with the default
+    ``fillneutral=np.nan``), and the task tensor's norm is taken over all
+    tuples. Only the neurons active in a post-task interval are used to build
+    its tensor, so the per-shuffle cost depends on the number of active
+    neurons rather than ``total_neurons``.
+
+    Memory for the task tensor scales as ``total_neurons**order``.
+
+    References
+    ----------
+    .. [1] Roth, Z. (2016). Analysis of neuronal sequences using pairwise
+        biases. arXiv, 17-21, 51-56. https://arxiv.org/abs/1603.02916
+
+    Examples
+    --------
+    >>> hob = HigherOrderBias(order=3, num_shuffles=100)
+    >>> z_score, p_value, cosine = hob.fit_transform(
+    ...     task_spikes, task_neurons, task_intervals,
+    ...     post_spikes, post_neurons, post_intervals,
+    ... )
+    """
+
+    def __init__(
+        self,
+        order: int = 3,
+        num_shuffles: int = 300,
+        n_jobs: int = 10,
+        fillneutral: float = np.nan,
+    ):
+        if isinstance(order, bool) or int(order) != order or order < 2:
+            raise ValueError(f"order must be an integer >= 2, got {order!r}")
+        super().__init__(
+            num_shuffles=num_shuffles, n_jobs=n_jobs, fillneutral=fillneutral
+        )
+        self.order = int(order)
+        self.observed_correlation_reverse_: Optional[NDArray[np.float64]] = None
+        self.shuffled_correlations_reverse_: Optional[NDArray[np.float64]] = None
+        self.z_score_reverse_: Optional[NDArray[np.float64]] = None
+
+    @override
+    def fit(
+        self,
+        task_spikes: NDArray[Any],
+        task_neurons: NDArray[Any],
+        task_intervals: Optional[NDArray[Any]] = None,
+    ) -> "HigherOrderBias":
+        """
+        Fit the model using the task spike data.
+
+        Parameters
+        ----------
+        task_spikes : np.ndarray
+            Spike times during the task, sorted.
+        task_neurons : np.ndarray
+            Neuron identifiers for task spikes, integers starting at 0.
+        task_intervals : np.ndarray, optional
+            Intervals for task epochs, by default None. If None, the entire task
+            data is used. Otherwise, the bias tensor is averaged (ignoring NaN)
+            across all task intervals. Shape: (n_intervals, 2).
+
+        Returns
+        -------
+        HigherOrderBias
+            Returns the instance itself.
+        """
+        task_spikes = np.asarray(task_spikes, dtype=np.float64)
+        task_neurons = np.asarray(task_neurons).astype(np.int64)
+        self.total_neurons = int(task_neurons.max()) + 1 if task_neurons.size else 0
+
+        if task_intervals is None:
+            task_tensor = bias_tensor(
+                task_spikes,
+                task_neurons,
+                self.total_neurons,
+                order=self.order,
+                kind="skew",
+                fillneutral=self.fillneutral,
+            )
+        else:
+            # Running NaN-mean so that per-interval tensors are not all kept.
+            shape = (self.total_neurons,) * self.order
+            tensor_sum = np.zeros(shape, dtype=np.float64)
+            tensor_count = np.zeros(shape, dtype=np.int64)
+            for start, end in np.asarray(task_intervals):
+                start_idx = np.searchsorted(task_spikes, start, side="left")
+                end_idx = np.searchsorted(task_spikes, end, side="right")
+                interval_tensor = bias_tensor(
+                    task_spikes[start_idx:end_idx],
+                    task_neurons[start_idx:end_idx],
+                    self.total_neurons,
+                    order=self.order,
+                    kind="skew",
+                    fillneutral=self.fillneutral,
+                )
+                valid = ~np.isnan(interval_tensor)
+                tensor_sum[valid] += interval_tensor[valid]
+                tensor_count += valid
+            task_tensor = np.full(shape, np.nan)
+            np.divide(tensor_sum, tensor_count, out=task_tensor, where=tensor_count > 0)
+
+        self.task_skew_bias = task_tensor
+        return self
+
+    def _interval_jobs(
+        self,
+        post_spikes: NDArray[np.float64],
+        post_neurons: NDArray[np.int64],
+        task_tensor: NDArray[Any],
+        post_intervals: NDArray[Any],
+        allow_reverse_replay: bool,
+    ) -> List[Tuple[Any, ...]]:
+        """Arguments of :func:`_higher_order_bias_shuffles` for each interval."""
+        if self.total_neurons is None:
+            raise RuntimeError("Fit HigherOrderBias before transforming data")
+        n_neurons = self.total_neurons
+        task_clean = np.nan_to_num(task_tensor)
+        task_norm = float(np.linalg.norm(task_clean.ravel()))
+        task_sum = float(task_clean.sum())
+        del task_clean
+        if np.isnan(task_tensor).all():
+            # cosine_similarity_matrices returns NaN for an all-NaN template.
+            task_norm = np.nan
+
+        jobs = []
+        for start, end in post_intervals:
+            start_idx = np.searchsorted(post_spikes, start, side="left")
+            end_idx = np.searchsorted(post_spikes, end, side="right")
+            neurons = post_neurons[start_idx:end_idx]
+            active, local_ids = np.unique(neurons, return_inverse=True)
+            if active.size and (active[0] < 0 or active[-1] >= n_neurons):
+                raise ValueError(
+                    "post_neurons contains neuron ids outside the "
+                    f"[0, {n_neurons}) range seen during fit"
+                )
+            task_block = task_tensor[np.ix_(*([active] * self.order))]
+            task_blocks = [task_block]
+            if allow_reverse_replay:
+                # Reversing a sequence reverses the order of every neuron
+                # tuple, i.e. reverses the axes of the bias tensor.
+                task_blocks.append(task_block.T)
+            jobs.append(
+                (
+                    post_spikes[start_idx:end_idx],
+                    local_ids.astype(np.int64).ravel(),
+                    int(active.size),
+                    task_blocks,
+                    task_norm,
+                    task_sum,
+                    n_neurons**self.order - int(active.size) ** self.order,
+                    self.order,
+                    self.fillneutral,
+                    self.num_shuffles,
+                )
+            )
+        return jobs
+
+    @override
+    def observed_and_shuffled_correlation(
+        self,
+        post_spikes: NDArray[Any],
+        post_neurons: NDArray[Any],
+        task_skew_bias: NDArray[Any],
+        post_intervals: NDArray[Any],
+        interval_i: int,
+    ) -> Tuple[float, List[float]]:
+        """
+        Compute observed and shuffled correlation for a given post-task interval.
+
+        Parameters
+        ----------
+        post_spikes : np.ndarray
+            Spike times during post-task (e.g., sleep), sorted.
+        post_neurons : np.ndarray
+            Neuron identifiers for post-task spikes.
+        task_skew_bias : np.ndarray
+            Task skew bias tensor, shape ``(total_neurons,) * order``.
+        post_intervals : np.ndarray
+            Intervals for post-task epochs.
+        interval_i : int
+            Index of the current post-task interval.
+
+        Returns
+        -------
+        Tuple[float, List[float]]
+            The observed correlation and a list of shuffled correlations.
+        """
+        post_intervals = np.asarray(post_intervals)
+        (job,) = self._interval_jobs(
+            np.asarray(post_spikes, dtype=np.float64),
+            np.asarray(post_neurons).astype(np.int64),
+            task_skew_bias,
+            post_intervals[interval_i : interval_i + 1],
+            allow_reverse_replay=False,
+        )
+        observed, shuffled = _higher_order_bias_shuffles(*job)
+        return float(observed[0]), shuffled[0].tolist()
+
+    @override
+    def transform(
+        self,
+        post_spikes: NDArray[Any],
+        post_neurons: NDArray[Any],
+        post_intervals: NDArray[Any],
+        allow_reverse_replay: bool = False,
+        parallel: bool = True,
+    ) -> Tuple[NDArray[Any], NDArray[Any], NDArray[Any]]:
+        """
+        Transform the post-task data to compute z-scores and p-values.
+
+        Parameters
+        ----------
+        post_spikes : np.ndarray
+            Spike times during post-task (e.g., sleep), sorted.
+        post_neurons : np.ndarray
+            Neuron identifiers for post-task spikes.
+        post_intervals : np.ndarray
+            Intervals for post-task epochs. Shape: (n_intervals, 2).
+        allow_reverse_replay : bool, optional
+            Whether to also score each interval against the time-reversed
+            task template, by default False. The p-value then uses the larger
+            of the forward and reverse correlations.
+        parallel : bool, optional
+            Whether to run in parallel, by default True.
+
+        Returns
+        -------
+        Tuple[np.ndarray, np.ndarray, np.ndarray]
+            z_score: The z-score of the observed (forward) correlation compared
+            to the shuffled distribution.
+            p_value: p-value for significance test.
+            observed_correlation_: The observed (forward) correlation for each
+            interval.
+        """
+        if self.task_skew_bias is None:
+            raise RuntimeError("Fit HigherOrderBias before transforming data")
+        post_intervals = np.asarray(post_intervals)
+        jobs = self._interval_jobs(
+            np.asarray(post_spikes, dtype=np.float64),
+            np.asarray(post_neurons).astype(np.int64),
+            self.task_skew_bias,
+            post_intervals,
+            allow_reverse_replay,
+        )
+
+        if parallel and len(jobs) > 1:
+            results = Parallel(n_jobs=min(self.n_jobs, len(jobs)))(
+                delayed(_higher_order_bias_shuffles)(*job) for job in jobs
+            )
+        else:  # Run in serial for debugging
+            results = [_higher_order_bias_shuffles(*job) for job in jobs]
+
+        n_templates = 2 if allow_reverse_replay else 1
+        observed = np.array([r[0] for r in results]).reshape(len(jobs), n_templates)
+        shuffled = np.array([r[1] for r in results]).reshape(
+            len(jobs), n_templates, self.num_shuffles
+        )
+
+        def z_score(obs: NDArray[Any], shuf: NDArray[Any]) -> NDArray[Any]:
+            return (obs - np.mean(shuf, axis=1)) / np.std(shuf, axis=1)
+
+        self.observed_correlation_ = observed[:, 0]
+        self.shuffled_correlations_ = shuffled[:, 0]
+        self.z_score_ = z_score(self.observed_correlation_, self.shuffled_correlations_)
+
+        if allow_reverse_replay:
+            self.observed_correlation_reverse_ = observed[:, 1]
+            self.shuffled_correlations_reverse_ = shuffled[:, 1]
+            self.z_score_reverse_ = z_score(
+                self.observed_correlation_reverse_,
+                self.shuffled_correlations_reverse_,
+            )
+            observed_stat = observed.max(axis=1)
+            shuffled_stat = shuffled.max(axis=1)
+        else:
+            self.observed_correlation_reverse_ = None
+            self.shuffled_correlations_reverse_ = None
+            self.z_score_reverse_ = None
+            observed_stat = self.observed_correlation_
+            shuffled_stat = self.shuffled_correlations_
+
+        self.p_value_ = (
+            np.sum(shuffled_stat > observed_stat[:, np.newaxis], axis=1) + 1
+        ) / (self.num_shuffles + 1)
+
+        return self.z_score_, self.p_value_, self.observed_correlation_
 
 
 def bottom_up_replay_detection(
