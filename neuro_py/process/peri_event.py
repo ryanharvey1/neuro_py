@@ -1692,7 +1692,8 @@ def peth(
             # Request the asymmetric window itself rather than trimming its
             # symmetric padding: lags then start exactly at the requested start
             # and events only need the requested window inside the recording.
-            window = [float(window_original[0]), float(window_original[1])]
+            # Keep the original NumPy scalar precision.
+            window = list(window_original)
 
         # Calculate sampling rate
         sampling_rate = 1 / np.median(np.diff(timestamps))

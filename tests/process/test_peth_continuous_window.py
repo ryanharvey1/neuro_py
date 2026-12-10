@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 from nelpy import AnalogSignalArray, SpikeTrainArray
 
+from neuro_py.process import peri_event
 from neuro_py.process.peri_event import peth
 
 # Bounds on the sample grid of both rates, so values can be checked exactly.
@@ -48,6 +49,22 @@ def test_asymmetric_window_returns_requested_half_open_lags(fs, window, average)
     assert values.shape == (n_lags, 2, times.shape[1])
     np.testing.assert_allclose(values[:, 0, :], times, rtol=0, atol=1e-9)
     np.testing.assert_allclose(values[:, 1, :], 1 + 2 * times, rtol=0, atol=1e-9)
+
+
+@pytest.mark.parametrize("average", [True, False])
+def test_asymmetric_float32_window_preserves_dtype(monkeypatch, average):
+    window = np.array([-0.1, 0.3], dtype=np.float32)
+    event_triggered_average = peri_event.event_triggered_average
+
+    def check_window(*args, **kwargs):
+        received = np.asarray(kwargs["window"])
+        assert received.dtype == window.dtype
+        np.testing.assert_array_equal(received, window)
+        return event_triggered_average(*args, **kwargs)
+
+    monkeypatch.setattr(peri_event, "event_triggered_average", check_window)
+    lags, _ = _peth_lags_and_values(_ramp(1000.0), np.array([5.0]), window, average)
+    assert lags[0] == float(window[0])
 
 
 @pytest.mark.parametrize("window", ASYMMETRIC_WINDOWS)
