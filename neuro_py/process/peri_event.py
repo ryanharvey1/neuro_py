@@ -116,6 +116,124 @@ def crossCorr(
     return C
 
 
+@jit(nopython=True)
+def _spacing(x: float) -> float:
+    """Return the roundoff unit of `x` at its own precision, as a float64."""
+    # A separate function, because Numba 0.68 cannot compile np.spacing on
+    # both float32 and float64 values in one function.
+    return np.float64(np.spacing(abs(x)))
+
+
+@jit(nopython=True)
+def _crosscorr_lag_grid(
+    window_start: float, window_stop: float, bin_width: float
+) -> Tuple[int, bool, float]:
+    """
+    Describe the crossCorr bin centers that cover a peri-event window.
+
+    crossCorr centers its bins on multiples of `bin_width`, symmetrically
+    about zero. A window is covered by the symmetric histogram whose
+    half-width is ``max(|window_start|, |window_stop|)``.
+
+    Parameters
+    ----------
+    window_start, window_stop : float
+        Window bounds in seconds.
+    bin_width : float
+        Bin width in seconds.
+
+    Returns
+    -------
+    count : int
+        The bin centers are ``k * bin_width`` for ``k`` from ``-count`` to
+        ``count``.
+    on_grid : bool
+        Whether the half-width is itself a multiple of `bin_width`, up to
+        roundoff. If so, ``np.arange(-half_width, half_width + bin_width / 2,
+        bin_width)`` gives those bin centers.
+    tolerance : float
+        The most roundoff can move a center. Centers this close outside the
+        window still belong to it.
+    """
+    if not (np.isfinite(bin_width) and bin_width > 0):
+        raise ValueError("bin_width must be positive and finite")
+    if not (
+        np.isfinite(window_start)
+        and np.isfinite(window_stop)
+        and window_start <= window_stop
+    ):
+        raise ValueError("window must contain two finite bounds in increasing order")
+
+    width = np.float64(bin_width)
+    half_width = max(abs(np.float64(window_start)), abs(np.float64(window_stop)))
+    steps = half_width / width
+    # Allow for roundoff at the precision the bounds and bin width were given
+    # in (float32 rounds 0.1 by 1.5e-9) and for drift along np.arange.
+    unit = max(_spacing(window_start), _spacing(window_stop)) + _spacing(bin_width)
+    roundoff = float((2 * steps + 2) * unit)
+    tolerance = min(float(width) / 4, roundoff)
+    nearest = round(steps)
+    if abs(half_width - nearest * width) <= roundoff:
+        return nearest, True, tolerance
+    return int(np.floor(steps)), False, tolerance
+
+
+@jit(nopython=True)
+def _lags_in_window(
+    lags: NDArray[Any], window_start: float, window_stop: float, tolerance: float
+) -> Tuple[int, int]:
+    """Return the index range of the sorted `lags` inside the window."""
+    first = np.searchsorted(lags, window_start - tolerance)
+    last = np.searchsorted(lags, window_stop + tolerance, side="right")
+    if first == last:
+        raise ValueError("window must contain at least one multiple of bin_width")
+    return int(first), int(last)
+
+
+def _peth_lags(
+    window: Union[Sequence[float], NDArray[Any], None],
+    bin_width: float,
+    n_bins: int,
+) -> Tuple[NDArray[Any], slice]:
+    """
+    Return crossCorr's bin centers and the slice of them inside `window`.
+
+    Parameters
+    ----------
+    window : sequence of float, optional
+        Window bounds ``[start, stop]`` in seconds. If None, the window is
+        symmetric and holds `n_bins` bins, made odd as crossCorr does.
+    bin_width : float
+        Bin width in seconds.
+    n_bins : int
+        Number of bins, used only when `window` is None.
+
+    Returns
+    -------
+    lags : np.ndarray
+        All ``len(lags)`` bin centers that crossCorr computes, in seconds.
+        Pass ``len(lags)`` to crossCorr as `nbins`.
+    inside : slice
+        The lags inside `window`, including endpoints moved by roundoff.
+    """
+    if window is None:
+        full_bins = n_bins + int(n_bins % 2 == 0)
+        half_lag = (full_bins - 1) * bin_width / 2
+        return np.linspace(-half_lag, half_lag, full_bins), slice(None)
+
+    if len(window) != 2:
+        raise ValueError("window must contain two finite bounds in increasing order")
+    count, on_grid, tolerance = _crosscorr_lag_grid(window[0], window[1], bin_width)
+    if on_grid:
+        # Same expression as before, so these lags compare equal to earlier ones.
+        half_width = np.max(np.abs(window))
+        lags = np.arange(-half_width, half_width + bin_width / 2, bin_width)
+    else:
+        lags = np.arange(-count, count + 1) * bin_width
+    first, last = _lags_in_window(lags, window[0], window[1], tolerance)
+    return lags, slice(first, last)
+
+
 def compute_psth(
     data: NDArray[Any],
     event: NDArray[Any],
@@ -436,6 +554,7 @@ def peth_matrix(
         The number of bins in the PETH matrix. Default is 100.
     window : tuple, optional
         A tuple containing the start and end times of the window to be plotted around each reference time.
+        The bins are centered on the multiples of `bin_width` inside this window.
         If not provided, the window will be centered around each reference time and have a width of `n_bins * bin_width` seconds.
         Use a tuple to avoid numba reflected-list warnings.
 
@@ -445,36 +564,44 @@ def peth_matrix(
         A 2D array representing the PETH matrix with rates in Hz.
         Shape is (n_time_bins, n_events).
     t : ndarray
-        A 1D array of time values corresponding to the bins in the PETH matrix.
+        A 1D array of the bin centers, which are multiples of `bin_width`.
 
     """
     if window is not None:
-        times = np.arange(window[0], window[1] + bin_width / 2, bin_width)
-        # Compute n_bins from window-based times
-        n_bins = len(times) - 1
-        # Ensure n_bins is odd, same way crossCorr does it
-        if np.floor(n_bins / 2) * 2 == n_bins:
-            n_bins = n_bins + 1
+        # crossCorr's bins are symmetric about zero, so compute the symmetric
+        # histogram that covers the window and keep the bins inside it.
+        count, on_grid, tolerance = _crosscorr_lag_grid(window[0], window[1], bin_width)
+        if on_grid:
+            # Same expression as before, so these lags compare equal to earlier ones.
+            half_width = max(abs(window[0]), abs(window[1]))
+            times = np.arange(-half_width, half_width + bin_width / 2, bin_width)
+        else:
+            times = np.arange(-count, count + 1) * np.float64(bin_width)
+        n_bins = len(times)
+        first, last = _lags_in_window(times, window[0], window[1], tolerance)
     else:
         # Ensure n_bins is odd before computing times (crossCorr expects odd)
         n_bins = int(n_bins)
         if np.floor(n_bins / 2) * 2 == n_bins:
             n_bins = n_bins + 1
 
+        # The same values as np.arange(0, bin_width * n_bins, bin_width),
+        # which can have one value too many.
         times = (
-            np.arange(0, bin_width * n_bins, bin_width)
+            np.arange(n_bins) * np.float64(bin_width)
             - (bin_width * n_bins) / 2
             + bin_width / 2
         )
+        first, last = 0, n_bins
 
-    H = np.zeros((len(times), len(time_ref)))
+    H = np.zeros((last - first, len(time_ref)))
 
     for event_i in prange(len(time_ref)):  # numba loop
         H[:, event_i] = crossCorr(
             np.array([time_ref[event_i]]), data, bin_width, n_bins
-        )
+        )[first:last]
 
-    return H, times
+    return H, times[first:last]
 
 
 @jit(nopython=True)
@@ -1189,10 +1316,14 @@ def peth(
     window : list, optional
         Time window around events [start, end] in seconds.
         If None, uses symmetric window based on n_bins and bin_width.
+        For point process data, the bins are centered on the multiples of
+        `bin_width` inside the window.
     bin_width : float, optional
         Width of time bins in seconds (default 0.002).
     n_bins : int, optional
         Number of bins (default 100). Ignored if window is specified.
+        For point process data, an even n_bins gets one more bin so that a
+        bin is centered on zero.
     average : bool, optional
         If True (default), returns averaged PETH across all events as DataFrame.
         If False, returns event-wise PETH matrix and time bins array.
@@ -1330,30 +1461,23 @@ def peth(
             "EventArray, BinnedEventArray, or np.ndarray"
         )
 
-    # Calculate time bins
-    window_original = None
-    if window is not None:
-        # Check if window is symmetric around 0, if not make it so
-        if ((window[1] - window[0]) / 2 != window[1]) | (
-            (window[1] - window[0]) / -2 != window[0]
-        ):
-            window_original = np.array(window)
-            window = [-np.max(np.abs(window)), np.max(np.abs(window))]
-
-        times = np.arange(window[0], window[1] + bin_width / 2, bin_width)
-        n_bins = len(times) - 1
-    else:
-        times = np.linspace(
-            -(n_bins * bin_width) / 2, (n_bins * bin_width) / 2, n_bins + 1
-        )
-
     # Compute PETH based on data type
     if is_continuous:
         # Continuous data - use event_triggered_average
         if timestamps is None or signal is None:
             raise ValueError("Continuous data requires timestamps and signal values.")
+        window_original = None
         if window is None:
+            times = np.linspace(
+                -(n_bins * bin_width) / 2, (n_bins * bin_width) / 2, n_bins + 1
+            )
             window = [times[0], times[-1]]
+        elif ((window[1] - window[0]) / 2 != window[1]) | (
+            (window[1] - window[0]) / -2 != window[0]
+        ):
+            # Make the window symmetric around 0 and remove the extra lags below
+            window_original = np.array(window)
+            window = [-np.max(np.abs(window)), np.max(np.abs(window))]
 
         # Calculate sampling rate
         sampling_rate = 1 / np.median(np.diff(timestamps))
@@ -1375,6 +1499,9 @@ def peth(
         if average:
             # Create DataFrame from averaged result
             peth_df = pd.DataFrame(result, index=time_lags, columns=np.arange(n_series))
+            # If window was not symmetric, remove the extra lags
+            if window_original is not None:
+                peth_df = peth_df.loc[window_original[0] : window_original[1], :]
         else:
             # Return matrix directly: (n_time_bins, n_signals, n_events)
             # event_triggered_average already returns in the correct shape
@@ -1385,8 +1512,10 @@ def peth(
         if spike_data is None:
             raise ValueError("Point-process data requires spike timestamps.")
         if average:
-            # Use crossCorr for averaged PETH
-            peth_df = pd.DataFrame(index=times, columns=np.arange(n_series))
+            # Use crossCorr for averaged PETH. Its bins are centered on
+            # multiples of bin_width; keep those inside the window.
+            lags, inside = _peth_lags(window, bin_width, n_bins)
+            peth_df = pd.DataFrame(index=lags[inside], columns=np.arange(n_series))
 
             for i, s in enumerate(spike_data):
                 # Ensure spike times are float64
@@ -1394,13 +1523,13 @@ def peth(
                     s = np.asarray(s, dtype=np.float64)
                 else:
                     s = np.array([], dtype=np.float64)
-                peth_df[i] = crossCorr(events, s, bin_width, n_bins)
+                peth_df[i] = crossCorr(events, s, bin_width, len(lags))[inside]
         else:
-            # Use peth_matrix for event-wise PETH
-            # Build matrix for each spike train: (n_time_bins, n_signals, n_events)
+            # Use peth_matrix for event-wise PETH; it keeps the bins inside
+            # the window. Build matrix for each spike train:
+            # (n_time_bins, n_signals, n_events)
             matrices_list = []
             window_arg = None if window is None else (window[0], window[1])
-            t = times
 
             for i, s in enumerate(spike_data):
                 # Ensure spike times are float64
@@ -1415,20 +1544,13 @@ def peth(
                 )
                 matrices_list.append(H)
 
+            if t is None:
+                raise ValueError("Point-process data requires at least one series.")
+
             # Stack into (n_time_bins, n_signals, n_events)
             result_matrix = np.stack(matrices_list, axis=1)
 
-            # If window was not symmetric, trim the time dimension
-            if window is not None and window_original is not None:
-                mask = (t >= window_original[0]) & (t <= window_original[1])
-                result_matrix = result_matrix[mask, :, :]
-                t = t[mask]
-
             return result_matrix, t
-
-    # If window was not symmetric, remove the extra bins (only for averaged DataFrame)
-    if average and window is not None and window_original is not None:
-        peth_df = peth_df.loc[window_original[0] : window_original[1], :]
 
     return peth_df
 
