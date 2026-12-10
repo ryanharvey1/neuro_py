@@ -18,6 +18,7 @@ from numpy.typing import NDArray
 from scipy import stats
 from scipy.linalg import toeplitz
 from scipy.ndimage import gaussian_filter1d
+from scipy.special import erf
 
 from neuro_py.process.intervals import in_intervals, split_epoch_by_width
 
@@ -1159,7 +1160,7 @@ def event_triggered_average_fast(
 
 
 # The Gaussian PETH truncates its kernel at this many standard deviations, as
-# nelpy.utils.kernel_rate does by default. Each averaged event must also be
+# nelpy.utils.kernel_rate does by default. Each included event must also be
 # recorded this far beyond its first and last lags.
 _GAUSSIAN_TRUNCATE = 4.0
 
@@ -1218,6 +1219,32 @@ def _gaussian_peth_lags(
     return lags, labels
 
 
+@jit(nopython=True, cache=True)
+def _gaussian_eventwise_unit(
+    spikes: NDArray[np.float64],
+    times: NDArray[np.float64],
+    included_events: NDArray[np.intp],
+    first: NDArray[np.intp],
+    last: NDArray[np.intp],
+    centers: NDArray[np.float64],
+    origin: float,
+    sigma: float,
+    scale: float,
+    rates: NDArray[np.float64],
+) -> None:
+    """Accumulate the truncated Gaussian over each spike's affected lags."""
+    reach = _GAUSSIAN_TRUNCATE * sigma
+    for event in range(times.size):
+        trace = rates[included_events[event]]
+        for spike_index in range(first[event], last[event]):
+            offset = (spikes[spike_index] - times[event]) - origin
+            start = np.searchsorted(centers, offset - reach)
+            stop = np.searchsorted(centers, offset + reach, side="right")
+            for lag in range(start, stop):
+                z = (centers[lag] - offset) / sigma
+                trace[lag] += np.exp(-0.5 * z * z) * scale
+
+
 def _gaussian_spike_peth(
     data: SpikeTrainArray | NDArray[np.float64],
     events: NDArray[Any],
@@ -1226,8 +1253,10 @@ def _gaussian_spike_peth(
     n_bins: int,
     sigma: float,
     support: EpochArray | None,
-) -> pd.DataFrame:
-    """Average exact-time Gaussian rates over fully recorded peri-event spans."""
+    *,
+    average: bool,
+) -> pd.DataFrame | tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """Evaluate exact-time Gaussian rates over fully recorded peri-event spans."""
     if np.ndim(sigma) != 0 or not np.isfinite(sigma) or sigma <= 0:
         raise ValueError("gaussian_sigma must be positive and finite")
     if np.ndim(bin_width) != 0 or not np.isfinite(bin_width) or bin_width <= 0:
@@ -1251,10 +1280,11 @@ def _gaussian_spike_peth(
 
     # Each sample sums the kernels of every spike within reach of its lag,
     # including spikes outside the window, so a steady rate stays flat up to
-    # the window edges. Average only events recorded across that whole span.
+    # the window edges. Use only events recorded across that whole span.
     reach = _GAUSSIAN_TRUNCATE * sigma
     span_start, span_stop = lags[0] - reach, lags[-1] + reach
     included_events = np.flatnonzero(np.isfinite(times))
+    n_events = times.size
     times = times[included_events]
     if isinstance(data, SpikeTrainArray):
         if data.support.isempty:
@@ -1284,7 +1314,7 @@ def _gaussian_spike_peth(
         spike_trains, fs = data.data, data.fs
     else:
         spike_trains, fs = [np.sort(data)], 1 / bin_width
-    if times.size == 0:
+    if average and times.size == 0:
         raise ValueError(
             "No fully recorded event windows. Each event must be recorded from "
             f"{span_start:g} s to {span_stop:g} s around it, which is "
@@ -1296,12 +1326,52 @@ def _gaussian_spike_peth(
     # grid by whole samples so that its bin centers land on the output lags.
     margin = bin_width / 2
     pad = int(np.ceil((reach + margin) / bin_width))
+    n_samples = lags.size + 2 * pad
     origin = lags[0] - (pad + 0.5) * bin_width
     gather_start, gather_stop = span_start - margin, span_stop + margin
     search_starts = np.nextafter(times + gather_start, -np.inf)
     search_stops = np.nextafter(times + gather_stop, np.inf)
-    event_indices = np.arange(times.size)
+    if not average:
+        # Keep each event trace contiguous during accumulation. The transpose
+        # exposes the public time-by-unit-by-event layout without copying.
+        rates = np.zeros((len(spike_trains), n_events, lags.size), dtype=float)
+        if times.size != n_events:
+            excluded = np.ones(n_events, dtype=bool)
+            excluded[included_events] = False
+            rates[:, excluded, :] = np.nan
+        if times.size:
+            # Use kernel_rate's padded bin centers so both paths make the same
+            # floating-point decision at the inclusive truncation boundary.
+            # Construct only the retained part of its linspace grid.
+            step = (n_samples * bin_width) / n_samples
+            centers = np.asarray(
+                np.arange(pad, pad + lags.size) * step + bin_width / 2,
+                dtype=np.float64,
+            )
+            scale = 1 / (
+                sigma * np.sqrt(2 * np.pi) * erf(_GAUSSIAN_TRUNCATE / np.sqrt(2))
+            )
+            for unit_index, unit in enumerate(spike_trains):
+                spikes = np.asarray(unit, dtype=float)
+                if spikes.size == 0:
+                    continue
+                first = np.searchsorted(spikes, search_starts)
+                last = np.searchsorted(spikes, search_stops, side="right")
+                _gaussian_eventwise_unit(
+                    spikes,
+                    times,
+                    included_events,
+                    first,
+                    last,
+                    centers,
+                    origin,
+                    sigma,
+                    scale,
+                    rates[unit_index],
+                )
+        return rates.transpose(2, 0, 1), labels
 
+    event_indices = np.arange(times.size)
     aligned = []
     for unit in spike_trains:
         spikes = np.asarray(unit, dtype=float)
@@ -1317,7 +1387,6 @@ def _gaussian_spike_peth(
     # A sum of kernels is linear, so pool aligned spikes before evaluating the
     # rate. The denominator includes every recorded event, even silent ones.
     # The extra half sample keeps roundoff from dropping the last full bin.
-    n_samples = lags.size + 2 * pad
     pooled = SpikeTrainArray(
         aligned, support=EpochArray([0, (n_samples + 0.5) * bin_width]), fs=fs
     )
@@ -1378,7 +1447,7 @@ def peth(
         If False, returns event-wise PETH matrix and time bins array.
     gaussian_sigma : float, optional
         Positive standard deviation of a Gaussian kernel in seconds. Available
-        for averaged ``SpikeTrainArray`` inputs and one-dimensional real-valued
+        for ``SpikeTrainArray`` inputs and one-dimensional real-valued
         NumPy arrays of spike times for a single unit. Evaluates the rate at
         multiples of ``bin_width`` within ``window``, including endpoints
         on the grid. When the outer bound is a multiple of ``bin_width``,
@@ -1412,6 +1481,11 @@ def peth(
             Tuple of (peth_matrix, time_bins) where:
             - peth_matrix: 3D array with shape (n_time_bins, n_signals, n_events)
             - time_bins: 1D array of time bin centers
+
+            In Gaussian mode, the matrix contains rates in Hz. The event axis
+            follows the input order. Nonfinite events and events without full
+            recording support have NaN slices. Fully recorded silent events
+            have zero rates.
 
     Examples
     --------
@@ -1468,16 +1542,15 @@ def peth(
     Notes
     -----
     - The default point-process path uses crossCorr to compute firing rates.
-    - Gaussian rates use ``nelpy.utils.kernel_rate`` with the kernel truncated
-      at four standard deviations. Each sample sums the kernels of every spike
-      within that reach of its lag, including spikes just outside ``window``,
-      so a stationary rate stays flat up to the first and last lags without
-      edge correction. When recording support is available, an event is
-      averaged only if the support covers its lags plus four standard
-      deviations on each side. Events nearer than that to a gap or to either
-      end of the recording are left out, and a ValueError is raised if none
-      qualify. Supply the actual recording intervals so silent stretches
-      before the first spike and after the last spike count as recorded. A
+    - Gaussian rates use kernels truncated at four standard deviations.
+      The averaged path pools the aligned spikes for ``nelpy.utils.kernel_rate``.
+      Each sample sums the kernels of every spike within reach of its lag,
+      including spikes just outside ``window``, so a stationary rate stays flat
+      at the window edges without edge correction. Recording support must
+      cover the lags plus four standard deviations on each side. With
+      ``average=True``, events that fail this check are omitted and a ValueError
+      is raised if none qualify. Supply the actual recording intervals so silent
+      stretches before the first spike and after the last spike count as recorded. A
       narrow kernel can fall between output samples. Reduce ``bin_width`` when
       more samples are needed to resolve the shape of the rate curve.
     - For continuous data (analog signals), uses event_triggered_average
@@ -1497,8 +1570,6 @@ def peth(
 
     support_error = "support is only accepted for NumPy spike times with gaussian_sigma"
     if gaussian_sigma is not None:
-        if not average:
-            raise ValueError("gaussian_sigma requires average=True")
         if isinstance(data, SpikeTrainArray):
             if support is not None:
                 raise ValueError(support_error)
@@ -1515,7 +1586,14 @@ def peth(
                 "gaussian_sigma requires a SpikeTrainArray or a 1-D real NumPy array"
             )
         return _gaussian_spike_peth(
-            data, events, window, bin_width, n_bins, gaussian_sigma, support
+            data,
+            events,
+            window,
+            bin_width,
+            n_bins,
+            gaussian_sigma,
+            support,
+            average=average,
         )
     if support is not None:
         raise ValueError(support_error)

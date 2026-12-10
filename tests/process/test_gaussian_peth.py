@@ -71,6 +71,24 @@ def test_gaussian_peth_uses_full_recorded_windows_and_counts_silent_trials() -> 
     np.testing.assert_allclose(result[0], expected)
     np.testing.assert_array_equal(result[1], 0)
 
+    eventwise = peth(
+        spikes,
+        events,
+        window=[-0.25, 0.25],
+        bin_width=0.1,
+        gaussian_sigma=0.06,
+        average=False,
+    )
+    assert isinstance(eventwise, tuple)
+    rates, event_lags = eventwise
+    assert rates.shape == (lags.size, 2, events.size)
+    np.testing.assert_array_equal(event_lags, lags)
+    np.testing.assert_array_equal(rates[:, :, 0], 0)
+    np.testing.assert_array_equal(rates[:, 1, 2], 0)
+    assert np.isnan(rates[:, :, [1, 3, 4]]).all()
+    np.testing.assert_allclose(rates[:, 0, 2], 2 * expected)
+    np.testing.assert_allclose(np.nanmean(rates, axis=-1), result.to_numpy())
+
 
 def test_gaussian_peth_reports_the_trial_cohort_at_each_bandwidth() -> None:
     events = np.array([1.0, 0.23])
@@ -212,14 +230,22 @@ def test_gaussian_peth_reuses_spikes_in_overlapping_windows() -> None:
     spikes = SpikeTrainArray([[1]], fs=1000, support=EpochArray([0, 2]))
     events = np.array([1.125, 1.0])
 
-    result = peth(spikes, events, n_bins=3, bin_width=0.125, gaussian_sigma=0.1)
+    kwargs = dict(n_bins=3, bin_width=0.125, gaussian_sigma=0.0625)
+    result = peth(spikes, events, **kwargs)
+    eventwise = peth(spikes, events, average=False, **kwargs)
 
     assert isinstance(result, pd.DataFrame)
-    lags = result.index.to_numpy()
-    np.testing.assert_allclose(lags, [-0.125, 0.0, 0.125])
-    np.testing.assert_allclose(
-        result[0], gaussian_sum(lags, np.array([-0.125, 0.0]), 0.1) / 2
+    assert isinstance(eventwise, tuple)
+    rates, lags = eventwise
+    np.testing.assert_array_equal(lags, [-0.125, 0.0, 0.125])
+    np.testing.assert_array_equal(lags, result.index.to_numpy())
+    expected = np.column_stack(
+        [gaussian_sum(lags, np.array([offset]), 0.0625) for offset in [-0.125, 0.0]]
     )
+    # The first event's last lag is exactly at the four-sigma cutoff.
+    assert expected[-1, 0] > 0
+    np.testing.assert_allclose(rates[:, 0, :], expected)
+    np.testing.assert_allclose(result[0], expected.mean(axis=1))
 
 
 def test_gaussian_peth_returns_zeros_for_a_silent_recording() -> None:
@@ -450,14 +476,27 @@ def test_peth_defaults_to_crosscorr() -> None:
     np.testing.assert_array_equal(result[0], crossCorr(events, spike_times, 0.125, 4))
 
 
-def test_gaussian_peth_rejects_inputs_without_an_averaged_spike_rate() -> None:
-    events = np.array([0.5])
-    spikes = SpikeTrainArray([[0.5]], fs=1000, support=EpochArray([0, 1]))
-
+@pytest.mark.parametrize("average", [True, False])
+def test_gaussian_peth_rejects_multidimensional_numpy_input(average: bool) -> None:
     with pytest.raises(TypeError, match="1-D real NumPy array"):
-        peth(np.array([[0.5]]), events, gaussian_sigma=0.1)
-    with pytest.raises(ValueError, match="average=True"):
-        peth(spikes, events, average=False, gaussian_sigma=0.1)
+        peth(np.array([[0.5]]), np.array([0.5]), average=average, gaussian_sigma=0.1)
+
+
+def test_gaussian_peth_eventwise_keeps_an_all_excluded_cohort() -> None:
+    result = peth(
+        np.array([0.5]),
+        np.array([0.0, np.nan]),
+        n_bins=1,
+        bin_width=0.1,
+        support=EpochArray([0, 1]),
+        gaussian_sigma=0.1,
+        average=False,
+    )
+    assert isinstance(result, tuple)
+    rates, lags = result
+    assert rates.shape == (1, 1, 2)
+    assert np.isnan(rates).all()
+    np.testing.assert_array_equal(lags, [0.0])
 
 
 def test_gaussian_peth_numpy_counts_silent_windows_without_support() -> None:
@@ -472,6 +511,22 @@ def test_gaussian_peth_numpy_counts_silent_windows_without_support() -> None:
     assert result.attrs["event_indices"] == [1, 3]
     expected = gaussian_sum(result.index.to_numpy(), np.array([0.04]), 0.05) / 2
     np.testing.assert_allclose(result[0], expected, atol=1e-12)
+
+    eventwise = peth(
+        spikes,
+        events,
+        window=[-0.2, 0.2],
+        bin_width=0.04,
+        gaussian_sigma=0.05,
+        average=False,
+    )
+    assert isinstance(eventwise, tuple)
+    rates, lags = eventwise
+    np.testing.assert_array_equal(lags, result.index)
+    assert rates.shape == (lags.size, 1, events.size)
+    assert np.isnan(rates[:, 0, [0, 2, 4]]).all()
+    np.testing.assert_array_equal(rates[:, 0, 1], 0)
+    np.testing.assert_allclose(rates[:, 0, 3], 2 * expected, atol=1e-12)
 
 
 def test_gaussian_peth_numpy_accepts_an_empty_unit() -> None:
