@@ -1087,7 +1087,9 @@ def _continuous_peth_grid(
     uncertainty = span * rate_uncertainty + window_rounding * cadence
     tolerance = uncertainty if uncertainty < 0.5 else 0.0
     n_lags = _half_open_lag_count(count, tolerance)
-    whole = abs(count - n_lags) <= max(1e-9, 8 * np.finfo(float).eps * count, tolerance)
+    whole = uncertainty < 0.5 and abs(count - n_lags) <= max(
+        1e-9, 8 * np.finfo(float).eps * count, tolerance
+    )
     if sample_drift >= 0.5 or (
         uncertainty < 0.5
         and not whole
@@ -1099,6 +1101,13 @@ def _continuous_peth_grid(
     # Large-clock rounding can mask real cadence changes in the relative
     # tolerance used by event_triggered_average to detect regular samples.
     interpolate = failed_fit and resolution * sampling_rate > 1e-6
+    if whole and bounds[0] + (n_lags - 1) / sampling_rate >= bounds[1]:
+        # A median rate can drift enough to put the inferred final lag outside
+        # the requested window, even when the fit spans very short stretches.
+        if bounds[0] + (n_lags - 1) / cadence < bounds[1]:
+            sampling_rate = cadence
+        else:
+            whole = False
     if whole:
         # Choose a stop between the final intended lag and the following one.
         window = [

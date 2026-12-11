@@ -166,6 +166,26 @@ def test_fractional_span_on_fragmented_exact_clock(average):
 
 
 @pytest.mark.parametrize("average", [True, False])
+def test_short_recorded_stretches_keep_lags_inside_window(average):
+    origin = 1.7e9
+    period = 386 * np.spacing(origin) / 3
+    indices = (30 * np.arange(1024)[:, None] + np.arange(4)[None, :]).ravel()
+    timestamps = origin + indices * period
+    window = [0.0, 600 * period]
+
+    lags = _peth_lags(
+        _signal(timestamps), timestamps[[1000]], window=window, average=average
+    )
+
+    # The short stretches cannot verify the cadence to within half a sample
+    # over this window, so preserve the half-open grid at the observed rate.
+    rate = _median_rate(timestamps)
+    count = int(np.ceil(window[1] * rate))
+    np.testing.assert_array_equal(lags, np.arange(count) / rate)
+    assert lags[-1] < window[1]
+
+
+@pytest.mark.parametrize("average", [True, False])
 def test_short_quantized_epoch_clock_keeps_a_genuine_fractional_lag(average):
     fs = 30000
     timestamps = 1.7e9 + np.arange(300) / fs
