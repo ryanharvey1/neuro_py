@@ -186,6 +186,22 @@ def test_short_recorded_stretches_keep_lags_inside_window(average):
 
 
 @pytest.mark.parametrize("average", [True, False])
+def test_verified_cadence_keeps_final_lag_inside_window_across_gaps(average):
+    fs = 30000
+    indices = (300 * np.arange(50)[:, None] + np.arange(64)[None, :]).ravel()
+    timestamps = 1.7e9 + indices / fs
+    window = [0.0, 1000 / fs]
+
+    lags = _peth_lags(
+        _signal(timestamps), timestamps[[1000]], window=window, average=average
+    )
+
+    assert lags.size == 1000
+    assert lags[-1] < window[1]
+    np.testing.assert_allclose(lags, np.arange(1000) / fs, rtol=0, atol=2e-6)
+
+
+@pytest.mark.parametrize("average", [True, False])
 def test_short_quantized_epoch_clock_keeps_a_genuine_fractional_lag(average):
     fs = 30000
     timestamps = 1.7e9 + np.arange(300) / fs
