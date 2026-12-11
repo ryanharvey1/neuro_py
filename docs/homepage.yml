@@ -116,6 +116,11 @@ tutorials:
     title: Bias Correlation
     description: Compute pairwise bias correlations across behavioral epochs.
 
+  higher_order_bias_correlation:
+    icon: material-vector-triangle
+    title: Higher-Order Bias Correlation
+    description: Compare spike sequences using the firing order of neuron triples.
+
   decoding:
     icon: material-head-cog
     title: Decoding
