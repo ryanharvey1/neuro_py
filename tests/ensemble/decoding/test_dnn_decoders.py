@@ -216,5 +216,23 @@ class TestDecodePipeline(unittest.TestCase):
         self.run_decoder_test("M2MLSTM", model_args)
 
 
+class TestPositionalEncodingBuffer(unittest.TestCase):
+    def test_pe_buffer_survives_ddp_style_broadcast_copy(self):
+        """Regression: multi-GPU DDP failed syncing the NDT ``pe`` buffer."""
+        from neuro_py.ensemble.decoding.transformer import PositionalEncoding
+
+        pe = PositionalEncoding(in_dim=20, max_context_len=10, args={}).pe
+        self.assertEqual(tuple(pe.shape), (10, 1, 20))
+        self.assertEqual(pe.stride(), torch.empty(pe.shape).stride())
+
+        # DDP broadcasts buffers every step. A bucket holding only ``pe`` is
+        # flattened as ``pe.contiguous().view(-1)`` (an alias of ``pe``) and then
+        # copied back into ``pe``, which raises if their strides differ.
+        expected = pe.clone()
+        flat = pe.contiguous().view(-1)
+        pe.copy_(flat.narrow(0, 0, pe.numel()).view(pe.shape))
+        torch.testing.assert_close(pe, expected, rtol=0, atol=0)
+
+
 if __name__ == "__main__":
     unittest.main()

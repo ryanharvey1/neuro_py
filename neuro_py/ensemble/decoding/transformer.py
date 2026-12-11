@@ -42,7 +42,10 @@ class PositionalEncoding(nn.Module):
         )
         pe[:, 0::2] = torch.sin(position * div_term)
         pe[:, 1::2] = torch.cos(position * div_term)
-        pe = pe.unsqueeze(0).transpose(0, 1)  # t x 1 x d
+        # t x 1 x d with standard strides. ``unsqueeze(0).transpose(0, 1)`` gives
+        # the same values but a stride of t*d on the singleton dim, which DDP's
+        # buffer broadcast treats as a partial self-overlap and rejects.
+        pe = pe.unsqueeze(1)
         self.register_buffer("pe", pe)
 
     @override
