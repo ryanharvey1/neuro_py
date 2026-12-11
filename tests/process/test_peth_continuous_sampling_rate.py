@@ -149,6 +149,97 @@ def test_epoch_clock_cadence_excludes_recording_gaps(average):
     np.testing.assert_allclose(lags, -0.2 + np.arange(12000) / fs, rtol=0, atol=3e-8)
 
 
+@pytest.mark.parametrize("average", [True, False])
+def test_fractional_span_on_fragmented_exact_clock(average):
+    fs = 32768
+    indices = np.arange(4096)
+    timestamps = 1e9 + indices[indices % 10 != 9] / fs
+
+    lags = _peth_lags(
+        _signal(timestamps),
+        timestamps[[1000, 2000]],
+        window=[0.0, 400.25 / fs],
+        average=average,
+    )
+
+    np.testing.assert_array_equal(lags, np.arange(401) / fs)
+
+
+@pytest.mark.parametrize("average", [True, False])
+def test_short_quantized_epoch_clock_keeps_a_genuine_fractional_lag(average):
+    fs = 30000
+    timestamps = 1.7e9 + np.arange(300) / fs
+
+    lags = _peth_lags(
+        _signal(timestamps),
+        timestamps[[10, 20]],
+        window=[0.0, 200.2 / fs],
+        average=average,
+    )
+
+    assert lags.size == 201
+    assert lags[-1] < 200.2 / fs
+
+
+@pytest.mark.parametrize("step", [257, 261])
+def test_epoch_clock_with_changing_cadence_keeps_median_rate_and_event_values(step):
+    steps = np.r_[np.full(7000, 256), np.full(3000, step)]
+    timestamps = 1e9 + np.r_[0, np.cumsum(steps)] * np.spacing(1e9)
+    asa = _signal(timestamps)
+    event_indices = np.array([1000, 6500, 8500])
+    events = timestamps[event_indices]
+    window = [0.0, 0.0001]
+
+    values, lags = peth(asa, events, window=window, average=False)
+    expected, expected_lags = event_triggered_average(
+        timestamps,
+        asa.data.T,
+        events,
+        sampling_rate=32768,
+        window=window,
+        return_average=False,
+        irregular_sampling=True,
+    )
+
+    np.testing.assert_array_equal(lags, expected_lags)
+    np.testing.assert_array_equal(values, expected)
+    np.testing.assert_array_equal(values[0], asa.data[:, event_indices])
+
+
+@pytest.mark.parametrize("average", [True, False])
+@pytest.mark.parametrize(
+    ("event_index", "window", "start"),
+    [
+        (3000, [-0.1, 0.0], 0),
+        (57003, [-0.0001, 0.0999], 57000),
+    ],
+)
+def test_epoch_clock_keeps_events_at_recording_edges(
+    average, event_index, window, start
+):
+    fs = 30000
+    timestamps = 1.7e9 + np.arange(2 * fs) / fs
+    signal = _signal(timestamps)
+
+    response = peth(signal, timestamps[[event_index]], window=window, average=average)
+    values = response.to_numpy() if average else response[0][:, :, 0]
+
+    np.testing.assert_array_equal(values, signal.data.T[start : start + 3000])
+
+
+@pytest.mark.parametrize("average", [True, False])
+def test_float32_large_offset_keeps_representable_fractional_lag(average):
+    timestamps = np.arange(3000) / 1000
+    window = np.array([2048.0, 2048.40025], dtype=np.float32)
+
+    lags = _peth_lags(
+        _signal(timestamps), np.array([-2047.5]), window=window, average=average
+    )
+
+    assert lags.size == 401
+    assert lags[-1] < window[1]
+
+
 def test_irregular_recording_has_no_extra_lag():
     fs = 20000
     # A dropped sample makes the recording irregular, so values are interpolated.
