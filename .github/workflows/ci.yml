@@ -89,7 +89,7 @@ jobs:
 
       - name: Smoke import base package
         run: |
-          python -c "import neuro_py; import neuro_py.ensemble.decoding; from neuro_py.ensemble.decoding.bayesian import decode"
+          python -c "import neuro_py; import neuro_py.ensemble.decoding; from neuro_py.ensemble.decoding.bayesian import decode; from neuro_py.ensemble import HigherOrderBias, PairwiseBias"
 
       - name: Run plain pytest smoke checks
         run: |
