@@ -916,6 +916,7 @@ def _event_sampling_info(
     timestamps: NDArray[np.float64],
     sampling_rate: float | None,
     timestamp_precision: float,
+    intervals: NDArray[np.float64] | None = None,
 ) -> tuple[float, bool, float]:
     """Detect a regular grid within the precision of the source timestamps."""
     inferred = sampling_rate is None
@@ -932,9 +933,13 @@ def _event_sampling_info(
     rounding = 2 * timestamp_precision * max(abs(timestamps[0]), abs(timestamps[-1]))
     # Poor timestamp precision must not make a missing sample look regular.
     tolerance = min(max(1e-12, rounding), 0.25 / sampling_rate)
-    regular = np.allclose(
-        np.diff(timestamps), 1 / sampling_rate, rtol=1e-6, atol=tolerance
-    )
+    if intervals is None:
+        intervals = np.diff(timestamps)
+    period = 1 / sampling_rate
+    # Comparing the extrema to the scalar period is equivalent to allclose
+    # for finite intervals and avoids whole-recording temporary arrays.
+    max_error = max(abs(np.min(intervals) - period), abs(np.max(intervals) - period))
+    regular = max_error <= tolerance + 1e-6 * period
     rate_tolerance = (
         sampling_rate * rounding / (timestamps[-1] - timestamps[0])
         if inferred and regular
@@ -1241,7 +1246,8 @@ def event_triggered_average(
         raise ValueError(
             "timestamps must be a one-dimensional array with at least two samples"
         )
-    if not np.all(np.isfinite(timestamps)) or np.any(np.diff(timestamps) <= 0):
+    intervals = np.diff(timestamps)
+    if not np.all(np.isfinite(timestamps)) or np.any(intervals <= 0):
         raise ValueError("timestamps must be finite and strictly increasing")
     if signal.ndim == 1:
         signal = signal[:, None]
@@ -1250,13 +1256,13 @@ def event_triggered_average(
     if events.ndim != 1:
         raise ValueError("events must be one-dimensional")
     inferred_rate, regular, rate_tolerance = _event_sampling_info(
-        timestamps, sampling_rate, timestamp_precision
+        timestamps, sampling_rate, timestamp_precision, intervals
     )
     if sampling_rate is None:
         sampling_rate = (
             inferred_rate
             if regular
-            else float(1 / stats.mode(np.diff(timestamps), keepdims=True)[0][0])
+            else float(1 / stats.mode(intervals, keepdims=True)[0][0])
         )
     time_lags = _event_time_lags(window, sampling_rate, rate_tolerance)
     tolerance = 8 * np.finfo(float).eps * max(1.0, np.max(np.abs(timestamps)))
