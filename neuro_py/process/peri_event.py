@@ -1069,7 +1069,7 @@ def _continuous_peth_grid(
     window_dtype = requested.dtype if requested.dtype.kind == "f" else float
     # Large offset bounds can represent a genuine fraction of a sample.
     # Only absorb rounding at the scale of the window span.
-    window_rounding = 2 * np.finfo(window_dtype).eps * span
+    window_rounding = 2 * float(np.finfo(window_dtype).eps) * span
     measured_count = span * sampling_rate
     if (
         abs(measured_count - np.rint(measured_count)) <= 1e-9
