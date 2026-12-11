@@ -916,6 +916,7 @@ def _event_sampling_info(
     timestamps: NDArray[np.float64],
     sampling_rate: float | None,
     timestamp_precision: float,
+    intervals: NDArray[np.float64] | None = None,
 ) -> tuple[float, bool, float]:
     """Detect a regular grid within the precision of the source timestamps."""
     inferred = sampling_rate is None
@@ -932,9 +933,13 @@ def _event_sampling_info(
     rounding = 2 * timestamp_precision * max(abs(timestamps[0]), abs(timestamps[-1]))
     # Poor timestamp precision must not make a missing sample look regular.
     tolerance = min(max(1e-12, rounding), 0.25 / sampling_rate)
-    regular = np.allclose(
-        np.diff(timestamps), 1 / sampling_rate, rtol=1e-6, atol=tolerance
-    )
+    if intervals is None:
+        intervals = np.diff(timestamps)
+    period = 1 / sampling_rate
+    # Comparing the extrema to the scalar period is equivalent to allclose
+    # for finite intervals and avoids whole-recording temporary arrays.
+    max_error = max(abs(np.min(intervals) - period), abs(np.max(intervals) - period))
+    regular = max_error <= tolerance + 1e-6 * period
     rate_tolerance = (
         sampling_rate * rounding / (timestamps[-1] - timestamps[0])
         if inferred and regular
@@ -957,18 +962,159 @@ def _event_time_lags(
     if not np.isfinite(sampling_rate) or sampling_rate <= 0:
         raise ValueError("sampling_rate must be finite and positive")
     span = (bounds[1] - bounds[0]) * sampling_rate
-    nearest = np.rint(span)
-    # Snap arithmetic noise, including the endpoint precision of an inferred
-    # rate. Explicit rates retain the small arithmetic-only tolerance.
-    tolerance = max(
-        1e-9,
-        8 * np.finfo(float).eps * abs(span),
-        (bounds[1] - bounds[0]) * sampling_rate_tolerance,
+    count = _half_open_lag_count(
+        span, (bounds[1] - bounds[0]) * sampling_rate_tolerance
     )
-    if nearest >= 1 and abs(span - nearest) <= tolerance:
-        span = nearest
-    count = int(np.ceil(span))
     return bounds[0] + np.arange(count, dtype=float) / sampling_rate
+
+
+def _half_open_lag_count(span: float, tolerance: float = 0.0) -> int:
+    nearest = np.rint(span)
+    tolerance = max(1e-9, 8 * np.finfo(float).eps * abs(span), tolerance)
+    if nearest >= 1 and abs(span - nearest) <= tolerance:
+        return int(nearest)
+    return int(np.ceil(span))
+
+
+@jit(nopython=True, cache=True)
+def _cadence_matches(
+    intervals: NDArray[Any], period: float, gap: float, tolerance: float
+) -> tuple[bool, bool]:
+    """Check interval length and accumulated phase within each recorded stretch."""
+    phase = 0.0
+    minimum = 0.0
+    maximum = 0.0
+    first_step = 0.0
+    constant = True
+    for step in intervals:
+        if step >= gap:
+            phase = 0.0
+            minimum = 0.0
+            maximum = 0.0
+            continue
+        if step <= 0 or abs(step - period) > tolerance:
+            return False, False
+        phase += step - period
+        minimum = min(minimum, phase)
+        maximum = max(maximum, phase)
+        if maximum - minimum > tolerance:
+            return False, False
+        if first_step == 0.0:
+            first_step = step
+        constant = constant and step == first_step
+    return first_step > 0, constant
+
+
+def _recorded_cadence(
+    timestamps: NDArray[Any], intervals: NDArray[Any], rate: float, resolution: float
+) -> tuple[float, float, float, bool]:
+    """Return the verified cadence, rate uncertainty, sample drift, and fit failure.
+
+    Fit the longest recorded stretch and check its cadence across every stretch.
+    """
+    smallest, largest = float(np.min(intervals)), float(np.max(intervals))
+    if smallest == largest:
+        return rate, 0.0, 0.0, False
+    if resolution * rate >= 0.5:
+        return rate, 0.0, 0.0, True
+
+    gap = 1.5 / rate
+    first, last = 0, intervals.size
+    if largest >= gap:
+        breaks = np.flatnonzero(intervals >= gap)
+        starts = np.r_[0, breaks + 1]
+        stops = np.r_[breaks, last]
+        longest = int(np.argmax(stops - starts))
+        first, last = int(starts[longest]), int(stops[longest])
+    elif largest - smallest > 2 * resolution:
+        return rate, 0.0, 0.0, True
+
+    steps = last - first
+    if not steps:
+        return rate, 0.0, 0.0, True
+    duration = float(timestamps[last]) - float(timestamps[first])
+    if duration <= 0:
+        return rate, 0.0, 0.0, True
+    cadence = steps / duration
+    matches, constant = _cadence_matches(intervals, 1 / cadence, gap, 2 * resolution)
+    if not matches:
+        return rate, 0.0, 0.0, True
+    if constant:
+        return 1 / smallest, 0.0, abs(rate * duration - steps), False
+    return cadence, cadence * resolution / duration, abs(rate * duration - steps), False
+
+
+def _continuous_peth_grid(
+    window: list[float], timestamps: NDArray[Any]
+) -> tuple[list[float], float, bool]:
+    """Resolve the lag grid and whether clock precision necessitates interpolation."""
+    intervals = np.diff(timestamps)
+    sampling_rate = float(1 / np.median(intervals))
+    requested = np.asarray(window)
+    bounds = requested.astype(float, copy=False)
+    if (
+        bounds.shape != (2,)
+        or not np.all(np.isfinite(bounds))
+        or bounds[0] >= bounds[1]
+        or not np.isfinite(sampling_rate)
+        or sampling_rate <= 0
+    ):
+        # Leave validation and its error messages to event_triggered_average.
+        return window, sampling_rate, False
+
+    first, last = timestamps[0], timestamps[-1]
+    duration = float(last) - float(first)
+    resolution = float(np.spacing(max(abs(first), abs(last))))
+    span = float(bounds[1] - bounds[0])
+    window_dtype = requested.dtype if requested.dtype.kind == "f" else float
+    # Large offset bounds can represent a genuine fraction of a sample.
+    # Only absorb rounding at the scale of the window span.
+    window_rounding = 2 * float(np.finfo(window_dtype).eps) * span
+    measured_count = span * sampling_rate
+    if (
+        abs(measured_count - np.rint(measured_count)) <= 1e-9
+        and sampling_rate
+        * (max(duration, span) * sampling_rate * resolution + window_rounding)
+        < 0.5
+    ):
+        # The lag builder already handles arithmetic roundoff.
+        return window, sampling_rate, False
+
+    cadence, rate_uncertainty, sample_drift, failed_fit = _recorded_cadence(
+        timestamps, intervals, sampling_rate, resolution
+    )
+    count = span * cadence
+    uncertainty = span * rate_uncertainty + window_rounding * cadence
+    tolerance = uncertainty if uncertainty < 0.5 else 0.0
+    n_lags = _half_open_lag_count(count, tolerance)
+    whole = uncertainty < 0.5 and abs(count - n_lags) <= max(
+        1e-9, 8 * np.finfo(float).eps * count, tolerance
+    )
+    if sample_drift >= 0.5 or (
+        uncertainty < 0.5
+        and not whole
+        and n_lags != _half_open_lag_count(measured_count)
+    ):
+        # Use the verified cadence if the median shifts samples or drops an
+        # endpoint of a genuinely fractional window.
+        sampling_rate = cadence
+    # Large-clock rounding can mask real cadence changes in the relative
+    # tolerance used by event_triggered_average to detect regular samples.
+    interpolate = failed_fit and resolution * sampling_rate > 1e-6
+    if whole and bounds[0] + (n_lags - 1) / sampling_rate >= bounds[1]:
+        # A median rate can drift enough to put the inferred final lag outside
+        # the requested window, even when the fit spans very short stretches.
+        if bounds[0] + (n_lags - 1) / cadence < bounds[1]:
+            sampling_rate = cadence
+        else:
+            whole = False
+    if whole:
+        # Choose a stop between the final intended lag and the following one.
+        window = [
+            float(bounds[0]),
+            float(bounds[0] + (n_lags - 0.5) / sampling_rate),
+        ]
+    return window, sampling_rate, interpolate
 
 
 _EVENT_MAX_CHUNK_VALUES = 500_000
@@ -980,6 +1126,7 @@ def _extract_regular_events(
     lag_samples: NDArray[Any],
     return_average: bool = False,
     dtype: np.dtype[Any] = np.dtype(float),
+    clock_tolerance: float = 0.0,
 ) -> NDArray[Any]:
     """Extract bounded event batches, streaming sums/counts for average-only calls."""
     n_lags, n_channels = len(lag_samples), signal.shape[1]
@@ -1000,7 +1147,9 @@ def _extract_regular_events(
     # Preserve the original nearest-event-sample convention, including ties.
     # Window alignment depends on its requested start, not half its length.
     starts = np.rint(event_samples) + np.rint(lag_samples[0])
-    tolerance = 8 * np.finfo(float).eps * np.maximum(1.0, np.abs(targets))
+    tolerance = np.maximum(
+        clock_tolerance, 8 * np.finfo(float).eps * np.maximum(1.0, np.abs(targets))
+    )
     valid = np.flatnonzero(
         np.isfinite(starts)
         & (targets >= -tolerance)
@@ -1106,7 +1255,8 @@ def event_triggered_average(
         raise ValueError(
             "timestamps must be a one-dimensional array with at least two samples"
         )
-    if not np.all(np.isfinite(timestamps)) or np.any(np.diff(timestamps) <= 0):
+    intervals = np.diff(timestamps)
+    if not np.all(np.isfinite(timestamps)) or np.any(intervals <= 0):
         raise ValueError("timestamps must be finite and strictly increasing")
     if signal.ndim == 1:
         signal = signal[:, None]
@@ -1115,13 +1265,13 @@ def event_triggered_average(
     if events.ndim != 1:
         raise ValueError("events must be one-dimensional")
     inferred_rate, regular, rate_tolerance = _event_sampling_info(
-        timestamps, sampling_rate, timestamp_precision
+        timestamps, sampling_rate, timestamp_precision, intervals
     )
     if sampling_rate is None:
         sampling_rate = (
             inferred_rate
             if regular
-            else float(1 / stats.mode(np.diff(timestamps), keepdims=True)[0][0])
+            else float(1 / stats.mode(intervals, keepdims=True)[0][0])
         )
     time_lags = _event_time_lags(window, sampling_rate, rate_tolerance)
     tolerance = 8 * np.finfo(float).eps * max(1.0, np.max(np.abs(timestamps)))
@@ -1147,6 +1297,14 @@ def event_triggered_average(
             (events - timestamps[0]) * sampling_rate,
             time_lags * sampling_rate,
             return_average=return_average,
+            # Relative sample coordinates retain the rounding of the absolute
+            # timestamps. The rounded array indices still must be in range.
+            clock_tolerance=min(
+                0.25,
+                timestamp_precision
+                * max(abs(timestamps[0]), abs(timestamps[-1]))
+                * sampling_rate,
+            ),
         )
     else:
         result_matrix = np.full((len(time_lags), signal.shape[1], len(events)), np.nan)
@@ -1676,6 +1834,11 @@ def peth(
             ascending order (crossCorr assumes sorted targets)
     - Returns rates in Hz for point process data
     - Handles both regular and irregularly sampled continuous data
+    - Continuous PETHs normally use the median timestamp interval. When
+        timestamp precision obscures the sample grid, the elapsed span of a
+        recorded stretch establishes the cadence if it also fits the other
+        timestamps. This preserves whole-sample counts and fractional window
+        endpoints on large absolute clocks.
 
     See Also
     --------
@@ -1786,8 +1949,7 @@ def peth(
             half_span = (n_bins * bin_width) / 2
             window = [-half_span, half_span]
 
-        # Calculate sampling rate
-        sampling_rate = 1 / np.median(np.diff(timestamps))
+        window, sampling_rate, interpolate = _continuous_peth_grid(window, timestamps)
 
         # Compute event-triggered average
         result, time_lags = cast(
@@ -1800,6 +1962,7 @@ def peth(
                 window=window,
                 return_average=average,
                 return_pandas=False,
+                irregular_sampling=interpolate,
             ),
         )
 
