@@ -1925,7 +1925,11 @@ def peth(
       (continuous) must fit in one recorded interval. Continuous interpolation
       stays within that interval. Unsupported events are omitted from averages
       and retain their input positions as NaN in eventwise results. An average
-      with no supported events contains NaN.
+      with no supported events contains NaN. Requiring a complete window keeps
+      the same support-eligible events at each lag. For a spike train restricted
+      to NREM, a window with bin centers at -1 to +1 s and 10 ms bins requires
+      recording support from -1.005 to +1.005 s relative to the event. Selecting
+      NREM event times alone uses the spike train's original recording support.
     - Handles both regular and irregularly sampled continuous data
     - Continuous PETHs normally use the median timestamp interval. When
         timestamp precision obscures the sample grid, the elapsed span of a
