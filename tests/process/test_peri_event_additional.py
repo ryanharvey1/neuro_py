@@ -172,7 +172,8 @@ class TestPeth:
         # Create spike trains
         spike_train_1 = np.array([0.9, 1.1, 2.1, 2.3])
         spike_train_2 = np.array([0.95, 1.05, 2.05, 2.25])
-        st = SpikeTrainArray([spike_train_1, spike_train_2], fs=1000)
+        support = pytest.importorskip("nelpy").EpochArray([0, 4])
+        st = SpikeTrainArray([spike_train_1, spike_train_2], fs=1000, support=support)
 
         # Create events
         events = np.array([1.0, 2.0])
@@ -258,7 +259,9 @@ class TestPeth:
         event_train_2 = np.array([0.95, 1.05, 2.05, 2.25])
 
         # EventArray expects a list of arrays
-        ea = nelpy.EventArray([event_train_1, event_train_2])
+        ea = nelpy.EventArray(
+            [event_train_1, event_train_2], support=nelpy.EpochArray([0, 4])
+        )
 
         # Create reference events
         events = np.array([1.0, 2.0])

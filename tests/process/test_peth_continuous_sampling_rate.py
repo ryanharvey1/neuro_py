@@ -9,7 +9,7 @@ import warnings
 
 import numpy as np
 import pytest
-from nelpy import AnalogSignalArray
+from nelpy import AnalogSignalArray, EpochArray
 
 from neuro_py.process.peri_event import event_triggered_average, peth
 
@@ -17,7 +17,9 @@ from neuro_py.process.peri_event import event_triggered_average, peth
 def _signal(timestamps: np.ndarray, n_signals: int = 2) -> AnalogSignalArray:
     rng = np.random.default_rng(0)
     data = rng.standard_normal((n_signals, timestamps.size))
-    return AnalogSignalArray(data=data, timestamps=timestamps)
+    # These tests isolate lag-grid construction from recording eligibility.
+    support = EpochArray([timestamps[0], np.nextafter(timestamps[-1], np.inf)])
+    return AnalogSignalArray(data=data, timestamps=timestamps, support=support)
 
 
 def _median_rate(timestamps: np.ndarray) -> float:
