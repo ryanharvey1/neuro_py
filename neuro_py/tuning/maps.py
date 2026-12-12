@@ -555,7 +555,7 @@ class SpatialMap(NDimensionalBinner):
     place_field_thres : Union[int, float], optional
         Percent of continuous region of peak firing rate. Default is 0.2.
     place_field_min_size : Optional[Union[int, float]]
-        Minimum size of place field (cm).
+        Minimum size of place field (cm). None imposes no minimum size.
     place_field_max_size : Optional[Union[int, float]]
         Maximum size of place field (cm).
     place_field_min_peak : Union[int, float], optional
@@ -679,6 +679,32 @@ class SpatialMap(NDimensionalBinner):
         self.x_minmax = x_minmax
         self.y_minmax = y_minmax
 
+        # Verify inputs: make sure pos and st are nelpy objects
+        if not isinstance(
+            pos, (nel.core._analogsignalarray.AnalogSignalArray, nel.core.PositionArray)
+        ):
+            raise TypeError("pos must be nelpy.AnalogSignal or nelpy.PositionArray")
+        if not isinstance(
+            st,
+            (
+                nel.core._eventarray.SpikeTrainArray,
+                nel.core._analogsignalarray.AnalogSignalArray,
+            ),
+        ):
+            raise TypeError(
+                "st must be nelpy.SpikeTrainArray or nelpy.AnalogSignalArray"
+            )
+
+        # check data is not empty
+        if pos.isempty or st.isempty:
+            raise ValueError("pos and st must not be empty")
+
+        missing_axes = np.isnan(pos.data).all(axis=1)
+        if missing_axes.all():
+            raise ValueError("Position data cannot contain all NaN values")
+        if missing_axes.any():
+            raise ValueError("Each position dimension needs a non-NaN sample")
+
         # Handle s_binsize input: normalize to array format
         self.dim = pos.n_signals
         if np.isscalar(s_binsize):
@@ -692,6 +718,9 @@ class SpatialMap(NDimensionalBinner):
                     f"Length of s_binsize array ({len(self.s_binsize_array)}) must match "
                     f"number of position dimensions ({self.dim})"
                 )
+
+        if not np.all(np.isfinite(self.s_binsize_array) & (self.s_binsize_array > 0)):
+            raise ValueError("s_binsize must be finite and positive")
 
         # Keep original s_binsize for backward compatibility in some methods
         if np.isscalar(s_binsize):
@@ -731,6 +760,12 @@ class SpatialMap(NDimensionalBinner):
                         np.nanmax(pos.data[dim_idx, :])
                     )
 
+        # Equal automatic bounds retain the empty map for constant positions.
+        if not np.isfinite(self.dim_minmax_array).all() or np.any(
+            self.dim_minmax_array[:, 0] > self.dim_minmax_array[:, 1]
+        ):
+            raise ValueError("Position bounds must be finite and ordered")
+
         # Handle tuning_curve_sigma input: normalize to array format
         if np.isscalar(tuning_curve_sigma):
             # Single value: use for all dimensions
@@ -744,36 +779,18 @@ class SpatialMap(NDimensionalBinner):
                     f"number of position dimensions ({self.dim})"
                 )
 
+        if not np.all(
+            np.isfinite(self.tuning_curve_sigma_array)
+            & (self.tuning_curve_sigma_array >= 0)
+        ):
+            raise ValueError("tuning_curve_sigma must be finite and nonnegative")
+
         # Keep original tuning_curve_sigma for backward compatibility in some methods
         if np.isscalar(tuning_curve_sigma):
             self.tuning_curve_sigma: Any = tuning_curve_sigma
         else:
             # For backward compatibility, use the first dimension's sigma
             self.tuning_curve_sigma = self.tuning_curve_sigma_array[0]
-
-        # Verify inputs: make sure pos and st are nelpy objects
-        if not isinstance(
-            pos, (nel.core._analogsignalarray.AnalogSignalArray, nel.core.PositionArray)
-        ):
-            raise TypeError("pos must be nelpy.AnalogSignal or nelpy.PositionArray")
-        if not isinstance(
-            st,
-            (
-                nel.core._eventarray.SpikeTrainArray,
-                nel.core._analogsignalarray.AnalogSignalArray,
-            ),
-        ):
-            raise TypeError(
-                "st must be nelpy.SpikeTrain or nelpy.BinnedSpikeTrainArray"
-            )
-
-        # check data is not empty
-        if pos.isempty or st.isempty:
-            raise ValueError("pos and st must not be empty")
-
-        # check if pos all nan
-        if np.all(np.isnan(pos.data)):
-            raise ValueError("Position data cannot contain all NaN values")
 
         # Ensure max_gap is not smaller than the position sampling interval
         # (max_gap is in seconds; pos.fs is samples per second).
@@ -1338,10 +1355,10 @@ class SpatialMap(NDimensionalBinner):
 
         Notes
         -----
-        Uses at most ``n_shuff`` running position samples as shuffles. For short
-        recordings, p-values use the actual number generated. The requested
-        ``n_shuff`` value is preserved. At least one running sample and a
-        positive integer shuffle count are required.
+        Draws distinct nonzero circular shifts without replacement. For N
+        running position samples, p-values use at most N - 1 shifts. The
+        requested ``n_shuff`` value is preserved. At least two running samples
+        and a positive integer shuffle count are required.
         """
 
         if (
@@ -1351,94 +1368,38 @@ class SpatialMap(NDimensionalBinner):
         ):
             raise ValueError("n_shuff must be a positive integer")
 
-        def create_shuffled_coordinates(
-            X: NDArray[Any], n_shuff: int = 500
-        ) -> List[NDArray[Any]]:
-            """Create shuffled coordinates by rolling the original coordinates.
-
-            Parameters
-            ----------
-            X : np.ndarray
-                Original position data.
-            n_shuff : int, optional
-                Number of shuffles to create (default is 500).
-
-            Returns
-            -------
-            List[np.ndarray]
-                List of shuffled coordinates.
-            """
-            range_ = X.shape[1]
-
-            # if fewer coordinates then shuffles, reduce number of shuffles to n coords
-            n_shuff = np.min([range_, n_shuff])
-
-            surrogate = np.random.choice(
-                np.arange(-range_, range_), size=n_shuff, replace=False
+        pos_run = self.pos[self.run_epochs]
+        if pos_run.isempty or pos_run.data.shape[1] < 2:
+            raise ValueError(
+                "Spatial information shuffling requires at least two running position samples"
             )
-            x_temp = []
-            for n in surrogate:
-                x_temp.append(np.roll(X, n, axis=1))
 
-            return x_temp
+        # Offsets differing by a full recording length produce the same roll.
+        # Zero is the observation, already included in the p-value correction.
+        available = pos_run.data.shape[1] - 1
+        count = min(self.n_shuff, available)
+        shifts = np.random.choice(available, size=count, replace=False) + 1
 
-        def get_spatial_infos(
-            pos_shuff: NDArray[Any], ts: NDArray[Any], dim: int
-        ) -> float:
-            """Get spatial information for shuffled position data.
-
-            Parameters
-            ----------
-            pos_shuff : np.ndarray
-                Shuffled position data.
-            ts : np.ndarray
-                Timestamps corresponding to the shuffled data.
-            dim : int
-                Dimension of the spatial data (1 or 2).
-
-            Returns
-            -------
-            float
-                Spatial information calculated from the tuning curve.
-            """
-            shuffled_pos: Any = nel.AnalogSignalArray(
-                data=pos_shuff,
-                timestamps=ts,
-            )
-            if dim == 1:
+        def get_spatial_infos(shift: int) -> NDArray[Any]:
+            # Allocate a trajectory only when its worker needs it. Keep the
+            # original timestamps, sampling rate and running support.
+            shuffled_pos = copy.copy(pos_run)
+            shuffled_pos.data = np.roll(pos_run.data, shift, axis=1)
+            if self.dim == 1:
                 tc, _ = self.map_1d(shuffled_pos)
-                return tc.spatial_information()
-            elif dim == 2:
+            elif self.dim == 2:
                 tc, _ = self.map_2d(shuffled_pos)
-                return tc.spatial_information()
             else:
                 tc, _ = self.map_nd(shuffled_pos)
-                return tc.spatial_information()
+            return tc.spatial_information()
 
-        # Restrict position data to running epochs before creating shuffles so
-        # the null distribution reflects the actual samples used for mapping
-        # (avoid pulling non-running or gap samples into shuffles).
-        pos_run = self.pos[self.run_epochs]
-        if pos_run.isempty:
-            raise ValueError(
-                "Spatial information shuffling requires running position samples"
-            )
-        pos_data_shuff = create_shuffled_coordinates(pos_run.data, n_shuff=self.n_shuff)
-
-        # construct tuning curves for each position shuffle
         if self.parallel_shuff:
-            num_cores = min(multiprocessing.cpu_count(), len(pos_data_shuff))
+            num_cores = min(multiprocessing.cpu_count(), len(shifts))
             shuffle_spatial_info = Parallel(n_jobs=num_cores)(
-                delayed(get_spatial_infos)(
-                    shuffled_pos, pos_run.abscissa_vals, self.dim
-                )
-                for shuffled_pos in pos_data_shuff
+                delayed(get_spatial_infos)(shift) for shift in shifts
             )
         else:
-            shuffle_spatial_info = [
-                get_spatial_infos(shuffled_pos, pos_run.abscissa_vals, self.dim)
-                for shuffled_pos in pos_data_shuff
-            ]
+            shuffle_spatial_info = [get_spatial_infos(shift) for shift in shifts]
 
         # calculate p values for the obs vs null
         _, self.spatial_information_pvalues, self.spatial_information_zscore = (
@@ -1456,11 +1417,15 @@ class SpatialMap(NDimensionalBinner):
         their properties, including width, peak firing rate, and a mask for
         each detected field.
         """
+        if self.dim not in (1, 2):
+            raise ValueError("Field detection supports only 1D and 2D maps")
+
         from skimage import measure
 
         field_width = []
         peak_rate = []
         mask = []
+        min_size = 0 if self.place_field_min_size is None else self.place_field_min_size
 
         if self.place_field_max_size is None and self.dim == 1:
             # For 1D, use the bin size for dimension 0
@@ -1477,7 +1442,7 @@ class SpatialMap(NDimensionalBinner):
                 map_fields = fields.map_stats2(
                     ratemap_,
                     threshold=self.place_field_thres,
-                    min_size=self.place_field_min_size / x_binsize,
+                    min_size=min_size / x_binsize,
                     max_size=self.place_field_max_size / x_binsize,
                     min_peak=self.place_field_min_peak,
                     sigma=self.place_field_sigma,
@@ -1494,14 +1459,14 @@ class SpatialMap(NDimensionalBinner):
                     mask.append(map_fields["fields"])
 
         if self.dim == 2:
-            # Use average of x and y bin sizes for 2D field calculations
+            # Keep the existing size filters independent of width measurement.
             avg_binsize = np.mean(self.s_binsize_array[:2])
             for ratemap_ in self.tc.ratemap:
                 peaks = fields.compute_2d_place_fields(
                     ratemap_,
                     min_firing_rate=self.place_field_min_peak,
                     thresh=self.place_field_thres,
-                    min_size=(self.place_field_min_size / avg_binsize),
+                    min_size=min_size / avg_binsize,
                     max_size=(self.place_field_max_size / avg_binsize),
                     sigma=self.place_field_sigma,
                 )
@@ -1534,9 +1499,9 @@ class SpatialMap(NDimensionalBinner):
                         field_width.append(np.nan)
                         peak_rate.append(np.nan)
                     else:
-                        field_width.append(
-                            np.max(pdist(primary_contour, "euclidean")) * avg_binsize
-                        )
+                        # Contour axes follow the ratemap's (x, y) bin order.
+                        coordinates = primary_contour * self.s_binsize_array
+                        field_width.append(np.max(pdist(coordinates, "euclidean")))
                         peak_rate.append(ratemap_[primary_field].max())
 
         self.tc.field_width = np.array(field_width)
@@ -1579,8 +1544,8 @@ class SpatialMap(NDimensionalBinner):
         -------
         None
         """
-        if self.dim == 1:
-            raise ValueError("1d storeage not implemented")
+        if self.dim != 2:
+            raise ValueError("MATLAB export supports only 2D maps")
 
         # set up dict
         firingRateMap = {}
@@ -1591,7 +1556,6 @@ class SpatialMap(NDimensionalBinner):
 
         # set up empty fields for conversion to matlab cell array
         firingRateMap["map"] = np.empty(self.tc.ratemap.shape[0], dtype=object)
-        firingRateMap["field"] = np.empty(self.tc.ratemap.shape[0], dtype=object)
 
         # Iterate over the ratemaps and store each one in a cell of the cell array
         for i, ratemap in enumerate(self.tc.ratemap):
@@ -1606,6 +1570,7 @@ class SpatialMap(NDimensionalBinner):
 
         # store field mask if exist
         if hasattr(self.tc, "field_mask"):
+            firingRateMap["field"] = np.empty(self.tc.ratemap.shape[0], dtype=object)
             for i, field_mask in enumerate(self.tc.field_mask):
                 firingRateMap["field"][i] = field_mask
 

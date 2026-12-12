@@ -3,6 +3,7 @@ import pickle
 import nelpy as nel
 import numpy as np
 import pytest
+from scipy.io import loadmat
 from scipy.ndimage import gaussian_filter
 from scipy.stats import binned_statistic_dd
 
@@ -487,6 +488,63 @@ def test_interpolated_dwell_supports_empty_automatic_bins() -> None:
     )
     assert spatial.occupancy.size == 0
     assert spatial.ratemap.shape == (1, 0)
+
+
+@pytest.mark.parametrize("dimensions", [1, 2])
+def test_find_fields_with_default_size_limits(dimensions: int) -> None:
+    spatial = _make_map(dimensions, (0, 5), 1)
+    spatial.find_fields()
+    assert spatial.tc.field_mask.shape == spatial.ratemap.shape
+    assert spatial.tc.n_fields.shape == (2,)
+
+
+@pytest.mark.parametrize("detect_fields", [False, True])
+def test_mat_export_optional_fields(tmp_path, detect_fields: bool) -> None:
+    spatial = _make_map(2, (0, 5), 1)
+    spatial.speed = nel.AnalogSignalArray(
+        np.ones(80), timestamps=spatial.pos.abscissa_vals, fs=40
+    )
+    if detect_fields:
+        spatial.find_fields()
+    spatial.save_mat_file(str(tmp_path))
+    path = tmp_path / f"{tmp_path.name}.ratemap.firingRateMap.mat"
+    saved = loadmat(path, simplify_cells=True)["firingRateMap"]
+    np.testing.assert_array_equal(np.stack(saved["map"]), spatial.ratemap)
+    assert ("field" in saved) == detect_fields
+    if detect_fields:
+        np.testing.assert_array_equal(np.stack(saved["field"]), spatial.tc.field_mask)
+
+
+@pytest.mark.parametrize(
+    "option, value",
+    [
+        ("s_binsize", [0, 1]),
+        ("s_binsize", np.inf),
+        ("tuning_curve_sigma", [-1, 2]),
+        ("tuning_curve_sigma", np.nan),
+        ("dim_minmax", [[0, 5], [5, 1]]),
+        ("x_minmax", [0, np.inf]),
+    ],
+)
+def test_invalid_spatial_parameters(option, value) -> None:
+    spatial = _make_map(2, (0, 5), 1)
+    with pytest.raises(ValueError, match="s_binsize|tuning_curve_sigma|bounds"):
+        SpatialMap(spatial.pos, spatial.st, speed_thres=0, **{option: value})
+
+
+def test_unsupported_field_and_export_dimensions(tmp_path) -> None:
+    spatial = _make_map(3, (0, 5), 1)
+    with pytest.raises(ValueError, match="1D and 2D"):
+        spatial.find_fields()
+    with pytest.raises(ValueError, match="only 2D"):
+        spatial.save_mat_file(str(tmp_path))
+
+
+def test_missing_position_axis() -> None:
+    spatial = _make_map(2, (0, 5), 1)
+    spatial.pos.data[1] = np.nan
+    with pytest.raises(ValueError, match="position dimension"):
+        SpatialMap(spatial.pos, spatial.st, speed_thres=0)
 
 
 def test_remapping_a_spatial_map_pickled_before_count_smoothing() -> None:
