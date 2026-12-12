@@ -191,6 +191,8 @@ def test_default_minimum_dwell_accepts_two_40_hz_samples(dimensions: int) -> Non
     assert spatial.occupancy[single_sample] == pytest.approx(1 / fs)
     assert spatial.ratemap[0][single_sample] == 0
     assert spatial.occupancy[two_samples] < 0.05
+    assert not spatial.occupancy_mask[single_sample]
+    assert spatial.occupancy_mask[two_samples]
     assert spatial.ratemap[0][two_samples] == pytest.approx(fs / 2)
 
 
@@ -281,16 +283,93 @@ def test_smoothing_counts_and_occupancy_weights_rates_by_sampling(
     np.testing.assert_allclose(spatial.occupancy, occupancy)
     np.testing.assert_allclose(spatial.ratemap, expected)
 
+    masked = SpatialMap(
+        pos,
+        spikes,
+        smooth_before_division=smooth_before_division,
+        interpolate_dwell=interpolate_dwell,
+        mask_after_smoothing=True,
+        **options,
+    )
+    valid = (occupancy > 0) & enough_dwell
+    final = np.where(valid, expected, 0)
+    np.testing.assert_array_equal(masked.occupancy_mask, valid)
+    np.testing.assert_allclose(masked.occupancy, occupancy)
+    np.testing.assert_allclose(masked.ratemap, final)
+
     if dimensions < 3:
         map_positions = spatial.map_1d if dimensions == 1 else spatial.map_2d
         generic, _ = map_positions(use_base_class=True)
         np.testing.assert_allclose(generic.ratemap, expected)
+        remap = masked.map_1d if dimensions == 1 else masked.map_2d
+        generic_masked, _ = remap(use_base_class=True)
+        np.testing.assert_allclose(generic_masked.ratemap, final)
 
     if dimensions == 1 and min_duration == 0 and smooth_before_division:
         rate_smoothed = SpatialMap(
             pos, spikes, interpolate_dwell=interpolate_dwell, **options
         )
         assert spatial.ratemap[0, 0] < rate_smoothed.ratemap[0, 0]
+
+
+@pytest.mark.parametrize("dimensions", [1, 2, 3])
+@pytest.mark.parametrize("smooth_before_division", [False, True])
+def test_masked_smoothing_keeps_silent_unit_silent(
+    dimensions: int, smooth_before_division: bool
+) -> None:
+    source = _make_map(dimensions, (0, 5), 1)
+    first, last = source.st.data
+    spikes = nel.SpikeTrainArray([first, np.array([]), last], fs=20000)
+    spatial = SpatialMap(
+        source.pos,
+        spikes,
+        speed_thres=0,
+        s_binsize=1,
+        tuning_curve_sigma=1,
+        smooth_before_division=smooth_before_division,
+        mask_after_smoothing=True,
+    )
+    assert spatial.ratemap[0].max() > 0
+    assert not spatial.ratemap[1].any()
+    assert spatial.ratemap[2].max() > 0
+
+
+@pytest.mark.parametrize("min_duration", [0, 0.05])
+def test_final_mask_is_opt_in_with_positive_background(min_duration: float) -> None:
+    spatial = _make_map(2, (0, 5), 1)
+    options = dict(
+        speed_thres=0,
+        s_binsize=1,
+        tuning_curve_sigma=0,
+        min_duration=min_duration,
+        minbgrate=0.3,
+    )
+    default = SpatialMap(spatial.pos, spatial.st, **options)
+    masked = SpatialMap(spatial.pos, spatial.st, mask_after_smoothing=True, **options)
+    valid = default.occupancy > 0
+    assert (~valid).any()
+    assert np.all(default.ratemap[:, ~valid] == 0.3)
+    assert np.all(masked.ratemap[:, ~valid] == 0)
+    np.testing.assert_array_equal(masked.ratemap[:, valid], default.ratemap[:, valid])
+
+
+@pytest.mark.parametrize("inplace", [False, True])
+def test_explicit_smooth_respects_occupancy_mask(inplace: bool) -> None:
+    source = _make_map(2, (0, 5), 1, continuous=True)
+    spatial = SpatialMap(
+        source.pos,
+        source.st,
+        speed_thres=0,
+        s_binsize=1,
+        tuning_curve_sigma=0,
+        mask_after_smoothing=True,
+    )
+    before = spatial.ratemap.copy()
+    expected = gaussian_filter(before, sigma=(0, 1, 1))
+    expected[:, ~spatial.occupancy_mask] = 0
+    tc = spatial.smooth(sigma=1, inplace=inplace)
+    np.testing.assert_allclose(tc.ratemap, expected)
+    np.testing.assert_allclose(spatial.ratemap, expected if inplace else before)
 
 
 @pytest.mark.parametrize("dimensions", [1, 2, 3])
@@ -551,6 +630,7 @@ def test_remapping_a_spatial_map_pickled_before_count_smoothing() -> None:
     spatial = _make_map(1, (0, 4.5), 2.5, sigma=1.25)
     del spatial.smooth_before_division
     del spatial.interpolate_dwell
+    del spatial.mask_after_smoothing
     restored = pickle.loads(pickle.dumps(spatial))
 
     remapped, _ = restored.map_1d()

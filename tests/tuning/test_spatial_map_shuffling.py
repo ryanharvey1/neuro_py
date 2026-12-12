@@ -80,6 +80,35 @@ def test_short_recording_uses_each_nonzero_rotation_once(monkeypatch):
     }
 
 
+def test_shuffles_mask_their_own_interpolated_dwell(monkeypatch):
+    source = make_short_map(1)
+    spatial = SpatialMap(
+        source.pos,
+        source.st,
+        speed_thres=0,
+        s_binsize=10,
+        tuning_curve_sigma=10,
+        interpolate_dwell=True,
+        mask_after_smoothing=True,
+        min_duration=0.75,
+        parallel_shuff=False,
+    )
+    map_1d = spatial.map_1d
+    changed = []
+
+    def check_map(pos):
+        tc, spikes = map_1d(pos)
+        valid = tc.occupancy >= spatial.min_duration
+        changed.append(np.any(valid != spatial.occupancy_mask))
+        assert not tc.ratemap[:, ~valid].any()
+        assert np.all(tc.ratemap[:, valid] > 0)
+        return tc, spikes
+
+    monkeypatch.setattr(spatial, "map_1d", check_map)
+    spatial.shuffle_spatial_information()
+    assert any(changed)
+
+
 def test_single_running_position_cannot_be_shuffled():
     spatial = make_short_map(1)
     spatial.run_epochs = nel.EpochArray([[0, 0.05]])

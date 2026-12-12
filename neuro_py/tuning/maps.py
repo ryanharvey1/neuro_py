@@ -22,12 +22,20 @@ from neuro_py.tuning import fields
 _DEFAULT_MIN_DURATION_S = 0.05
 
 
+def _dwell_cutoff(min_duration: float) -> float:
+    # A sampling rate inferred from timestamps can put an equal dwell time
+    # just below the cutoff due to floating-point roundoff.
+    return min_duration * (1 - 1e-9)
+
+
 def _mask_low_dwell(
     ratemap: NDArray[Any], occupancy: NDArray[Any], min_duration: float
 ) -> None:
-    # A sampling rate inferred from timestamps can put an equal dwell time
-    # just below the cutoff due to floating-point roundoff.
-    ratemap[:, occupancy < min_duration * (1 - 1e-9)] = 0
+    ratemap[:, occupancy < _dwell_cutoff(min_duration)] = 0
+
+
+def _occupancy_mask(occupancy: NDArray[Any], min_duration: float) -> NDArray[np.bool_]:
+    return (occupancy > 0) & (occupancy >= _dwell_cutoff(min_duration))
 
 
 def _flat_spatial_bins(
@@ -202,6 +210,7 @@ class NDimensionalBinner:
         smooth_mode: str = "reflect",
         smooth_before_division: bool = False,
         interpolate_dwell: bool = False,
+        mask_after_smoothing: bool = False,
     ) -> tuple[Any, NDArray[Any], NDArray[Any]]:
         """
         Create an N-dimensional tuning curve from spike and position data.
@@ -231,6 +240,9 @@ class NDimensionalBinner:
             linear path between position samples. By default, estimate occupancy
             by binning the position samples. The returned occupancy and minimum
             duration use unsmoothed dwell time for either estimate.
+        mask_after_smoothing : bool, optional
+            Zero final rates in bins with zero dwell or less than
+            `min_duration` of unsmoothed occupancy. Default is False.
 
         Notes
         -----
@@ -319,6 +331,12 @@ class NDimensionalBinner:
             sigma = sigma_array.item() if sigma_array.ndim == 0 else sigma_array
             tc.smooth(sigma=sigma, inplace=True, mode=smooth_mode)
 
+        if mask_after_smoothing:
+            invalid = ~_occupancy_mask(occupancy, min_duration)
+            tc.ratemap[:, invalid] = 0
+            # Nelpy may replace the array during in-place smoothing.
+            if ratemap is not tc.ratemap:
+                ratemap[:, invalid] = 0
         return tc, occupancy, ratemap
 
     def _compute_occupancy_nd(
@@ -574,11 +592,18 @@ class SpatialMap(NDimensionalBinner):
         is False, which estimates occupancy by binning position samples.
         The reported occupancy and `min_duration` use unsmoothed dwell time
         in both cases.
+    mask_after_smoothing : bool, optional
+        If True, zero bins outside `occupancy_mask` after smoothing and
+        applying the background floor, even if smoothing is disabled.
+        Default is False, preserving the existing order of operations.
 
     Attributes
     ----------
     tc : nelpy.TuningCurve
         Tuning curves.
+    occupancy_mask : np.ndarray
+        Boolean array shaped like occupancy. True where unsmoothed dwell is
+        positive and meets `min_duration`. Shared by all units.
     st_run : nelpy.SpikeTrain
         Spike train restricted to running epochs.
     bst_run : nelpy.binnedSpikeTrain
@@ -595,6 +620,18 @@ class SpatialMap(NDimensionalBinner):
 
     Notes
     -----
+    Smoothing rates can spread activity into unvisited bins. Smoothing
+    counts and dwell separately gives more weight to well-sampled bins.
+    In simulations with Gaussian place fields, this improved rate and peak
+    recovery but sometimes increased spatial information error. Interpolating
+    dwell helped most when tracking was sparse relative to movement speed.
+    These simulations did not evaluate decoding.
+
+    The optional final mask leaves the smoothing inputs unchanged. It can
+    truncate fields and takes precedence over `minbgrate` in invalid bins.
+    To hide those bins only in a plot, use
+    ``np.where(spatial_map.occupancy_mask, spatial_map.ratemap, np.nan)``.
+
     Place field detector (.find_fields()) is sensitive to many parameters.
     For 2D, it is highly recommended to have good environmental sampling.
     In brief testing with 300cm linear track, optimal 1D parameters were:
@@ -625,6 +662,7 @@ class SpatialMap(NDimensionalBinner):
     # Older serialized maps use these defaults on remapping.
     smooth_before_division: bool = False
     interpolate_dwell: bool = False
+    mask_after_smoothing: bool = False
 
     def __init__(
         self,
@@ -654,6 +692,7 @@ class SpatialMap(NDimensionalBinner):
         max_gap: float = 0.1,
         smooth_before_division: bool = False,
         interpolate_dwell: bool = False,
+        mask_after_smoothing: bool = False,
     ) -> None:
         # Initialize the parent class
         super().__init__()
@@ -666,6 +705,7 @@ class SpatialMap(NDimensionalBinner):
         self.smooth_mode = smooth_mode
         self.smooth_before_division = smooth_before_division
         self.interpolate_dwell = interpolate_dwell
+        self.mask_after_smoothing = mask_after_smoothing
         self.min_duration = min_duration
         self.minbgrate = minbgrate
         self.n_shuff = n_shuff
@@ -935,6 +975,7 @@ class SpatialMap(NDimensionalBinner):
                 smooth_mode=self.smooth_mode,
                 smooth_before_division=self.smooth_before_division,
                 interpolate_dwell=self.interpolate_dwell,
+                mask_after_smoothing=self.mask_after_smoothing,
             )
             return tc, st_run
 
@@ -978,6 +1019,8 @@ class SpatialMap(NDimensionalBinner):
                     sigma=self.tuning_curve_sigma, inplace=True, mode=self.smooth_mode
                 )
 
+        if self.mask_after_smoothing:
+            tc.ratemap[:, ~_occupancy_mask(occupancy, self.min_duration)] = 0
         return tc, st_run
 
     def compute_occupancy_1d(
@@ -1134,6 +1177,7 @@ class SpatialMap(NDimensionalBinner):
                 smooth_mode=self.smooth_mode,
                 smooth_before_division=self.smooth_before_division,
                 interpolate_dwell=self.interpolate_dwell,
+                mask_after_smoothing=self.mask_after_smoothing,
             )
             return tc, st_run
 
@@ -1183,6 +1227,8 @@ class SpatialMap(NDimensionalBinner):
                 sigma=self.tuning_curve_sigma_array, inplace=True, mode=self.smooth_mode
             )
 
+        if self.mask_after_smoothing:
+            tc.ratemap[:, ~_occupancy_mask(occupancy, self.min_duration)] = 0
         return tc, st_run
 
     def compute_occupancy_2d(
@@ -1337,6 +1383,7 @@ class SpatialMap(NDimensionalBinner):
             smooth_mode=self.smooth_mode,
             smooth_before_division=self.smooth_before_division,
             interpolate_dwell=self.interpolate_dwell,
+            mask_after_smoothing=self.mask_after_smoothing,
         )
 
         return tc, st_run
@@ -1625,6 +1672,11 @@ class SpatialMap(NDimensionalBinner):
         return self.tc._occupancy
 
     @property
+    def occupancy_mask(self) -> NDArray[np.bool_]:
+        """Return bins with positive unsmoothed dwell meeting `min_duration`."""
+        return _occupancy_mask(self.occupancy, self.min_duration)
+
+    @property
     def n_units(self):
         return self.tc.n_units
 
@@ -1647,8 +1699,23 @@ class SpatialMap(NDimensionalBinner):
     def __len__(self):
         return self.tc.__len__()
 
-    def smooth(self, **kwargs):
-        return self.tc.smooth(**kwargs)
+    def smooth(self, **kwargs: Any) -> Any:
+        """Smooth the tuning curve and optionally reapply the occupancy mask.
+
+        Parameters
+        ----------
+        **kwargs
+            Arguments passed to the nelpy tuning curve's smooth method.
+
+        Returns
+        -------
+        nelpy tuning curve
+            Smoothed curve, updated in place when `inplace=True`.
+        """
+        tc = self.tc.smooth(**kwargs)
+        if self.mask_after_smoothing:
+            tc.ratemap[:, ~self.occupancy_mask] = 0
+        return tc
 
     @property
     def mean(self):
