@@ -3838,6 +3838,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Set the event window">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#set-recording-support" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Set recording support
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#which-ripples-contribute-to-the-average" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Which ripples contribute to the average?
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4376,6 +4404,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Set the event window">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#set-recording-support" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Set recording support
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#which-ripples-contribute-to-the-average" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Which ripples contribute to the average?
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4756,7 +4812,7 @@
 <span class="c1"># Returns: lfp (nTimepoints × nChannels), ts (time vector)</span>
 <span class="n">lfp</span><span class="p">,</span> <span class="n">ts</span> <span class="o">=</span> <span class="n">loading</span><span class="o">.</span><span class="n">loadLFP</span><span class="p">(</span><span class="n">basepath</span><span class="p">,</span> <span class="n">n_channels</span><span class="o">=</span><span class="n">nChannels</span><span class="p">,</span> <span class="n">frequency</span><span class="o">=</span><span class="n">fs</span><span class="p">,</span> <span class="n">ext</span><span class="o">=</span><span class="s2">"lfp"</span><span class="p">)</span>
 
-<span class="c1"># Use the continuous LFP time span as recording support, including silent periods.</span>
+<span class="c1"># This LFP file is continuous, so its time span includes silent periods.</span>
 <span class="n">recording_support</span> <span class="o">=</span> <span class="n">nel</span><span class="o">.</span><span class="n">EpochArray</span><span class="p">([</span><span class="n">ts</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">ts</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">/</span> <span class="n">fs</span><span class="p">])</span>
 
 <span class="c1"># Load spike trains with metadata</span>
@@ -4777,8 +4833,9 @@
 <span class="p">)</span>  <span class="c1"># Convert ripple peaks to nelpy EventArray for analysis</span>
 
 <span class="c1"># Load delta wave events (1-4 Hz oscillations during NREM sleep)</span>
-<span class="n">deltas</span> <span class="o">=</span> <span class="n">npy</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">load_events</span><span class="p">(</span><span class="n">basepath</span><span class="p">,</span> <span class="n">epoch_name</span><span class="o">=</span><span class="s2">"deltaWaves"</span><span class="p">,</span> <span class="n">load_pandas</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<span class="n">deltas</span> <span class="o">=</span> <span class="n">nel</span><span class="o">.</span><span class="n">EventArray</span><span class="p">(</span><span class="n">deltas</span><span class="o">.</span><span class="n">peaks</span><span class="o">.</span><span class="n">values</span><span class="p">,</span> <span class="n">fs</span><span class="o">=</span><span class="mi">1250</span><span class="p">)</span>
+<span class="n">deltas_df</span> <span class="o">=</span> <span class="n">npy</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">load_events</span><span class="p">(</span><span class="n">basepath</span><span class="p">,</span> <span class="n">epoch_name</span><span class="o">=</span><span class="s2">"deltaWaves"</span><span class="p">,</span> <span class="n">load_pandas</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">deltas_df</span> <span class="o">=</span> <span class="n">deltas_df</span><span class="o">.</span><span class="n">sort_values</span><span class="p">(</span><span class="s2">"peaks"</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="s2">"stable"</span><span class="p">)</span>
+<span class="n">deltas</span> <span class="o">=</span> <span class="n">nel</span><span class="o">.</span><span class="n">EventArray</span><span class="p">(</span><span class="n">deltas_df</span><span class="o">.</span><span class="n">peaks</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">(),</span> <span class="n">fs</span><span class="o">=</span><span class="mi">1250</span><span class="p">)</span>
 
 <span class="c1"># Load behavioral state annotations (wake, NREM sleep, REM sleep)</span>
 <span class="c1"># We'll restrict LFP analysis to NREM-only epochs for state consistency</span>
@@ -4792,11 +4849,57 @@
 </details>
 <h2 id="set-the-event-window">Set the event window<a class="headerlink" href="#set-the-event-window" title="Permanent link">&para;</a></h2>
 <p>Use a window of one second on either side of each event and 10 ms bins for the initial spike-rate comparisons. The Gaussian and LFP examples below use their own time scales.</p>
+<h3 id="set-recording-support">Set recording support<a class="headerlink" href="#set-recording-support" title="Permanent link">&para;</a></h3>
+<p>For nelpy inputs, <code>peth</code> uses the input object's <code>.support</code> to tell when the signal was recorded. If you construct a spike or event array without <code>support</code>, nelpy infers its bounds from the first and last observed events. That can exclude silent periods at the beginning or end. Pass the actual recorded intervals as a <code>nel.EpochArray</code> when constructing or loading the object, with a separate interval on each side of any recording gap. Here we use the full span of a continuous LFP recording to establish spike-train support.</p>
 <div class="highlight"><pre><span></span><code><span class="n">window</span> <span class="o">=</span> <span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
 <span class="n">bin_width</span> <span class="o">=</span> <span class="mf">0.01</span>
 </code></pre></div>
+<h3 id="which-ripples-contribute-to-the-average">Which ripples contribute to the average?<a class="headerlink" href="#which-ripples-contribute-to-the-average" title="Permanent link">&para;</a></h3>
+<p>When we restrict the spike trains to NREM, <strong>the whole window must fit inside a single NREM interval</strong>. With 10 ms bins centered from −1 to +1 s, the outer bin edges reach −1.005 and +1.005 s. For continuous signals, all requested sample lags must fit in one recorded interval.</p>
+<p>Both ripples below peak in NREM. The outline shows the full histogram window. In the lower example, wake begins 400 ms after the peak, so <code>peth</code> excludes that ripple at every lag.</p>
+<details class="note">
+<summary>Show plotting code</summary>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">matplotlib.patches</span><span class="w"> </span><span class="kn">import</span> <span class="n">Rectangle</span>
+
+<span class="c1"># Bin centers run from -1 to +1 s. The outlines include both half-bin margins.</span>
+<span class="n">left_edge</span><span class="p">,</span> <span class="n">right_edge</span> <span class="o">=</span> <span class="o">-</span><span class="mf">1.005</span><span class="p">,</span> <span class="mf">1.005</span>
+<span class="n">ink</span><span class="p">,</span> <span class="n">nrem</span><span class="p">,</span> <span class="n">wake</span> <span class="o">=</span> <span class="s2">"#233440"</span><span class="p">,</span> <span class="s2">"#07546e"</span><span class="p">,</span> <span class="s2">"#97431d"</span>
+<span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mf">5.0</span><span class="p">,</span> <span class="mf">1.55</span><span class="p">),</span> <span class="n">dpi</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">xlim</span><span class="o">=</span><span class="p">(</span><span class="o">-</span><span class="mf">1.37</span><span class="p">,</span> <span class="mf">1.37</span><span class="p">),</span> <span class="n">ylim</span><span class="o">=</span><span class="p">(</span><span class="o">-</span><span class="mf">0.45</span><span class="p">,</span> <span class="mf">1.92</span><span class="p">))</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">set_axis_off</span><span class="p">()</span>
+
+<span class="k">for</span> <span class="n">y</span><span class="p">,</span> <span class="n">label</span><span class="p">,</span> <span class="n">nrem_end</span> <span class="ow">in</span> <span class="p">[(</span><span class="mi">1</span><span class="p">,</span> <span class="s2">"Included"</span><span class="p">,</span> <span class="mf">1.37</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="s2">"Excluded"</span><span class="p">,</span> <span class="mf">0.40</span><span class="p">)]:</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">text</span><span class="p">(</span><span class="o">-</span><span class="mf">1.43</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">label</span><span class="p">,</span> <span class="n">ha</span><span class="o">=</span><span class="s2">"right"</span><span class="p">,</span> <span class="n">va</span><span class="o">=</span><span class="s2">"center"</span><span class="p">,</span> <span class="n">fontsize</span><span class="o">=</span><span class="mi">9</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">ink</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">barh</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">nrem_end</span> <span class="o">+</span> <span class="mf">1.37</span><span class="p">,</span> <span class="n">left</span><span class="o">=-</span><span class="mf">1.37</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mf">0.52</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"#cce5ea"</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">text</span><span class="p">(</span><span class="o">-</span><span class="mf">0.50</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="s2">"NREM"</span><span class="p">,</span> <span class="n">ha</span><span class="o">=</span><span class="s2">"center"</span><span class="p">,</span> <span class="n">va</span><span class="o">=</span><span class="s2">"center"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">nrem</span><span class="p">,</span> <span class="n">fontsize</span><span class="o">=</span><span class="mf">8.5</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">nrem_end</span> <span class="o">&lt;</span> <span class="n">right_edge</span><span class="p">:</span>
+        <span class="n">ax</span><span class="o">.</span><span class="n">barh</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="mf">1.37</span> <span class="o">-</span> <span class="n">nrem_end</span><span class="p">,</span> <span class="n">left</span><span class="o">=</span><span class="n">nrem_end</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mf">0.52</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"#f9e3d4"</span><span class="p">)</span>
+        <span class="n">ax</span><span class="o">.</span><span class="n">vlines</span><span class="p">(</span><span class="n">nrem_end</span><span class="p">,</span> <span class="n">y</span> <span class="o">-</span> <span class="mf">0.26</span><span class="p">,</span> <span class="n">y</span> <span class="o">+</span> <span class="mf">0.26</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">wake</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+        <span class="n">ax</span><span class="o">.</span><span class="n">text</span><span class="p">(</span><span class="mf">0.70</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="s2">"Wake"</span><span class="p">,</span> <span class="n">ha</span><span class="o">=</span><span class="s2">"center"</span><span class="p">,</span> <span class="n">va</span><span class="o">=</span><span class="s2">"center"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">wake</span><span class="p">,</span> <span class="n">fontsize</span><span class="o">=</span><span class="mf">8.5</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">add_patch</span><span class="p">(</span><span class="n">Rectangle</span><span class="p">(</span>
+        <span class="p">(</span><span class="n">left_edge</span><span class="p">,</span> <span class="n">y</span> <span class="o">-</span> <span class="mf">0.34</span><span class="p">),</span> <span class="n">right_edge</span> <span class="o">-</span> <span class="n">left_edge</span><span class="p">,</span> <span class="mf">0.68</span><span class="p">,</span>
+        <span class="n">fill</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">edgecolor</span><span class="o">=</span><span class="n">ink</span><span class="p">,</span> <span class="n">linewidth</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+    <span class="p">))</span>
+
+<span class="n">ax</span><span class="o">.</span><span class="n">vlines</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.34</span><span class="p">,</span> <span class="mf">1.46</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">ink</span><span class="p">,</span> <span class="n">linestyle</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">2</span><span class="p">)),</span> <span class="n">linewidth</span><span class="o">=</span><span class="mf">0.9</span><span class="p">)</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">1.49</span><span class="p">,</span> <span class="s2">"v"</span><span class="p">,</span> <span class="n">ms</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">ink</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">text</span> <span class="ow">in</span> <span class="p">[</span>
+    <span class="p">(</span><span class="n">left_edge</span><span class="p">,</span> <span class="s2">"</span><span class="se">\u2212</span><span class="s2">1.005 s"</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="s2">"Ripple peak (0 s)"</span><span class="p">),</span> <span class="p">(</span><span class="n">right_edge</span><span class="p">,</span> <span class="s2">"+1.005 s"</span><span class="p">)</span>
+<span class="p">]:</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">text</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mf">1.62</span><span class="p">,</span> <span class="n">text</span><span class="p">,</span> <span class="n">ha</span><span class="o">=</span><span class="s2">"center"</span><span class="p">,</span> <span class="n">va</span><span class="o">=</span><span class="s2">"bottom"</span><span class="p">,</span> <span class="n">fontsize</span><span class="o">=</span><span class="mf">8.5</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">ink</span><span class="p">)</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">vlines</span><span class="p">([</span><span class="n">left_edge</span><span class="p">,</span> <span class="n">right_edge</span><span class="p">],</span> <span class="mf">1.34</span><span class="p">,</span> <span class="mf">1.52</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">ink</span><span class="p">,</span> <span class="n">linewidth</span><span class="o">=</span><span class="mf">0.8</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+</code></pre></div>
+</details>
+<p><img alt="png" src="../peth_tutorial_files/peth_tutorial_7_0.png" /></p>
+<p>This rule keeps the same set of ripples in the average at every lag. A fully recorded window with no spikes contributes zero. If a window crosses a recording gap or a support boundary, <code>peth</code> warns you how many events it excluded.</p>
+<ul>
+<li><strong><code>average=True</code></strong> omits incomplete windows. <code>result.attrs["event_indices"]</code> lists the retained events by their original positions. If no windows fit, the histogram or continuous average is all NaN.</li>
+<li><strong><code>average=False</code></strong> keeps every event in its original position and fills the <strong>entire</strong> trace of each excluded event with NaNs.</li>
+</ul>
+<p>If you want to include activity after a transition to wake, select ripple peaks in NREM and pass the full spike trains (<code>st</code>) to <code>peth</code>. Below we restrict the spike trains too (<code>st_nrem</code>), so the average describes only complete NREM windows.</p>
 <h2 id="compare-spike-rates-around-ripples-and-delta-waves">Compare spike rates around ripples and delta waves<a class="headerlink" href="#compare-spike-rates-around-ripples-and-delta-waves" title="Permanent link">&para;</a></h2>
-<p>Compute a PETH for each pyramidal unit using only NREM events. Each column is the unit's mean rate across events, in Hz. The plots summarize the mean and standard error across the units in CA1 or PFC.</p>
+<p>Compute a PETH for each pyramidal unit using complete NREM windows. Each column is the unit's mean rate across events, in Hz. The plots summarize the mean and standard error across the units in CA1 or PFC.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># restrict spike trains to NREM epochs only for state-specific analysis</span>
 <span class="n">st_nrem</span> <span class="o">=</span> <span class="n">st</span><span class="p">[</span><span class="n">sleep_states</span><span class="p">[</span><span class="s2">"NREMstate"</span><span class="p">]]</span>
 
@@ -4858,15 +4961,14 @@
 <span class="n">axes</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="s2">"PFC pyramidal cells - Ripples"</span><span class="p">)</span>
 <span class="n">axes</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="s2">"PFC pyramidal cells - Delta waves"</span><span class="p">)</span>
 </code></pre></div>
-<p>Text(0.5, 1.0, 'PFC pyramidal cells - Delta waves')</p>
 </details>
-<p><img alt="png" src="../peth_tutorial_files/peth_tutorial_8_1.png" /></p>
+<p><img alt="png" src="../peth_tutorial_files/peth_tutorial_10_0.png" /></p>
 <h2 id="exact-time-gaussian-peth-for-spike-trains">Exact-time Gaussian PETH for spike trains<a class="headerlink" href="#exact-time-gaussian-peth-for-spike-trains" title="Permanent link">&para;</a></h2>
 <p>Choose <code>gaussian_sigma</code> for the timescale you want to resolve and set <code>bin_width</code> well below it to sample the shape of the curve. Both arguments are in seconds.</p>
 <p>Pass <code>average=False</code> to get individual firing-rate traces in Hz. The event axis follows the input order. Fully recorded silent events have zero rates, and events without full recording support have NaN slices.</p>
 <h3 id="a-putative-ca1-connection-at-millisecond-resolution">A putative CA1 connection at millisecond resolution<a class="headerlink" href="#a-putative-ca1-connection-at-millisecond-resolution" title="Permanent link">&para;</a></h3>
 <p>In HMC1/day8, CellExplorer labels CA1 pyramidal cell 207 → narrow interneuron 241 as a putative excitatory connection. Use the spikes of unit 207 as reference events and estimate unit 241's rate around them.</p>
-<p>Compute the exact-time Gaussian rate first, then use the same reference spikes for the standard cross-correlogram (CCG). The inset shows that the tallest 0.4 ms CCG bin is centered at +1.60 ms and spans +1.4 to +1.8 ms. The Gaussian estimate, computed from the recorded spike times, peaks at +1.75 ms within that bin.</p>
+<p>Compute the exact-time Gaussian rate first, then pass the same reference spikes to histogram <code>peth</code> for the cross-correlogram (CCG). The inset shows that the tallest 0.4 ms CCG bin is centered at +1.60 ms and spans +1.4 to +1.8 ms. The Gaussian estimate, computed from the recorded spike times, peaks at +1.75 ms within that bin.</p>
 <details class="note">
 <summary>Show data preparation code</summary>
 <div class="highlight"><pre><span></span><code><span class="n">reference_uid</span><span class="p">,</span> <span class="n">target_uid</span> <span class="o">=</span> <span class="mi">207</span><span class="p">,</span> <span class="mi">241</span>
@@ -4893,9 +4995,7 @@
 <span class="n">target_train</span> <span class="o">=</span> <span class="n">pair_spikes</span><span class="o">.</span><span class="n">iloc</span><span class="p">[:,</span> <span class="nb">int</span><span class="p">(</span><span class="n">target_row</span><span class="p">)]</span>
 </code></pre></div>
 </details>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">neuro_py.process.peri_event</span><span class="w"> </span><span class="kn">import</span> <span class="n">crossCorr</span>
-
-<span class="n">lag_limit</span> <span class="o">=</span> <span class="mf">0.030</span>
+<div class="highlight"><pre><span></span><code><span class="n">lag_limit</span> <span class="o">=</span> <span class="mf">0.030</span>
 <span class="n">ccg_bin_width</span> <span class="o">=</span> <span class="mf">0.0004</span>
 <span class="n">sigma</span> <span class="o">=</span> <span class="mf">0.00030</span>
 <span class="n">kernel_rate</span> <span class="o">=</span> <span class="n">peth</span><span class="p">(</span>
@@ -4903,11 +5003,11 @@
     <span class="n">bin_width</span><span class="o">=</span><span class="mf">0.00005</span><span class="p">,</span> <span class="n">gaussian_sigma</span><span class="o">=</span><span class="n">sigma</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="n">matched_spikes</span> <span class="o">=</span> <span class="n">reference_spikes</span><span class="p">[</span><span class="n">kernel_rate</span><span class="o">.</span><span class="n">attrs</span><span class="p">[</span><span class="s2">"event_indices"</span><span class="p">]]</span>
-<span class="n">half_bins</span> <span class="o">=</span> <span class="nb">round</span><span class="p">(</span><span class="n">lag_limit</span> <span class="o">/</span> <span class="n">ccg_bin_width</span><span class="p">)</span>
-<span class="n">ccg_lags_ms</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="o">-</span><span class="n">half_bins</span><span class="p">,</span> <span class="n">half_bins</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">ccg_bin_width</span> <span class="o">*</span> <span class="mi">1000</span>
-<span class="n">ccg_rate</span> <span class="o">=</span> <span class="n">crossCorr</span><span class="p">(</span>
-    <span class="n">matched_spikes</span><span class="p">,</span> <span class="n">target_train</span><span class="o">.</span><span class="n">data</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">ccg_bin_width</span><span class="p">,</span> <span class="n">ccg_lags_ms</span><span class="o">.</span><span class="n">size</span>
+<span class="n">ccg</span> <span class="o">=</span> <span class="n">peth</span><span class="p">(</span>
+    <span class="n">target_train</span><span class="p">,</span> <span class="n">matched_spikes</span><span class="p">,</span> <span class="n">window</span><span class="o">=</span><span class="p">[</span><span class="o">-</span><span class="n">lag_limit</span><span class="p">,</span> <span class="n">lag_limit</span><span class="p">],</span> <span class="n">bin_width</span><span class="o">=</span><span class="n">ccg_bin_width</span>
 <span class="p">)</span>
+<span class="n">ccg_lags_ms</span> <span class="o">=</span> <span class="n">ccg</span><span class="o">.</span><span class="n">index</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">()</span> <span class="o">*</span> <span class="mi">1000</span>
+<span class="n">ccg_rate</span> <span class="o">=</span> <span class="n">ccg</span><span class="o">.</span><span class="n">iloc</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">()</span>
 </code></pre></div>
 <details class="note">
 <summary>Show plotting code</summary>
@@ -5006,7 +5106,7 @@
 <span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
 </code></pre></div>
 </details>
-<p><img alt="png" src="../peth_tutorial_files/peth_tutorial_13_0.png" /></p>
+<p><img alt="png" src="../peth_tutorial_files/peth_tutorial_15_0.png" /></p>
 <h3 id="resolve-timing-within-a-histogram-bin">Resolve timing within a histogram bin<a class="headerlink" href="#resolve-timing-within-a-histogram-bin" title="Permanent link">&para;</a></h3>
 <p>This example and the edge example below use synthetic spikes and run with only the notebook imports.</p>
 <p>Two units each fire once per trial, with nominal latencies of 92 ms and 108 ms. Independent jitter of up to 1.75 ms in either direction varies the spike times across trials. Both units still land in the 90–110 ms histogram bin on every trial, so their counts match. Compare a smoothed 20 ms histogram with exact-time Gaussian rates evaluated every 20 ms and every 1 ms. The Gaussian standard deviation is 20 ms throughout.</p>
@@ -5100,7 +5200,7 @@
 <span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
 </code></pre></div>
 </details>
-<p><img alt="png" src="../peth_tutorial_files/peth_tutorial_17_0.png" /></p>
+<p><img alt="png" src="../peth_tutorial_files/peth_tutorial_19_0.png" /></p>
 <p>Each tick in the raster is a spike, and each row is a trial. The blue spikes cluster near 92 ms and the orange spikes near 108 ms. The shaded 90–110 ms bin contains both spikes on every trial, so the two histograms have the same counts.</p>
 <p>Dotted lines mark the two nominal latencies. In the exact-time panel, the 20 ms markers peak at the same sampled lag, 100 ms. The thin curves evaluated every 1 ms show separate peaks near 92 ms and 108 ms.</p>
 <p>Fine binning followed by smoothing can approximate the exact-time curves and ran faster in <code>tools/benchmark_gaussian_peth.py</code>. The direct method lets you choose the Gaussian width and the output spacing with no intermediate bin width or grid alignment to set.</p>
@@ -5154,9 +5254,10 @@
 <span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
 </code></pre></div>
 </details>
-<p><img alt="png" src="../peth_tutorial_files/peth_tutorial_21_0.png" /></p>
+<p><img alt="png" src="../peth_tutorial_files/peth_tutorial_23_0.png" /></p>
 <h2 id="average-lfp-around-events">Average LFP around events<a class="headerlink" href="#average-lfp-around-events" title="Permanent link">&para;</a></h2>
 <p>Average three LFP channels across NREM ripple or delta-wave windows. Channels 261 and 282 show the CA1 ripple and sharp-wave signals. Channel 53 shows the PFC delta-wave signal. The output lag spacing follows the LFP sampling rate.</p>
+<p>Without explicit support, nelpy infers continuous support from stretches of sample timestamps. A dropped sample can split that support into two stretches. <code>peth</code> only interpolates between samples within the same support interval. If you intentionally want interpolation across brief sample dropouts, nelpy's <code>merge_sample_gap</code> option lets you merge those gaps when constructing the signal array. Keep actual recording breaks as separate intervals.</p>
 <details class="note">
 <summary>Show data preparation code</summary>
 <div class="highlight"><pre><span></span><code><span class="c1"># Restrict LFP analysis to NREM sleep epochs only</span>
@@ -5230,9 +5331,9 @@
     <span class="n">ax_</span><span class="o">.</span><span class="n">grid</span><span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.3</span><span class="p">)</span>
 </code></pre></div>
 </details>
-<p><img alt="png" src="../peth_tutorial_files/peth_tutorial_25_0.png" /></p>
+<p><img alt="png" src="../peth_tutorial_files/peth_tutorial_27_0.png" /></p>
 <h2 id="inspect-individual-event-responses">Inspect individual event responses<a class="headerlink" href="#inspect-individual-event-responses" title="Permanent link">&para;</a></h2>
-<p>Pass <code>average=False</code> to get one response per event. The return value contains the matrix with shape <code>(n_time_bins, n_signals, n_events)</code> and a separate lag vector. Averaging the time-by-unit matrix across the event axis recovers the mean PETH for these spike trains.</p>
+<p>Pass <code>average=False</code> to get one response per event. The return value contains the matrix with shape <code>(n_time_bins, n_signals, n_events)</code> and a separate lag vector. Use <code>np.nanmean</code> across the event axis to recover the mean PETH from the fully supported windows.</p>
 <p>Use event-wise output to compare conditions, sort responses by latency, or inspect unusually strong events. Large analyses can use a narrower lag window or fewer units to keep the matrix manageable.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Get event-wise PETH matrix for CA1 units during ripples</span>
 <span class="c1"># Returns (n_time_bins, n_units, n_events) instead of averaged DataFrame</span>
@@ -5248,6 +5349,8 @@
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  - Time bins: </span><span class="si">{</span><span class="n">peth_matrix_ca1</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  - CA1 units: </span><span class="si">{</span><span class="n">peth_matrix_ca1</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  - Ripple events: </span><span class="si">{</span><span class="n">peth_matrix_ca1</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="n">recorded_ripples</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">peth_matrix_ca1</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">,</span> <span class="p">:])</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  - Fully recorded windows: </span><span class="si">{</span><span class="n">recorded_ripples</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">Verify that averaging across events recovers the original PETH."</span><span class="p">)</span>
 <span class="n">manual_avg</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">nanmean</span><span class="p">(</span><span class="n">peth_matrix_ca1</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span>
@@ -5258,9 +5361,12 @@
   - Time bins: 201
   - CA1 units: 75
   - Ripple events: 3851
+  - Fully recorded windows: 3777
 
 Verify that averaging across events recovers the original PETH.
-  Mean absolute difference: 9.79e-17 Hz
+
+
+  Mean absolute difference: 1.33e-16 Hz
 </code></pre></div>
 <details class="note">
 <summary>Show plotting code</summary>
@@ -5284,7 +5390,7 @@ Verify that averaging across events recovers the original PETH.
 <span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
 </code></pre></div>
 </details>
-<p><img alt="png" src="../peth_tutorial_files/peth_tutorial_28_0.png" /></p>
+<p><img alt="png" src="../peth_tutorial_files/peth_tutorial_30_0.png" /></p>
 <h3 id="stratify-ripples-by-the-ca1-population-response">Stratify ripples by the CA1 population response<a class="headerlink" href="#stratify-ripples-by-the-ca1-population-response" title="Permanent link">&para;</a></h3>
 <p>Compute the mean CA1 firing rate across units and lags for each ripple. Compare PFC responses for ripples at or above the upper quartile and at or below the lower quartile of the CA1 rate.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Calculate population response strength for each ripple event</span>
@@ -5292,8 +5398,9 @@ Verify that averaging across events recovers the original PETH.
 <span class="n">ca1_response_per_event</span> <span class="o">=</span> <span class="n">peth_matrix_ca1</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
 
 <span class="c1"># Stratify ripples: top 25% strongest vs bottom 25% weakest CA1 responses</span>
-<span class="n">strong_threshold</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">percentile</span><span class="p">(</span><span class="n">ca1_response_per_event</span><span class="p">,</span> <span class="mi">75</span><span class="p">)</span>
-<span class="n">weak_threshold</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">percentile</span><span class="p">(</span><span class="n">ca1_response_per_event</span><span class="p">,</span> <span class="mi">25</span><span class="p">)</span>
+<span class="n">weak_threshold</span><span class="p">,</span> <span class="n">strong_threshold</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">percentile</span><span class="p">(</span>
+    <span class="n">ca1_response_per_event</span><span class="p">[</span><span class="n">recorded_ripples</span><span class="p">],</span> <span class="p">[</span><span class="mi">25</span><span class="p">,</span> <span class="mi">75</span><span class="p">]</span>
+<span class="p">)</span>
 
 <span class="n">strong_events</span> <span class="o">=</span> <span class="n">ca1_response_per_event</span> <span class="o">&gt;=</span> <span class="n">strong_threshold</span>
 <span class="n">weak_events</span> <span class="o">=</span> <span class="n">ca1_response_per_event</span> <span class="o">&lt;=</span> <span class="n">weak_threshold</span>
@@ -5322,10 +5429,12 @@ Verify that averaging across events recovers the original PETH.
     <span class="sa">f</span><span class="s2">"during strong CA1 ripples compared to weak ones."</span>
 <span class="p">)</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code>Strong ripples (top 25%): 963 events
-Weak ripples (bottom 25%): 965 events
+<div class="highlight"><pre><span></span><code>Strong ripples (top 25%): 956 events
+Weak ripples (bottom 25%): 952 events
 CA1 response - Strong: 2.4 Hz
 CA1 response - Weak: 1.2 Hz
+
+
 
 Insight: PFC neurons show 1.31x higher firing during strong CA1 ripples compared to weak ones.
 </code></pre></div>
@@ -5360,7 +5469,7 @@ Insight: PFC neurons show 1.31x higher firing during strong CA1 ripples compared
 
 <span class="c1"># Show distribution of CA1 response strength</span>
 <span class="n">axes</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">hist</span><span class="p">(</span>
-    <span class="n">ca1_response_per_event</span><span class="p">,</span> <span class="n">bins</span><span class="o">=</span><span class="mi">30</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.7</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"gray"</span><span class="p">,</span> <span class="n">edgecolor</span><span class="o">=</span><span class="s2">"black"</span>
+    <span class="n">ca1_response_per_event</span><span class="p">[</span><span class="n">recorded_ripples</span><span class="p">],</span> <span class="n">bins</span><span class="o">=</span><span class="mi">30</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.7</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"gray"</span><span class="p">,</span> <span class="n">edgecolor</span><span class="o">=</span><span class="s2">"black"</span>
 <span class="p">)</span>
 <span class="n">axes</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">axvline</span><span class="p">(</span><span class="n">strong_threshold</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"C0"</span><span class="p">,</span> <span class="n">ls</span><span class="o">=</span><span class="s2">"--"</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="sa">f</span><span class="s2">"Strong (top 25%)"</span><span class="p">)</span>
 <span class="n">axes</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">axvline</span><span class="p">(</span><span class="n">weak_threshold</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"C1"</span><span class="p">,</span> <span class="n">ls</span><span class="o">=</span><span class="s2">"--"</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="sa">f</span><span class="s2">"Weak (bottom 25%)"</span><span class="p">)</span>
@@ -5374,12 +5483,12 @@ Insight: PFC neurons show 1.31x higher firing during strong CA1 ripples compared
 <span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
 </code></pre></div>
 </details>
-<p><img alt="png" src="../peth_tutorial_files/peth_tutorial_31_0.png" /></p>
+<p><img alt="png" src="../peth_tutorial_files/peth_tutorial_33_0.png" /></p>
 <h3 id="sort-events-by-pfc-response-latency">Sort events by PFC response latency<a class="headerlink" href="#sort-events-by-pfc-response-latency" title="Permanent link">&para;</a></h3>
 <p>Find the lag of the peak population rate for each ripple, then order the heatmap by that lag. Negative lags are before the ripple peak and positive lags are after it.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># For each ripple event, find the time of peak PFC population response</span>
 <span class="c1"># Average across all PFC units to get population response per event</span>
-<span class="n">pfc_population_response</span> <span class="o">=</span> <span class="n">peth_matrix_pfc</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>  <span class="c1"># Shape: (n_time_bins, n_events)</span>
+<span class="n">pfc_population_response</span> <span class="o">=</span> <span class="n">peth_matrix_pfc</span><span class="p">[:,</span> <span class="p">:,</span> <span class="n">recorded_ripples</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
 
 <span class="c1"># Find time bin of peak response for each event</span>
 <span class="n">peak_time_idx</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">argmax</span><span class="p">(</span><span class="n">pfc_population_response</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
@@ -5394,7 +5503,7 @@ Insight: PFC neurons show 1.31x higher firing during strong CA1 ripples compared
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Mean latency: </span><span class="si">{</span><span class="n">peak_times</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2"> s, Median: </span><span class="si">{</span><span class="n">np</span><span class="o">.</span><span class="n">median</span><span class="p">(</span><span class="n">peak_times</span><span class="p">)</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2"> s"</span><span class="p">)</span>
 </code></pre></div>
 <div class="highlight"><pre><span></span><code>PFC response latency range: [-1.000, 1.000] seconds
-Mean latency: -0.145 s, Median: -0.180 s
+Mean latency: -0.149 s, Median: -0.190 s
 </code></pre></div>
 <details class="note">
 <summary>Show plotting code</summary>
@@ -5407,7 +5516,7 @@ Mean latency: -0.145 s, Median: -0.180 s
 <span class="n">im1</span> <span class="o">=</span> <span class="n">axes</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">imshow</span><span class="p">(</span>
     <span class="n">pfc_population_response</span><span class="o">.</span><span class="n">T</span><span class="p">,</span>  <span class="c1"># Events as rows</span>
     <span class="n">aspect</span><span class="o">=</span><span class="s2">"auto"</span><span class="p">,</span>
-    <span class="n">extent</span><span class="o">=</span><span class="p">[</span><span class="n">time_bins</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">time_bins</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="mi">0</span><span class="p">,</span> <span class="n">ripples</span><span class="o">.</span><span class="n">n_events</span><span class="p">[</span><span class="mi">0</span><span class="p">]],</span>
+    <span class="n">extent</span><span class="o">=</span><span class="p">[</span><span class="n">time_bins</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">time_bins</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="mi">0</span><span class="p">,</span> <span class="n">pfc_population_response</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]],</span>
     <span class="n">cmap</span><span class="o">=</span><span class="s2">"magma"</span><span class="p">,</span>
     <span class="n">interpolation</span><span class="o">=</span><span class="s2">"gaussian"</span><span class="p">,</span>
     <span class="n">origin</span><span class="o">=</span><span class="s2">"lower"</span><span class="p">,</span>
@@ -5424,7 +5533,7 @@ Mean latency: -0.145 s, Median: -0.180 s
 <span class="n">im2</span> <span class="o">=</span> <span class="n">axes</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">imshow</span><span class="p">(</span>
     <span class="n">pfc_population_response</span><span class="p">[:,</span> <span class="n">sort_order</span><span class="p">]</span><span class="o">.</span><span class="n">T</span><span class="p">,</span>  <span class="c1"># Sorted events</span>
     <span class="n">aspect</span><span class="o">=</span><span class="s2">"auto"</span><span class="p">,</span>
-    <span class="n">extent</span><span class="o">=</span><span class="p">[</span><span class="n">time_bins</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">time_bins</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="mi">0</span><span class="p">,</span> <span class="n">ripples</span><span class="o">.</span><span class="n">n_events</span><span class="p">[</span><span class="mi">0</span><span class="p">]],</span>
+    <span class="n">extent</span><span class="o">=</span><span class="p">[</span><span class="n">time_bins</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">time_bins</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="mi">0</span><span class="p">,</span> <span class="n">pfc_population_response</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]],</span>
     <span class="n">cmap</span><span class="o">=</span><span class="s2">"magma"</span><span class="p">,</span>
     <span class="n">interpolation</span><span class="o">=</span><span class="s2">"gaussian"</span><span class="p">,</span>
     <span class="n">origin</span><span class="o">=</span><span class="s2">"lower"</span><span class="p">,</span>
@@ -5442,35 +5551,35 @@ Mean latency: -0.145 s, Median: -0.180 s
 <span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
 </code></pre></div>
 </details>
-<p><img alt="png" src="../peth_tutorial_files/peth_tutorial_34_0.png" /></p>
+<p><img alt="png" src="../peth_tutorial_files/peth_tutorial_36_0.png" /></p>
 <h3 id="lfp-modulation-around-delta-waves-sorted-by-amplitude">LFP Modulation Around Delta Waves Sorted by Amplitude<a class="headerlink" href="#lfp-modulation-around-delta-waves-sorted-by-amplitude" title="Permanent link">&para;</a></h3>
-<p>This section examines how the local field potential (LFP) evolves around individual delta wave events during NREM sleep. For each detected delta wave, we extract the LFP in a symmetric time window centered on the delta peak and compute a peri-event time histogram (PETH) without averaging across events.</p>
-<p>Sort the heatmap rows by the amplitude stored in the delta-wave detections, from low to high. Each row shows the LFP around one delta peak.</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># load delta wave events with amplitudes for sorting</span>
-<span class="n">deltas_df</span> <span class="o">=</span> <span class="n">npy</span><span class="o">.</span><span class="n">io</span><span class="o">.</span><span class="n">load_events</span><span class="p">(</span><span class="n">basepath</span><span class="p">,</span> <span class="n">epoch_name</span><span class="o">=</span><span class="s2">"deltaWaves"</span><span class="p">,</span> <span class="n">load_pandas</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<span class="n">delta_amplitude</span> <span class="o">=</span> <span class="n">nel</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">(</span>
-    <span class="n">data</span><span class="o">=</span><span class="n">deltas_df</span><span class="o">.</span><span class="n">amplitude</span><span class="o">.</span><span class="n">values</span><span class="p">,</span> <span class="n">abscissa_vals</span><span class="o">=</span><span class="n">deltas_df</span><span class="o">.</span><span class="n">peaks</span><span class="o">.</span><span class="n">values</span>
+<p>Each heatmap row shows the LFP around one NREM delta peak. Extract eventwise responses and use the same mask to remove all-NaN responses and their amplitudes before sorting the remaining rows from low to high amplitude.</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Select peak times and amplitudes from the same detection rows.</span>
+<span class="n">in_nrem</span> <span class="o">=</span> <span class="n">npy</span><span class="o">.</span><span class="n">process</span><span class="o">.</span><span class="n">in_intervals</span><span class="p">(</span>
+    <span class="n">deltas_df</span><span class="o">.</span><span class="n">peaks</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">(),</span> <span class="n">sleep_states</span><span class="p">[</span><span class="s2">"NREMstate"</span><span class="p">]</span><span class="o">.</span><span class="n">data</span>
 <span class="p">)</span>
-<span class="n">delta_amplitude</span> <span class="o">=</span> <span class="n">delta_amplitude</span><span class="p">[</span><span class="n">sleep_states</span><span class="p">[</span><span class="s2">"NREMstate"</span><span class="p">]]</span>
+<span class="n">nrem_deltas</span> <span class="o">=</span> <span class="n">deltas_df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">in_nrem</span><span class="p">]</span>
+<span class="n">delta_amplitudes</span> <span class="o">=</span> <span class="n">nrem_deltas</span><span class="o">.</span><span class="n">amplitude</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">()</span>
 
-<span class="c1"># Compute PETH of LFP around delta wave events, sorted by delta amplitude</span>
-<span class="n">peth_lfp_delta</span><span class="p">,</span> <span class="n">time_bins</span> <span class="o">=</span> <span class="n">peth</span><span class="p">(</span>
+<span class="n">delta_lfp</span><span class="p">,</span> <span class="n">delta_lags</span> <span class="o">=</span> <span class="n">peth</span><span class="p">(</span>
     <span class="n">lfp_asa</span><span class="p">[:,</span> <span class="mi">2</span><span class="p">],</span>
-    <span class="n">deltas</span><span class="o">.</span><span class="n">data</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="p">:],</span>
-    <span class="n">bin_width</span><span class="o">=</span><span class="mi">1</span> <span class="o">/</span> <span class="mi">1250</span><span class="p">,</span>
+    <span class="n">nrem_deltas</span><span class="o">.</span><span class="n">peaks</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">(),</span>
     <span class="n">window</span><span class="o">=</span><span class="p">[</span><span class="o">-</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">],</span>
     <span class="n">average</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
 <span class="p">)</span>
-<span class="n">peth_lfp_delta</span> <span class="o">=</span> <span class="n">peth_lfp_delta</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">,</span> <span class="p">:]</span>
+<span class="n">delta_lfp</span> <span class="o">=</span> <span class="n">delta_lfp</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">,</span> <span class="p">:]</span>
+
+<span class="c1"># Keep each response paired with its amplitude as we filter and sort.</span>
+<span class="n">plottable_deltas</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">delta_lfp</span><span class="p">)</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">delta_amplitudes</span><span class="p">)</span>
+<span class="n">amplitude_order</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">argsort</span><span class="p">(</span><span class="n">delta_amplitudes</span><span class="p">[</span><span class="n">plottable_deltas</span><span class="p">],</span> <span class="n">kind</span><span class="o">=</span><span class="s2">"stable"</span><span class="p">)</span>
+<span class="n">sorted_delta_lfp</span> <span class="o">=</span> <span class="n">delta_lfp</span><span class="p">[:,</span> <span class="n">plottable_deltas</span><span class="p">][:,</span> <span class="n">amplitude_order</span><span class="p">]</span><span class="o">.</span><span class="n">T</span>
 </code></pre></div>
 <details class="note">
 <summary>Show plotting code</summary>
-<div class="highlight"><pre><span></span><code><span class="c1"># Sort delta wave events by their amplitude and plot the LFP heatmap sorted by delta amplitude</span>
-<span class="n">idx</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">argsort</span><span class="p">(</span><span class="n">delta_amplitude</span><span class="o">.</span><span class="n">data</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="p">:])</span>
-<span class="n">plt</span><span class="o">.</span><span class="n">imshow</span><span class="p">(</span>
-    <span class="n">peth_lfp_delta</span><span class="p">[:,</span> <span class="n">idx</span><span class="p">]</span><span class="o">.</span><span class="n">T</span><span class="p">,</span>
+<div class="highlight"><pre><span></span><code><span class="n">plt</span><span class="o">.</span><span class="n">imshow</span><span class="p">(</span>
+    <span class="n">sorted_delta_lfp</span><span class="p">,</span>
     <span class="n">aspect</span><span class="o">=</span><span class="s2">"auto"</span><span class="p">,</span>
-    <span class="n">extent</span><span class="o">=</span><span class="p">[</span><span class="n">time_bins</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">time_bins</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="mi">0</span><span class="p">,</span> <span class="n">peth_lfp_delta</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]],</span>
+    <span class="n">extent</span><span class="o">=</span><span class="p">[</span><span class="n">delta_lags</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">delta_lags</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="mi">0</span><span class="p">,</span> <span class="n">sorted_delta_lfp</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]],</span>
     <span class="n">cmap</span><span class="o">=</span><span class="s2">"magma"</span><span class="p">,</span>
     <span class="n">interpolation</span><span class="o">=</span><span class="s2">"gaussian"</span><span class="p">,</span>
     <span class="n">origin</span><span class="o">=</span><span class="s2">"lower"</span><span class="p">,</span>
@@ -5484,7 +5593,7 @@ Mean latency: -0.145 s, Median: -0.180 s
 <span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
 </code></pre></div>
 </details>
-<p><img alt="png" src="../peth_tutorial_files/peth_tutorial_37_0.png" /></p>
+<p><img alt="png" src="../peth_tutorial_files/peth_tutorial_39_0.png" /></p>
 <h3 id="example-joint-peri-event-time-histograms-jpst-controlling-for-confounds">Example: Joint Peri-Event Time Histograms (JPST) - Controlling for Confounds<a class="headerlink" href="#example-joint-peri-event-time-histograms-jpst-controlling-for-confounds" title="Permanent link">&para;</a></h3>
 <p>We use the Joint PETH to quantify interactions between <strong>PFC spikes</strong> and <strong>hippocampal ripples</strong> conditioned on <strong>delta waves</strong>.</p>
 <p>First, we compute event-wise peri-event time histograms (PETHs) for both signals relative to the same delta events:</p>
@@ -5535,13 +5644,18 @@ D(t_1,t_2) = J(t_1,t_2) - E(t_1,t_2)
     <span class="n">ripples</span><span class="o">.</span><span class="n">data</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="p">:],</span> <span class="n">deltas</span><span class="o">.</span><span class="n">data</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="p">:],</span> <span class="n">bin_width</span><span class="o">=</span><span class="mf">0.02</span><span class="p">,</span> <span class="n">window</span><span class="o">=</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="n">average</span><span class="o">=</span><span class="kc">False</span>
 <span class="p">)</span>
 
+<span class="n">recorded_deltas</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">peth_1</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">,</span> <span class="p">:])</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
 <span class="n">npy</span><span class="o">.</span><span class="n">plotting</span><span class="o">.</span><span class="n">figure_helpers</span><span class="o">.</span><span class="n">plot_joint_peth</span><span class="p">(</span>
-    <span class="n">peth_1</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">,</span> <span class="p">:]</span><span class="o">.</span><span class="n">T</span><span class="p">,</span> <span class="n">peth_2</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">,</span> <span class="p">:]</span><span class="o">.</span><span class="n">T</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">labels</span><span class="o">=</span><span class="n">labels</span><span class="p">,</span> <span class="n">smooth_std</span><span class="o">=</span><span class="mi">1</span>
+    <span class="n">peth_1</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">recorded_deltas</span><span class="p">]</span><span class="o">.</span><span class="n">T</span><span class="p">,</span>
+    <span class="n">peth_2</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">recorded_deltas</span><span class="p">]</span><span class="o">.</span><span class="n">T</span><span class="p">,</span>
+    <span class="n">ts</span><span class="p">,</span>
+    <span class="n">labels</span><span class="o">=</span><span class="n">labels</span><span class="p">,</span>
+    <span class="n">smooth_std</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
 <span class="p">)</span>
 
 <span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
 </code></pre></div>
-<p><img alt="png" src="../peth_tutorial_files/peth_tutorial_39_0.png" /></p>
+<p><img alt="png" src="../peth_tutorial_files/peth_tutorial_41_0.png" /></p>
 <h3 id="sort-ripple-responses-by-delay-to-the-nearest-delta-wave">Sort ripple responses by delay to the nearest delta wave<a class="headerlink" href="#sort-ripple-responses-by-delay-to-the-nearest-delta-wave" title="Permanent link">&para;</a></h3>
 <p>Find the nearest delta-wave peak for each ripple. Keep ripples with a delay between −1 and +1 s, and sort them by that delay. The upper panel shows the average z-scored PFC response. The heatmap averages neighboring responses in groups of up to 40 ripples. Each event is z-scored across its time bins before grouping.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># For each ripple, find the time to the nearest delta wave</span>
@@ -5569,8 +5683,11 @@ D(t_1,t_2) = J(t_1,t_2) - E(t_1,t_2)
     <span class="n">window</span><span class="o">=</span><span class="n">window</span><span class="p">,</span>
     <span class="n">average</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
 <span class="p">)</span>
-<span class="c1"># flatten empty axis</span>
+<span class="c1"># Keep complete responses and the corresponding delta delays.</span>
 <span class="n">X</span> <span class="o">=</span> <span class="n">X</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">,</span> <span class="p">:]</span>
+<span class="n">recorded_delays</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">X</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">X</span> <span class="o">=</span> <span class="n">X</span><span class="p">[:,</span> <span class="n">recorded_delays</span><span class="p">]</span>
+<span class="n">ripple_df</span> <span class="o">=</span> <span class="n">ripple_df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">recorded_delays</span><span class="p">]</span>
 <span class="c1"># Z-score each event across time. Constant traces have undefined z-scores.</span>
 <span class="n">event_std</span> <span class="o">=</span> <span class="n">X</span><span class="o">.</span><span class="n">std</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
 <span class="n">X</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">divide</span><span class="p">(</span>
@@ -5618,9 +5735,8 @@ D(t_1,t_2) = J(t_1,t_2) - E(t_1,t_2)
 <span class="n">a0</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="s2">"Mean PFC firing rate (Z)"</span><span class="p">)</span>
 <span class="n">a1</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="s2">"SWR events sorted by delta delay"</span><span class="p">)</span>
 </code></pre></div>
-<p>Text(0, 0.5, 'SWR events sorted by delta delay')</p>
 </details>
-<p><img alt="png" src="../peth_tutorial_files/peth_tutorial_42_1.png" /></p>
+<p><img alt="png" src="../peth_tutorial_files/peth_tutorial_44_0.png" /></p>
 <h3 id="choose-the-output-for-your-analysis">Choose the output for your analysis<a class="headerlink" href="#choose-the-output-for-your-analysis" title="Permanent link">&para;</a></h3>
 <p>Use <code>average=True</code> to summarize the typical response. Use <code>average=False</code> when you need to group events by condition, sort them by timing, or relate individual responses to another measurement.</p>
 
