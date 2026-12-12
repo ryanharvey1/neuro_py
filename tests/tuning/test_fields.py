@@ -83,6 +83,39 @@ def _legacy_compute_2d_place_fields(
     return receptive_fields
 
 
+def test_find_fields_masks_only_unvisited_bins_before_smoothing(monkeypatch):
+    rates = np.array([[[2.0, 12.0], [0.0, 3.0]], [[4.0, 15.0], [0.0, 5.0]]])
+    spatial_map = _make_spatial_map_stub(rates.copy())
+    spatial_map.tc._occupancy = np.array([[0.01, 0.0], [1.0, 2.0]])
+    inputs = []
+
+    def capture(rate, **kwargs):
+        inputs.append(rate.copy())
+        return np.zeros_like(rate, dtype=int)
+
+    monkeypatch.setattr(fields, "compute_2d_place_fields", capture)
+    spatial_map.find_fields(mask_unvisited=True)
+    np.testing.assert_array_equal(inputs, np.where(spatial_map.occupancy > 0, rates, 0))
+    np.testing.assert_array_equal(spatial_map.tc.ratemap, rates)
+    inputs.clear()
+    spatial_map.find_fields()
+    np.testing.assert_array_equal(inputs, rates)
+
+
+def test_find_fields_1d_excludes_interpolated_peak_on_request():
+    rates = np.array([[0.0, 0.0, 2.5, 8.0, 2.5, 0.0, 0.0]])
+    spatial_map = _make_spatial_map_stub(rates.copy())
+    spatial_map.dim = 1
+    spatial_map.place_field_min_size = 1
+    spatial_map.place_field_sigma = 0.1
+    spatial_map.tc._occupancy = np.array([1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0])
+    spatial_map.find_fields()
+    assert spatial_map.tc.n_fields[0] == 1
+    spatial_map.find_fields(mask_unvisited=True)
+    assert spatial_map.tc.n_fields[0] == 0
+    np.testing.assert_array_equal(spatial_map.tc.ratemap, rates)
+
+
 def test_compute_2d_place_fields_single_blob():
     ratemap = _gaussian_blob((40, 40), center=(20, 20), amplitude=8.0, sigma=4.0)
 

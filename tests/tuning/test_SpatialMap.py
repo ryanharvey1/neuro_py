@@ -966,7 +966,8 @@ def test_clamping_changes_behavior_not_raising():
     assert sm.max_gap >= (1.0 / pos.fs)
 
 
-def test_shuffle_detects_spatial_and_nonspatial_cells():
+@pytest.mark.parametrize("legacy", [True, False])
+def test_shuffle_detects_spatial_and_nonspatial_cells(legacy: bool) -> None:
     """Simulate one strongly spatial unit and one non-spatial (uniform) unit.
 
     Use shuffle_spatial_information to ensure the spatial unit is significant
@@ -980,7 +981,14 @@ def test_shuffle_detects_spatial_and_nonspatial_cells():
     fs_pos = 50.0
     n_samples = int(duration * fs_pos)
     timestamps = np.linspace(0, duration, n_samples)
-    x_pos = np.linspace(0, 200, n_samples)
+    if legacy:
+        # Retain the original single-pass regression with its original estimator.
+        x_pos = np.linspace(0, 200, n_samples)
+    else:
+        # On a single constant-speed pass, rolling positions simply relocates
+        # a field. Use unequal lap durations to break that symmetry.
+        turns = [0, 9, 24, 35, 54, 64, 77, 93, 100]
+        x_pos = np.interp(timestamps, turns, [0, 200, 0, 200, 0, 200, 0, 200, 0])
 
     # spatial unit: place field at 100 with gaussian tuning
     center = 100.0
@@ -1025,7 +1033,18 @@ def test_shuffle_detects_spatial_and_nonspatial_cells():
     st = nel.SpikeTrainArray([spikes_spatial, spikes_nonspatial], fs=1000.0)
     pos = nel.AnalogSignalArray(np.array([x_pos]), timestamps=timestamps, fs=fs_pos)
 
-    sm = SpatialMap(pos=pos, st=st, s_binsize=5.0, speed_thres=0)
+    if legacy:
+        sm = SpatialMap(
+            pos=pos,
+            st=st,
+            s_binsize=5.0,
+            speed_thres=0,
+            tuning_curve_sigma=3,
+            smooth_before_division=False,
+            min_duration=0.05,
+        )
+    else:
+        sm = SpatialMap(pos=pos, st=st, speed_thres=0)
     # reduce shuffles for test speed and avoid multiprocessing variability
     # increase shuffles for more stable p-value estimation in CI
     sm.n_shuff = 500

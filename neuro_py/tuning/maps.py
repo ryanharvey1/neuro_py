@@ -556,14 +556,15 @@ class SpatialMap(NDimensionalBinner):
         Min and max values for each dimension. Should be a list of [min, max] pairs,
         one for each dimension. If provided, takes precedence over x_minmax and y_minmax.
         Example: [[0, 100], [-50, 50], [0, 200]] for 3D data.
-    tuning_curve_sigma : Union[int, float, List[Union[int, float]], np.ndarray], optional
-        Sigma for the tuning curve. Can be a single value (used for all dimensions)
-        or an array/list with sigma values for each dimension. Default is 3.
+    tuning_curve_sigma : float, array_like or None, optional
+        Gaussian width in position units, either one value or one per axis.
+        None selects 5 for spike trains and 3 for continuous signals.
+        Use zero to disable smoothing.
     smooth_mode : str, optional
         Mode for smoothing curve (str) reflect, constant, nearest, mirror, wrap. Default is "reflect".
-    min_duration : float, optional
-        Minimum unsmoothed occupancy per bin, in seconds. Default is 0.05,
-        equivalent to two position samples at 40 Hz.
+    min_duration : float or None, optional
+        Minimum unsmoothed occupancy per bin in seconds. None selects zero
+        for spike trains and 0.05 for continuous signals.
     minbgrate : Union[int, float], optional
         Minimum firing rate for tuning curve; will set to this if lower. Default is 0.
     n_shuff : int, optional
@@ -582,10 +583,10 @@ class SpatialMap(NDimensionalBinner):
         Extra smoothing sigma to apply before field detection. Default is 2.
     max_gap : float, optional
         Maximum gap size (in seconds) to interpolate over. Default is 0.1.
-    smooth_before_division : bool, optional
-        If True, smooth spike counts and occupancy separately before dividing
-        to obtain firing rates. Continuous signals keep their usual smoothing.
-        Default is False, which smooths firing rates after division.
+    smooth_before_division : bool or None, optional
+        Spike trains default to smoothing counts and occupancy separately
+        before division. Set False to smooth firing rates after division.
+        Continuous signals always use smoothed bin means.
     interpolate_dwell : bool, optional
         For spike trains, estimate dwell time and place spikes along the same
         linear path between position samples in each running epoch. Default
@@ -604,6 +605,8 @@ class SpatialMap(NDimensionalBinner):
     occupancy_mask : np.ndarray
         Boolean array shaped like occupancy. True where unsmoothed dwell is
         positive and meets `min_duration`. Shared by all units.
+    smoothed_occupancy : np.ndarray
+        Dwell in seconds filtered with the configured spatial kernel.
     st_run : nelpy.SpikeTrain
         Spike train restricted to running epochs.
     bst_run : nelpy.binnedSpikeTrain
@@ -620,6 +623,12 @@ class SpatialMap(NDimensionalBinner):
 
     Notes
     -----
+    Spike maps can estimate rates in unvisited bins from nearby samples.
+    Inspect `occupancy_mask` for direct observations and `smoothed_occupancy`
+    for local support. A positive `min_duration` applies to raw dwell even
+    when smoothing before division. To reproduce the former spike defaults,
+    set ``tuning_curve_sigma=3, min_duration=0.05, smooth_before_division=False``.
+
     Smoothing rates can spread activity into unvisited bins. Smoothing
     counts and dwell separately gives more weight to well-sampled bins.
     In simulations with Gaussian place fields, this improved rate and peak
@@ -674,13 +683,13 @@ class SpatialMap(NDimensionalBinner):
         speed_thres: Union[int, float] = 4,
         s_binsize: Union[int, float, List[Union[int, float]], NDArray[Any]] = 3,
         tuning_curve_sigma: Union[
-            int, float, List[Union[int, float]], NDArray[Any]
-        ] = 3,
+            int, float, List[Union[int, float]], NDArray[Any], None
+        ] = None,
         x_minmax: Optional[List[Union[int, float]]] = None,
         y_minmax: Optional[List[Union[int, float]]] = None,
         dim_minmax: Optional[List[List[Union[int, float]]]] = None,
         smooth_mode: str = "reflect",
-        min_duration: float = _DEFAULT_MIN_DURATION_S,
+        min_duration: float | None = None,
         minbgrate: Union[int, float] = 0,
         n_shuff: int = 500,
         parallel_shuff: bool = True,
@@ -690,12 +699,22 @@ class SpatialMap(NDimensionalBinner):
         place_field_min_peak: Union[int, float] = 3,
         place_field_sigma: Union[int, float] = 2,
         max_gap: float = 0.1,
-        smooth_before_division: bool = False,
+        smooth_before_division: bool | None = None,
         interpolate_dwell: bool = False,
         mask_after_smoothing: bool = False,
     ) -> None:
         # Initialize the parent class
         super().__init__()
+
+        # The predictive defaults were evaluated on spike trains. Continuous
+        # maps retain their original smoothing width and dwell threshold.
+        is_spike_train = isinstance(st, nel.core._eventarray.SpikeTrainArray)
+        if tuning_curve_sigma is None:
+            tuning_curve_sigma = 5 if is_spike_train else 3
+        if min_duration is None:
+            min_duration = 0.0 if is_spike_train else _DEFAULT_MIN_DURATION_S
+        if smooth_before_division is None:
+            smooth_before_division = is_spike_train
 
         self.pos = pos
         self.st = st
@@ -907,8 +926,9 @@ class SpatialMap(NDimensionalBinner):
         else:
             raise ValueError("pos dims must be >= 1")
 
-        # find place fields. Currently only collects metrics from peak field
-        # self.find_fields()
+        # Nelpy metrics replace zeros in their occupancy array with epsilon.
+        # Preserve measured dwell so those bins stay unvisited at a zero cutoff.
+        self._raw_occupancy = self.tc._occupancy.copy()
 
     def map_1d(
         self,
@@ -1457,12 +1477,20 @@ class SpatialMap(NDimensionalBinner):
 
         return self.spatial_information_pvalues
 
-    def find_fields(self) -> None:
+    def find_fields(self, *, mask_unvisited: bool = False) -> None:
         """Find place fields in the spatial maps.
 
         This method detects place fields from the spatial maps and calculates
         their properties, including width, peak firing rate, and a mask for
         each detected field.
+
+        Parameters
+        ----------
+        mask_unvisited : bool, optional
+            If True, set rates in bins with no recorded dwell time to zero
+            before field detection. This leaves the stored rate map unchanged.
+            Detector smoothing can still extend a field into unvisited bins.
+            By default, use all estimated rates.
         """
         if self.dim not in (1, 2):
             raise ValueError("Field detection supports only 1D and 2D maps")
@@ -1472,6 +1500,7 @@ class SpatialMap(NDimensionalBinner):
         field_width = []
         peak_rate = []
         mask = []
+        visited = self.occupancy > 0 if mask_unvisited else None
         min_size = 0 if self.place_field_min_size is None else self.place_field_min_size
 
         if self.place_field_max_size is None and self.dim == 1:
@@ -1486,6 +1515,8 @@ class SpatialMap(NDimensionalBinner):
             # Use bin size for dimension 0 (x-axis)
             x_binsize = self.s_binsize_array[0]
             for ratemap_ in self.tc.ratemap:
+                if visited is not None:
+                    ratemap_ = np.where(visited, ratemap_, 0)
                 map_fields = fields.map_stats2(
                     ratemap_,
                     threshold=self.place_field_thres,
@@ -1509,6 +1540,8 @@ class SpatialMap(NDimensionalBinner):
             # Keep the existing size filters independent of width measurement.
             avg_binsize = np.mean(self.s_binsize_array[:2])
             for ratemap_ in self.tc.ratemap:
+                if visited is not None:
+                    ratemap_ = np.where(visited, ratemap_, 0)
                 peaks = fields.compute_2d_place_fields(
                     ratemap_,
                     min_firing_rate=self.place_field_min_peak,
@@ -1609,7 +1642,7 @@ class SpatialMap(NDimensionalBinner):
             firingRateMap["map"][i] = ratemap
 
         # store occupancy
-        firingRateMap["occupancy"] = self.tc.occupancy
+        firingRateMap["occupancy"] = self.occupancy
 
         # store bin edges
         firingRateMap["x_bins"] = self.tc.xbins.tolist()
@@ -1669,7 +1702,22 @@ class SpatialMap(NDimensionalBinner):
 
     @property
     def occupancy(self):
-        return self.tc._occupancy
+        return getattr(self, "_raw_occupancy", self.tc._occupancy)
+
+    @property
+    def smoothed_occupancy(self) -> NDArray[np.float64]:
+        """Return local sampling support in seconds using the configured kernel.
+
+        Returns
+        -------
+        np.ndarray
+            Gaussian-filtered occupancy with the same shape as raw occupancy.
+            For spike maps smoothed before division this is the rate denominator.
+        """
+        if not self.occupancy.size or not np.any(self.tuning_curve_sigma_array > 0):
+            return self.occupancy.copy()
+        sigma_bins = self.tuning_curve_sigma_array / self.s_binsize_array
+        return gaussian_filter(self.occupancy, sigma=sigma_bins, mode=self.smooth_mode)
 
     @property
     def occupancy_mask(self) -> NDArray[np.bool_]:
