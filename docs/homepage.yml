@@ -91,6 +91,11 @@ tutorials:
     title: WavPack Compression
     description: Archive Intan .dat streams losslessly and restore them when needed.
 
+  spatial_latent:
+    icon: material-chart-line
+    title: Population State and Spatial Maps
+    description: Test whether JumpLVM states improve held-out predictions of place cell firing.
+
   spatial_map:
     icon: material-map-marker-path
     title: Spatial Maps
