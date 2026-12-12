@@ -1477,12 +1477,20 @@ class SpatialMap(NDimensionalBinner):
 
         return self.spatial_information_pvalues
 
-    def find_fields(self) -> None:
+    def find_fields(self, *, mask_unvisited: bool = False) -> None:
         """Find place fields in the spatial maps.
 
         This method detects place fields from the spatial maps and calculates
         their properties, including width, peak firing rate, and a mask for
         each detected field.
+
+        Parameters
+        ----------
+        mask_unvisited : bool, optional
+            If True, set rates in bins with no recorded dwell time to zero
+            before field detection. This leaves the stored rate map unchanged.
+            Detector smoothing can still extend a field into unvisited bins.
+            By default, use all estimated rates.
         """
         if self.dim not in (1, 2):
             raise ValueError("Field detection supports only 1D and 2D maps")
@@ -1492,6 +1500,7 @@ class SpatialMap(NDimensionalBinner):
         field_width = []
         peak_rate = []
         mask = []
+        visited = self.occupancy > 0 if mask_unvisited else None
         min_size = 0 if self.place_field_min_size is None else self.place_field_min_size
 
         if self.place_field_max_size is None and self.dim == 1:
@@ -1506,6 +1515,8 @@ class SpatialMap(NDimensionalBinner):
             # Use bin size for dimension 0 (x-axis)
             x_binsize = self.s_binsize_array[0]
             for ratemap_ in self.tc.ratemap:
+                if visited is not None:
+                    ratemap_ = np.where(visited, ratemap_, 0)
                 map_fields = fields.map_stats2(
                     ratemap_,
                     threshold=self.place_field_thres,
@@ -1529,6 +1540,8 @@ class SpatialMap(NDimensionalBinner):
             # Keep the existing size filters independent of width measurement.
             avg_binsize = np.mean(self.s_binsize_array[:2])
             for ratemap_ in self.tc.ratemap:
+                if visited is not None:
+                    ratemap_ = np.where(visited, ratemap_, 0)
                 peaks = fields.compute_2d_place_fields(
                     ratemap_,
                     min_firing_rate=self.place_field_min_peak,
