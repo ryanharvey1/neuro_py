@@ -172,7 +172,8 @@ def _spike_counts_to_rates(
         sigma_bins = tuple(sigma / bin_widths)
         denominator = gaussian_filter(occupancy, sigma=sigma_bins, mode=mode)
         gaussian_filter(counts, sigma=(0, *sigma_bins), mode=mode, output=counts)
-        counts[:, denominator == 0] = 0
+    # In-place division leaves raw counts where the denominator is zero.
+    counts[:, denominator == 0] = 0
     np.divide(counts, denominator, where=denominator != 0, out=counts)
 
 
@@ -1046,7 +1047,9 @@ class SpatialMap(NDimensionalBinner):
 
         # divide by occupancy only for spike-train (counts -> rates).
         if isinstance(st_run, nel.core._eventarray.SpikeTrainArray):
-            np.divide(ratemap, occupancy, where=occupancy != 0, out=ratemap)
+            _spike_counts_to_rates(
+                ratemap, occupancy, [self.x_edges], None, self.smooth_mode
+            )
 
         # remove nans and infs
         bad_idx = np.isnan(ratemap) | np.isinf(ratemap)
@@ -1138,12 +1141,9 @@ class SpatialMap(NDimensionalBinner):
             occupancy = self.compute_occupancy_2d(pos_run)
             ratemap = self.compute_ratemap_2d(st_run, pos_run, occupancy)
 
-        # enforce minimum background occupancy
-        _mask_low_dwell(ratemap, occupancy, self.min_duration)
-
-        # enforce minimum background firing rate
-        # background firing rate of xx Hz
+        # Apply the floor first so it cannot restore insufficiently sampled bins.
         ratemap[ratemap < self.minbgrate] = self.minbgrate
+        _mask_low_dwell(ratemap, occupancy, self.min_duration)
 
         # Coordinate labels and physical smoothing widths must use the same
         # extent as the histograms, including bins extending past requested bounds.
@@ -1158,11 +1158,10 @@ class SpatialMap(NDimensionalBinner):
         )
         tc._occupancy = occupancy
 
-        if self.tuning_curve_sigma is not None and not smooth_spikes:
-            if self.tuning_curve_sigma > 0:
-                tc.smooth(
-                    sigma=self.tuning_curve_sigma, inplace=True, mode=self.smooth_mode
-                )
+        if not smooth_spikes and np.any(self.tuning_curve_sigma_array > 0):
+            tc.smooth(
+                sigma=self.tuning_curve_sigma_array, inplace=True, mode=self.smooth_mode
+            )
 
         return tc, st_run
 
@@ -1251,7 +1250,9 @@ class SpatialMap(NDimensionalBinner):
 
         # divide by occupancy only for spike-train (counts -> rates).
         if isinstance(st_run, nel.core._eventarray.SpikeTrainArray):
-            np.divide(ratemap, occupancy, where=occupancy != 0, out=ratemap)
+            _spike_counts_to_rates(
+                ratemap, occupancy, [self.x_edges, self.y_edges], None, self.smooth_mode
+            )
 
         bad_idx = np.isnan(ratemap) | np.isinf(ratemap)
         ratemap[bad_idx] = 0
