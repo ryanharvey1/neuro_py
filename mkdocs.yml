@@ -176,6 +176,7 @@ nav:
   - Attractor Landscape: tutorials/attractor_landscape.md
   - Batch Analysis: tutorials/batch_analysis.md
   - Bias Correlation: tutorials/bias_correlation.md
+  - Higher-Order Bias Correlation: tutorials/higher_order_bias_correlation.md
   - Decoding: tutorials/decoding.md
   - Explained Variance: tutorials/explained_variance.md
   - LFP Loader: tutorials/lfp_loader_tutorial.md

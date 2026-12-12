@@ -39,7 +39,9 @@ dependencies = [
     "pymatreader>=1.0.0",
     # Conditional dependency for Python < 3.11
     "tomli>=2.4.0; python_version < '3.11'",
-    "PyYAML>=6.0"
+    "PyYAML>=6.0",
+    # Imported at runtime for typing_extensions.override (added in 4.4.0)
+    "typing_extensions>=4.4.0"
 ]
 
 [project.optional-dependencies]

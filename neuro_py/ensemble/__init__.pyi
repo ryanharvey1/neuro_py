@@ -22,6 +22,8 @@ __all__ = [
     "proximity",
     "cosine_similarity",
     "PairwiseBias",
+    "HigherOrderBias",
+    "bias_tensor",
     "cosine_similarity_matrices",
     "skew_bias_matrix",
     "observed_and_shuffled_correlation",
@@ -62,12 +64,14 @@ from .dynamics import (
 from .explained_variance import ExplainedVariance, explained_variance
 from .geometry import proximity
 from .pairwise_bias_correlation import (
+    bias_tensor,
     cosine_similarity_matrices,
     observed_and_shuffled_correlation,
     shuffled_significance,
     skew_bias_matrix,
 )
 from .replay import (
+    HigherOrderBias,
     PairwiseBias,
     WeightedCorr,
     WeightedCorrCirc,

@@ -1,4 +1,4 @@
-from typing import Any, List, Tuple
+from typing import Any, List, Literal, Tuple
 
 import nelpy as nel
 import numba
@@ -144,6 +144,213 @@ def cosine_similarity_matrices(matrix1: NDArray[Any], matrix2: NDArray[Any]) -> 
 
     # Compute cosine similarity
     return cossim.item()
+
+
+@njit(cache=True)
+def _subsequence_counts(
+    neuron_ids: NDArray[np.int64], total_neurons: int, order: int
+) -> NDArray[np.float64]:
+    """
+    Count every length-``order`` subsequence of a symbol sequence.
+
+    Returns a flat, row-major array of size ``total_neurons**order`` whose
+    entry for the tuple ``(v_1, ..., v_k)`` is the number of index tuples
+    ``i_1 < ... < i_k`` with ``neuron_ids[i_m] == v_m``. Runs in
+    ``O(len(neuron_ids) * total_neurons**(order - 1))`` time by extending the
+    counts of every shorter prefix as each spike arrives.
+    """
+    n = total_neurons
+    sizes = np.empty(order + 1, dtype=np.int64)
+    offsets = np.empty(order + 1, dtype=np.int64)
+    size = 1
+    total = 0
+    for m in range(order + 1):
+        sizes[m] = size
+        offsets[m] = total
+        total += size
+        size *= n
+
+    # buf holds the prefix-count tables T_0, ..., T_order back to back, where
+    # T_m has n**m entries and T_0 is the single empty subsequence.
+    buf = np.zeros(total, dtype=np.float64)
+    buf[0] = 1.0
+    for x in neuron_ids:
+        # Longest prefixes first so this spike extends each subsequence once.
+        for m in range(order, 0, -1):
+            prev = offsets[m - 1]
+            cur = offsets[m] + x
+            for p in range(sizes[m - 1]):
+                buf[cur + p * n] += buf[prev + p]
+    return buf[offsets[order] :]
+
+
+@njit(cache=True)
+def _normalize_subsequence_counts(
+    counts: NDArray[np.float64],
+    spike_counts: NDArray[np.float64],
+    total_neurons: int,
+    order: int,
+    skew: bool,
+    fillneutral: float,
+) -> None:
+    """
+    Turn flat subsequence counts into probability or skew biases in place.
+
+    Tuples with a repeated neuron, or with a neuron that never spikes, are
+    set to ``fillneutral``.
+    """
+    n = total_neurons
+    n_orderings = 1.0
+    for m in range(2, order + 1):
+        n_orderings *= m
+
+    digits = np.empty(order, dtype=np.int64)
+    for idx in range(counts.size):
+        rem = idx
+        for m in range(order - 1, -1, -1):
+            digits[m] = rem % n
+            rem //= n
+
+        denom = 1.0
+        valid = True
+        for m in range(order):
+            d = digits[m]
+            if spike_counts[d] == 0:
+                valid = False
+                break
+            for q in range(m):
+                if digits[q] == d:
+                    valid = False
+                    break
+            if not valid:
+                break
+            denom *= spike_counts[d]
+
+        if valid:
+            prob = counts[idx] / denom
+            counts[idx] = n_orderings * prob - 1.0 if skew else prob
+        else:
+            counts[idx] = fillneutral
+
+
+def bias_tensor(
+    spike_times: NDArray[Any],
+    neuron_ids: NDArray[Any],
+    total_neurons: int,
+    order: int = 3,
+    kind: Literal["skew", "probability", "count"] = "skew",
+    fillneutral: float = np.nan,
+) -> NDArray[np.float64]:
+    r"""
+    Compute the order-k bias tensor of a spike sequence.
+
+    Generalizes :func:`skew_bias_matrix` from pairs of neurons to ordered
+    k-tuples of neurons, following the higher-order biases of [1]_ (Sec. 2.4).
+
+    Parameters
+    ----------
+    spike_times : numpy.ndarray
+        Spike times of the sequence, shape ``(n_spikes,)``. Need not be
+        sorted; spikes are ordered by time, and simultaneous spikes are
+        ordered by neuron id (as in :func:`skew_bias_matrix`).
+    neuron_ids : numpy.ndarray
+        Neuron identifier of each spike, shape ``(n_spikes,)``. Values must
+        be integers in ``[0, total_neurons)``.
+    total_neurons : int
+        Total number of neurons, N.
+    order : int, optional
+        Number of neurons per bias, k (k >= 1). Default is 3.
+    kind : {"skew", "probability", "count"}, optional
+        Which bias to return. Default is ``"skew"``.
+
+        - ``"count"``: the order-k bias count :math:`c_v`, the number of
+          (not necessarily contiguous) subsequences equal to ``v``. Defined for
+          every tuple, including tuples with repeated neurons.
+        - ``"probability"``: the order-k probability bias
+          :math:`b_v = c_v / (c_{v_1} \cdots c_{v_k})`.
+        - ``"skew"``: the order-k skew bias :math:`\beta_v = k!\, b_v - 1`.
+    fillneutral : float, optional
+        Value for tuples with a repeated neuron or a silent neuron when
+        ``kind`` is ``"probability"`` or ``"skew"``. Default is ``np.nan``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Tensor of shape ``(total_neurons,) * order`` indexed by the ordered
+        tuple of neurons ``(v_1, ..., v_k)``.
+
+    Notes
+    -----
+    For a tuple :math:`v = (v_1, \dots, v_k)` of distinct neurons, the
+    probability bias :math:`b_v` is the fraction of k-tuples of spikes (one
+    spike from each neuron in ``v``) that occur in the order ``v``. For each
+    set of k neurons the :math:`k!` probabilities over its orderings sum to 1.
+
+    The thesis defines no higher-order skew bias. The skew bias returned here,
+    \[
+    \beta_v = k!\, b_v - 1,
+    \]
+    measures the deviation from chance (:math:`b_v = 1/k!`) in units of
+    chance. It is 0 when the neurons fire in random order, sums to 0 over the
+    :math:`k!` orderings of each neuron set, and for ``order=2`` equals the
+    pairwise skew bias :math:`2 b_{ij} - 1` of :func:`skew_bias_matrix`
+    exactly. Values lie in :math:`[-1, k! - 1]`.
+
+    Time and memory scale as :math:`O(N^k)`, so keep ``order`` small (3 or 4)
+    unless N is small.
+
+    References
+    ----------
+    .. [1] Roth, Z. (2016). Analysis of neuronal sequences using pairwise
+        biases. arXiv, 17-21. https://arxiv.org/abs/1603.02916
+
+    Examples
+    --------
+    The sequences 123321 and 321123 have the same pairwise biases but
+    different order-3 biases (Examples 2.21 and 2.23 of [1]_):
+
+    >>> s1 = np.array([0, 1, 2, 2, 1, 0])
+    >>> s2 = np.array([2, 1, 0, 0, 1, 2])
+    >>> t = np.arange(6)
+    >>> np.array_equal(
+    ...     bias_tensor(t, s1, 3, order=2, kind="count"),
+    ...     bias_tensor(t, s2, 3, order=2, kind="count"),
+    ... )
+    True
+    >>> bias_tensor(t, s1, 3, kind="count")[1, 2, 0]
+    2.0
+    >>> bias_tensor(t, s2, 3, kind="count")[1, 2, 0]
+    0.0
+    """
+    if isinstance(order, bool) or int(order) != order or order < 1:
+        raise ValueError(f"order must be a positive integer, got {order!r}")
+    if kind not in ("skew", "probability", "count"):
+        raise ValueError(f"kind must be 'skew', 'probability' or 'count', got {kind!r}")
+    order = int(order)
+    total_neurons = int(total_neurons)
+
+    spike_times = np.asarray(spike_times, dtype=np.float64)
+    ids = np.asarray(neuron_ids).astype(np.int64)
+    if spike_times.ndim != 1 or spike_times.shape != ids.shape:
+        raise ValueError(
+            "spike_times and neuron_ids must be 1D arrays of the same length"
+        )
+    if ids.size and (ids.min() < 0 or ids.max() >= total_neurons):
+        raise ValueError("neuron_ids must lie in [0, total_neurons)")
+
+    ids = ids[np.lexsort((ids, spike_times))]
+    counts = _subsequence_counts(ids, total_neurons, order)
+    if kind != "count":
+        spike_counts = np.bincount(ids, minlength=total_neurons).astype(np.float64)
+        _normalize_subsequence_counts(
+            counts,
+            spike_counts,
+            total_neurons,
+            order,
+            kind == "skew",
+            float(fillneutral),
+        )
+    return counts.reshape((total_neurons,) * order)
 
 
 def observed_and_shuffled_correlation(
