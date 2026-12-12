@@ -260,17 +260,20 @@ def test_spatial_map_find_fields_2d_empty_outputs():
     assert np.isnan(spatial_map.tc.field_width[0])
 
 
+@pytest.mark.parametrize("bin_sizes", [(1, 1), (2, 10), (10, 2)])
 def test_spatial_map_find_fields_2d_uses_primary_field_boundary(
     monkeypatch: pytest.MonkeyPatch,
+    bin_sizes: tuple[int, int],
 ):
     ratemap = np.zeros((30, 30), dtype=float)
-    ratemap[3:9, 3:9] = 5.0
+    ratemap[3:9, 3:12] = 5.0
     ratemap[12:28, 16:28] = 2.0
     peaks = np.zeros((30, 30), dtype=int)
-    peaks[3:9, 3:9] = 1
+    peaks[3:9, 3:12] = 1
     peaks[12:28, 16:28] = 2
 
     spatial_map = _make_spatial_map_stub(np.array([ratemap]))
+    spatial_map.s_binsize_array = np.array(bin_sizes)
 
     monkeypatch.setattr(
         fields, "compute_2d_place_fields", lambda *args, **kwargs: peaks
@@ -284,9 +287,8 @@ def test_spatial_map_find_fields_2d_uses_primary_field_boundary(
         fully_connected="low",
         positive_orientation="low",
     )
-    expected_width = np.max(
-        pdist(max(expected_contours, key=lambda contour: contour.shape[0]), "euclidean")
-    )
+    contour = max(expected_contours, key=lambda contour: contour.shape[0])
+    expected_width = np.max(pdist(contour * bin_sizes, "euclidean"))
 
     assert spatial_map.tc.field_peak_rate.tolist() == [5.0]
     assert spatial_map.tc.n_fields.tolist() == [2]

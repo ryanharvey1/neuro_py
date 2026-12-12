@@ -53,13 +53,38 @@ def test_short_recordings_score_only_generated_shuffles(monkeypatch, dim, parall
     )
     result = spatial.shuffle_spatial_information()
 
-    assert scored_counts == [(40, 2)]
+    assert scored_counts == [(39, 2)]
     assert result.shape == (2,)
-    assert np.all((result >= 1 / 41) & (result <= 1))
+    assert np.all((result >= 1 / 40) & (result <= 1))
     assert spatial.n_shuff == 500
     np.testing.assert_array_equal(spatial.ratemap, original_map)
     for actual, expected in zip(spatial.st.data, original_spikes):
         np.testing.assert_array_equal(actual, expected)
+
+
+def test_short_recording_uses_each_nonzero_rotation_once(monkeypatch):
+    spatial = make_short_map(1)
+    original = spatial.pos[spatial.run_epochs].data[0]
+    rotations = []
+    map_1d = spatial.map_1d
+
+    def record_rotation(pos):
+        rotations.append(tuple(pos.data[0]))
+        return map_1d(pos)
+
+    monkeypatch.setattr(spatial, "map_1d", record_rotation)
+    spatial.shuffle_spatial_information()
+    assert len(rotations) == len(original) - 1
+    assert set(rotations) == {
+        tuple(np.roll(original, shift)) for shift in range(1, len(original))
+    }
+
+
+def test_single_running_position_cannot_be_shuffled():
+    spatial = make_short_map(1)
+    spatial.run_epochs = nel.EpochArray([[0, 0.05]])
+    with pytest.raises(ValueError, match="at least two running position samples"):
+        spatial.shuffle_spatial_information()
 
 
 def test_serial_and_parallel_shuffling_agree_for_same_draws(monkeypatch):
