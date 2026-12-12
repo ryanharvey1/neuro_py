@@ -350,6 +350,10 @@ def joint_peth(
 
     Notes
     -----
+    Rows must refer to the same events in the same order. If a row contains a
+    nonfinite value in either input, that event is excluded from both inputs.
+    Both histograms are normalized by the number of retained event pairs.
+
     Note: sometimes the difference between "joint" and "expected" may be dominated due to
     brain state effects (e.g. if both ripples are spindles are more common around delta
     waves taking place in early SWS and have decreased rates around delta waves in late
@@ -367,6 +371,18 @@ def joint_peth(
     # make inputs np.ndarrays
     peth_1 = np.array(peth_1)
     peth_2 = np.array(peth_2)
+    if peth_1.ndim != 2 or peth_2.ndim != 2:
+        raise ValueError("PETH inputs must have shape (n_events, n_time)")
+    if peth_1.shape[0] != peth_2.shape[0]:
+        raise ValueError("PETH inputs must have the same number of events")
+
+    valid = np.isfinite(peth_1).all(axis=1) & np.isfinite(peth_2).all(axis=1)
+    n_events = int(np.count_nonzero(valid))
+    if n_events == 0:
+        raise ValueError("joint_peth requires at least one finite event pair")
+    if n_events != peth_1.shape[0]:
+        peth_1 = peth_1[valid]
+        peth_2 = peth_2[valid]
 
     # calculate the joint histogram
     joint = peth_1.T @ peth_2
@@ -383,8 +399,8 @@ def joint_peth(
     expected = gaussian_filter(expected, smooth_std)
 
     # normalize the joint and expected histograms
-    joint = joint / peth_1.shape[0]
-    expected = expected / peth_1.shape[0]
+    joint = joint / n_events
+    expected = expected / n_events
 
     # square root the joint and expected histograms so result is Hz
     joint = np.sqrt(joint)
@@ -1128,8 +1144,10 @@ def _extract_regular_events(
     return_average: bool = False,
     dtype: np.dtype[Any] = np.dtype(float),
     clock_tolerance: float = 0.0,
-) -> NDArray[Any]:
-    """Extract bounded event batches, streaming sums/counts for average-only calls."""
+    event_epochs: NDArray[np.intp] | None = None,
+    sample_bounds: NDArray[np.intp] | None = None,
+) -> tuple[NDArray[Any], NDArray[np.intp]]:
+    """Extract bounded event batches and return the indices of extracted events."""
     n_lags, n_channels = len(lag_samples), signal.shape[1]
     accumulator_dtype = np.result_type(dtype, float)
     accumulator_shape = (n_lags, n_channels) if return_average else (0, 0)
@@ -1142,8 +1160,6 @@ def _extract_regular_events(
         result = np.full(
             (len(event_samples), n_lags, n_channels), np.nan, dtype=dtype
         ).transpose(1, 2, 0)
-    if n_channels == 0 or len(event_samples) == 0:
-        return result
     targets = event_samples + lag_samples[0]
     # Preserve the original nearest-event-sample convention, including ties.
     # Window alignment depends on its requested start, not half its length.
@@ -1151,13 +1167,22 @@ def _extract_regular_events(
     tolerance = np.maximum(
         clock_tolerance, 8 * np.finfo(float).eps * np.maximum(1.0, np.abs(targets))
     )
-    valid = np.flatnonzero(
+    keep = (
         np.isfinite(starts)
         & (targets >= -tolerance)
         & (targets + n_lags - 1 <= signal.shape[0] - 1 + tolerance)
         & (starts >= 0)
         & (starts + n_lags - 1 <= signal.shape[0] - 1)
     )
+    if event_epochs is not None and sample_bounds is not None:
+        # Rounding the event and lag separately can shift a boundary by a
+        # sample. Check the actual indices before reading the signal.
+        bounds = sample_bounds[event_epochs]
+        keep &= (event_epochs >= 0) & (starts >= bounds[:, 0])
+        keep &= starts + n_lags - 1 <= bounds[:, 1]
+    valid = np.flatnonzero(keep)
+    if n_channels == 0 or valid.size == 0:
+        return result, valid
     base = starts[valid].astype(np.intp)
     offsets = np.arange(n_lags)
     batch_size = max(1, _EVENT_MAX_CHUNK_VALUES // max(1, n_lags * n_channels))
@@ -1172,7 +1197,7 @@ def _extract_regular_events(
             result[:, :, valid[first:last]] = values.transpose(1, 2, 0)
     if return_average:
         np.divide(total, counts, out=result, where=counts > 0)
-    return result
+    return result, valid
 
 
 def _support_intervals(support: EpochArray) -> NDArray[np.float64]:
@@ -1186,38 +1211,49 @@ def _support_intervals(support: EpochArray) -> NDArray[np.float64]:
 
 
 def _window_epochs(
-    events: NDArray[Any], start: float, stop: float, intervals: NDArray[np.float64]
+    events: NDArray[Any],
+    start: float,
+    stop: float,
+    intervals: NDArray[np.float64],
+    tolerance: float = 0.0,
 ) -> NDArray[np.intp]:
     """Find the single interval covering each window, or return -1 for a gap."""
     if len(intervals) == 0:
         return np.full(events.shape, -1, dtype=np.intp)
-    left = events + start
-    right = events + stop
+    finite = np.isfinite(events)
+    times = np.where(finite, events, 0)
+    # Allow arithmetic roundoff in the translated bounds as well as any
+    # uncertainty from constructing a continuous lag grid.
+    slack = tolerance + np.finfo(float).eps * (
+        np.abs(times) + max(abs(start), abs(stop))
+    )
+    left = times + start + slack
+    right = times + stop - slack
     if len(intervals) == 1:
         first, last = intervals[0]
-        eligible = np.isfinite(events) & (left >= first) & (right <= last)
+        eligible = finite & (left >= first) & (right <= last)
         return np.where(eligible, 0, -1)
 
     epochs = np.searchsorted(intervals[:, 0], left, side="right") - 1
-    eligible = np.isfinite(events) & (epochs >= 0) & (right <= intervals[epochs, 1])
+    eligible = finite & (epochs >= 0) & (right <= intervals[epochs, 1])
     return np.where(eligible, epochs, -1)
 
 
 def _sampled_support(
     timestamps: NDArray[np.float64], support: EpochArray
-) -> NDArray[np.float64] | None:
-    """Return observed sample bounds per epoch, or None for the usual single span."""
+) -> NDArray[np.intp] | None:
+    """Return inclusive observed sample indices per epoch, or None for a full span."""
     intervals = _support_intervals(support)
     if (
         len(intervals) == 1
         and intervals[0, 0] <= timestamps[0]
-        and timestamps[-1] < intervals[0, 1]
+        and timestamps[-1] <= intervals[0, 1]
     ):
         return None
     left = np.searchsorted(timestamps, intervals[:, 0], side="left")
-    stop = np.searchsorted(timestamps, intervals[:, 1], side="left")
+    stop = np.searchsorted(timestamps, intervals[:, 1], side="right")
     present = left < stop
-    return np.column_stack((timestamps[left[present]], timestamps[stop[present] - 1]))
+    return np.column_stack((left[present], stop[present] - 1))
 
 
 def event_triggered_average(
@@ -1344,7 +1380,8 @@ def _event_triggered_average(
             else float(1 / stats.mode(intervals, keepdims=True)[0][0])
         )
     time_lags = _event_time_lags(window, sampling_rate, rate_tolerance)
-    tolerance = 8 * np.finfo(float).eps * max(1.0, np.max(np.abs(timestamps)))
+    clock_size = max(abs(timestamps[0]), abs(timestamps[-1]))
+    tolerance = 8 * np.finfo(float).eps * max(1.0, clock_size)
     valid_mask = (
         np.isfinite(events)
         & (events + time_lags[0] >= timestamps[0] - tolerance)
@@ -1355,15 +1392,25 @@ def _event_triggered_average(
     if recording_support is not None:
         sample_bounds = _sampled_support(timestamps, recording_support)
     if sample_bounds is not None:
+        start_lag, final_lag = float(time_lags[0]), float(time_lags[-1])
+        clock_step = max(
+            float(np.spacing(clock_size)), timestamp_precision * clock_size
+        )
+        lag_slack = clock_step * sampling_rate * max(abs(start_lag), abs(final_lag))
+        edge_tolerance = min(0.25 / sampling_rate, tolerance + lag_slack)
         event_epochs = _window_epochs(
-            events, float(time_lags[0]), float(time_lags[-1]), sample_bounds
+            events, start_lag, final_lag, timestamps[sample_bounds], edge_tolerance
         )
         valid_mask = event_epochs >= 0
-        # The gap can be smaller than the tolerance for a regular grid.
-        # Restrict interpolation to samples from the event's own epoch.
-        irregular_sampling = True
     if not np.any(valid_mask):
-        warnings.warn("No events found within the valid signal range")
+        if recording_support is not None and events.size:
+            warnings.warn(
+                f"No events found within recording support. Excluded {events.size} "
+                f"of {events.size} PETH events with nonfinite times or incomplete windows.",
+                stacklevel=3,
+            )
+        else:
+            warnings.warn("No events found within the valid signal range")
         if not return_average:
             return np.full(
                 (len(time_lags), signal.shape[1], len(events)), np.nan
@@ -1373,11 +1420,14 @@ def _event_triggered_average(
             0.0 if recording_support is None else np.nan,
         )
         if return_pandas:
-            return pd.DataFrame(result, index=time_lags)
+            frame = pd.DataFrame(result, index=time_lags)
+            if recording_support is not None:
+                frame.attrs["event_indices"] = []
+            return frame
         return result, time_lags
 
     if regular and not irregular_sampling:
-        result_matrix = _extract_regular_events(
+        result_matrix, event_indices = _extract_regular_events(
             signal,
             (events - timestamps[0]) * sampling_rate,
             time_lags * sampling_rate,
@@ -1386,30 +1436,39 @@ def _event_triggered_average(
             # timestamps. The rounded array indices still must be in range.
             clock_tolerance=min(
                 0.25,
-                timestamp_precision
-                * max(abs(timestamps[0]), abs(timestamps[-1]))
-                * sampling_rate,
+                timestamp_precision * clock_size * sampling_rate,
             ),
+            event_epochs=event_epochs,
+            sample_bounds=sample_bounds,
         )
     else:
         result_matrix = np.full((len(time_lags), signal.shape[1], len(events)), np.nan)
-        for event_i in np.flatnonzero(valid_mask):
+        event_indices = np.flatnonzero(valid_mask)
+        for event_i in event_indices:
             if event_epochs is None or sample_bounds is None:
-                first, last = timestamps[0], timestamps[-1]
+                first, last = 0, len(timestamps) - 1
             else:
                 first, last = sample_bounds[event_epochs[event_i]]
-            targets = np.clip(events[event_i] + time_lags, first, last)
+            targets = np.clip(
+                events[event_i] + time_lags, timestamps[first], timestamps[last]
+            )
             start = max(
-                0, int(np.searchsorted(timestamps, targets[0], side="right")) - 1
+                first, int(np.searchsorted(timestamps, targets[0], side="right")) - 1
             )
             stop = min(
-                len(timestamps),
+                last + 1,
                 int(np.searchsorted(timestamps, targets[-1], side="left")) + 1,
             )
             for channel in range(signal.shape[1]):
                 result_matrix[:, channel, event_i] = np.interp(
                     targets, timestamps[start:stop], signal[start:stop, channel]
                 )
+    if recording_support is not None and event_indices.size < events.size:
+        warnings.warn(
+            f"Excluded {events.size - event_indices.size} of {events.size} PETH events "
+            "with nonfinite times or incomplete recording windows.",
+            stacklevel=3,
+        )
     if not return_average:
         return result_matrix, time_lags
     result_avg = (
@@ -1418,9 +1477,12 @@ def _event_triggered_average(
         else bn.nanmean(result_matrix, axis=2)
     )
     if return_pandas:
-        return pd.DataFrame(
+        frame = pd.DataFrame(
             result_avg, index=time_lags, columns=np.arange(signal.shape[1])
         )
+        if recording_support is not None:
+            frame.attrs["event_indices"] = event_indices.tolist()
+        return frame
     return result_avg, time_lags
 
 
@@ -1492,7 +1554,7 @@ def event_triggered_average_fast(
     time_lags = _event_time_lags(window, sampling_rate)
     # Floating storage is essential: invalid events must remain missing even
     # when the source recording uses an integer dtype.
-    samples = _extract_regular_events(
+    samples, _ = _extract_regular_events(
         signal.T,
         events * sampling_rate,
         time_lags * sampling_rate,
@@ -1831,7 +1893,7 @@ def peth(
             DataFrame with time bins as index and each series/signal as columns.
             Values are rates (Hz) for point process data or averaged
             signal values for continuous data.
-            In Gaussian mode, ``result.attrs["event_indices"]`` gives the
+            For nelpy inputs and Gaussian mode, ``result.attrs["event_indices"]`` gives the
             zero-based positions of the events used in the average, in input
             order. This includes fully recorded silent events and excludes
             nonfinite events and events without full recording support.
@@ -1840,10 +1902,10 @@ def peth(
             - peth_matrix: 3D array with shape (n_time_bins, n_signals, n_events)
             - time_bins: 1D array of time bin centers
 
-            In Gaussian mode, the matrix contains rates in Hz. The event axis
-            follows the input order. Nonfinite events and events without full
-            recording support have NaN slices. Fully recorded silent events
-            have zero rates.
+            Point-process matrices contain rates in Hz. The event axis follows
+            the input order. For nelpy inputs and Gaussian mode, nonfinite
+            events and events without full recording support have NaN slices.
+            Fully recorded silent spike windows have zero rates.
 
     Examples
     --------
@@ -1930,6 +1992,10 @@ def peth(
       to NREM, a window with bin centers at -1 to +1 s and 10 ms bins requires
       recording support from -1.005 to +1.005 s relative to the event. Selecting
       NREM event times alone uses the spike train's original recording support.
+      Histogram and continuous PETHs warn when events are excluded. Nelpy can
+      infer support from the first and last spike, or split continuous support
+      at dropped samples. Supply the actual recording intervals when creating
+      the nelpy object if that inference does not describe the recording.
     - Handles both regular and irregularly sampled continuous data
     - Continuous PETHs normally use the median timestamp interval. When
         timestamp precision obscures the sample grid, the elapsed span of a
@@ -2051,9 +2117,8 @@ def peth(
 
         window, sampling_rate, interpolate = _continuous_peth_grid(window, timestamps)
 
-        # Compute event-triggered average
-        result, time_lags = cast(
-            Tuple[NDArray[Any], NDArray[Any]],
+        return cast(
+            pd.DataFrame | tuple[NDArray[Any], NDArray[Any]],
             _event_triggered_average(
                 timestamps,
                 signal,
@@ -2061,17 +2126,11 @@ def peth(
                 sampling_rate=sampling_rate,
                 window=window,
                 return_average=average,
-                return_pandas=False,
+                return_pandas=average,
                 irregular_sampling=interpolate,
                 recording_support=recording_support,
             ),
         )
-
-        if average:
-            # Create DataFrame from averaged result
-            return pd.DataFrame(result, index=time_lags, columns=np.arange(n_series))
-        # Return matrix directly: (n_time_bins, n_signals, n_events)
-        return result, time_lags
 
     else:
         # Point process data
@@ -2107,6 +2166,14 @@ def peth(
                 if not np.all(recorded):
                     eligible = np.flatnonzero(recorded)
                     events = events[eligible]
+                    warnings.warn(
+                        f"Excluded {n_events - events.size} of {n_events} histogram "
+                        "PETH events with nonfinite timestamps or incomplete recording "
+                        "support. Check the event times and recording support, or use a "
+                        "shorter PETH window.",
+                        UserWarning,
+                        stacklevel=2,
+                    )
         if average:
             # Use crossCorr to average only the supported events.
             assert lag_grid is not None
@@ -2115,21 +2182,26 @@ def peth(
             rates = np.empty((len(times), n_series))
             if recording_support is not None and len(events) == 0:
                 rates.fill(np.nan)
-                return pd.DataFrame(rates, index=times, columns=np.arange(n_series))
-
-            for i, s in enumerate(spike_data):
-                # Ensure spike times are float64
-                if len(s) > 0:
-                    s = np.asarray(s, dtype=np.float64)
-                else:
-                    s = np.array([], dtype=np.float64)
-                rates[:, i] = crossCorr(events, s, bin_width, len(lags))[inside]
-            return pd.DataFrame(rates, index=times, columns=np.arange(n_series))
+            else:
+                for i, s in enumerate(spike_data):
+                    # Ensure spike times are float64
+                    if len(s) > 0:
+                        s = np.asarray(s, dtype=np.float64)
+                    else:
+                        s = np.array([], dtype=np.float64)
+                    rates[:, i] = crossCorr(events, s, bin_width, len(lags))[inside]
+            averaged = pd.DataFrame(rates, index=times, columns=np.arange(n_series))
+            if recording_support is not None:
+                averaged.attrs["event_indices"] = (
+                    list(range(n_events)) if eligible is None else eligible.tolist()
+                )
+            return averaged
         else:
             # Use peth_matrix for event-wise PETH; it keeps the bins inside
             # the window. Build matrix for each spike train:
             # (n_time_bins, n_signals, n_events)
             matrices_list = []
+            aligned = None
             window_arg = None if window is None else (window[0], window[1])
 
             for i, s in enumerate(spike_data):
@@ -2143,18 +2215,18 @@ def peth(
                 H, t = peth_matrix(
                     s, events, bin_width=bin_width, n_bins=n_bins, window=window_arg
                 )
-                matrices_list.append(H)
+                if eligible is None:
+                    matrices_list.append(H)
+                else:
+                    if aligned is None:
+                        aligned = np.full((len(t), n_series, n_events), np.nan)
+                    aligned[:, i, eligible] = H
 
             if t is None:
                 raise ValueError("Point-process data requires at least one series.")
-
-            # Stack into (n_time_bins, n_signals, n_events)
-            result_matrix = np.stack(matrices_list, axis=1)
-            if eligible is not None:
-                aligned = np.full((len(t), n_series, n_events), np.nan)
-                aligned[:, :, eligible] = result_matrix
-                result_matrix = aligned
-            return result_matrix, t
+            if aligned is not None:
+                return aligned, t
+            return np.stack(matrices_list, axis=1), t
 
 
 def count_in_interval(
