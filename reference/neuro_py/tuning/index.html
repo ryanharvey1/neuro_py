@@ -5133,8 +5133,7 @@ In the future, these should be stored for all sub fields.</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>neuro_py/tuning/maps.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 510</span>
-<span class="normal"> 511</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 511</span>
 <span class="normal"> 512</span>
 <span class="normal"> 513</span>
 <span class="normal"> 514</span>
@@ -6416,7 +6415,11 @@ In the future, these should be stored for all sub fields.</p>
 <span class="normal">1790</span>
 <span class="normal">1791</span>
 <span class="normal">1792</span>
-<span class="normal">1793</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">SpatialMap</span><span class="p">(</span><span class="n">NDimensionalBinner</span><span class="p">):</span>
+<span class="normal">1793</span>
+<span class="normal">1794</span>
+<span class="normal">1795</span>
+<span class="normal">1796</span>
+<span class="normal">1797</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">SpatialMap</span><span class="p">(</span><span class="n">NDimensionalBinner</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    SpatialMap: make a spatial map tuning curve</span>
 <span class="sd">        maps timestamps or continuous signals onto positions</span>
@@ -6955,7 +6958,9 @@ In the future, these should be stored for all sub fields.</p>
 
         <span class="c1"># divide by occupancy only for spike-train (counts -&gt; rates).</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">st_run</span><span class="p">,</span> <span class="n">nel</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">_eventarray</span><span class="o">.</span><span class="n">SpikeTrainArray</span><span class="p">):</span>
-            <span class="n">np</span><span class="o">.</span><span class="n">divide</span><span class="p">(</span><span class="n">ratemap</span><span class="p">,</span> <span class="n">occupancy</span><span class="p">,</span> <span class="n">where</span><span class="o">=</span><span class="n">occupancy</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">out</span><span class="o">=</span><span class="n">ratemap</span><span class="p">)</span>
+            <span class="n">_spike_counts_to_rates</span><span class="p">(</span>
+                <span class="n">ratemap</span><span class="p">,</span> <span class="n">occupancy</span><span class="p">,</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">x_edges</span><span class="p">],</span> <span class="kc">None</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">smooth_mode</span>
+            <span class="p">)</span>
 
         <span class="c1"># remove nans and infs</span>
         <span class="n">bad_idx</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">ratemap</span><span class="p">)</span> <span class="o">|</span> <span class="n">np</span><span class="o">.</span><span class="n">isinf</span><span class="p">(</span><span class="n">ratemap</span><span class="p">)</span>
@@ -7067,11 +7072,10 @@ In the future, these should be stored for all sub fields.</p>
         <span class="p">)</span>
         <span class="n">tc</span><span class="o">.</span><span class="n">_occupancy</span> <span class="o">=</span> <span class="n">occupancy</span>
 
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">tuning_curve_sigma</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">smooth_spikes</span><span class="p">:</span>
-            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">tuning_curve_sigma</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
-                <span class="n">tc</span><span class="o">.</span><span class="n">smooth</span><span class="p">(</span>
-                    <span class="n">sigma</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">tuning_curve_sigma</span><span class="p">,</span> <span class="n">inplace</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">smooth_mode</span>
-                <span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">smooth_spikes</span> <span class="ow">and</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tuning_curve_sigma_array</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">):</span>
+            <span class="n">tc</span><span class="o">.</span><span class="n">smooth</span><span class="p">(</span>
+                <span class="n">sigma</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">tuning_curve_sigma_array</span><span class="p">,</span> <span class="n">inplace</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">smooth_mode</span>
+            <span class="p">)</span>
 
         <span class="k">return</span> <span class="n">tc</span><span class="p">,</span> <span class="n">st_run</span>
 
@@ -7160,7 +7164,9 @@ In the future, these should be stored for all sub fields.</p>
 
         <span class="c1"># divide by occupancy only for spike-train (counts -&gt; rates).</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">st_run</span><span class="p">,</span> <span class="n">nel</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">_eventarray</span><span class="o">.</span><span class="n">SpikeTrainArray</span><span class="p">):</span>
-            <span class="n">np</span><span class="o">.</span><span class="n">divide</span><span class="p">(</span><span class="n">ratemap</span><span class="p">,</span> <span class="n">occupancy</span><span class="p">,</span> <span class="n">where</span><span class="o">=</span><span class="n">occupancy</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">out</span><span class="o">=</span><span class="n">ratemap</span><span class="p">)</span>
+            <span class="n">_spike_counts_to_rates</span><span class="p">(</span>
+                <span class="n">ratemap</span><span class="p">,</span> <span class="n">occupancy</span><span class="p">,</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">x_edges</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">y_edges</span><span class="p">],</span> <span class="kc">None</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">smooth_mode</span>
+            <span class="p">)</span>
 
         <span class="n">bad_idx</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">ratemap</span><span class="p">)</span> <span class="o">|</span> <span class="n">np</span><span class="o">.</span><span class="n">isinf</span><span class="p">(</span><span class="n">ratemap</span><span class="p">)</span>
         <span class="n">ratemap</span><span class="p">[</span><span class="n">bad_idx</span><span class="p">]</span> <span class="o">=</span> <span class="mi">0</span>
@@ -7786,8 +7792,7 @@ In the future, these should be stored for all sub fields.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/tuning/maps.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">965</span>
-<span class="normal">966</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">966</span>
 <span class="normal">967</span>
 <span class="normal">968</span>
 <span class="normal">969</span>
@@ -7802,7 +7807,8 @@ In the future, these should be stored for all sub fields.</p>
 <span class="normal">978</span>
 <span class="normal">979</span>
 <span class="normal">980</span>
-<span class="normal">981</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_occupancy_1d</span><span class="p">(</span>
+<span class="normal">981</span>
+<span class="normal">982</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_occupancy_1d</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span> <span class="n">pos_run</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">nel</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">,</span> <span class="n">nel</span><span class="o">.</span><span class="n">PositionArray</span><span class="p">]</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Computes the occupancy for 1D position data.</span>
@@ -7895,9 +7901,7 @@ In the future, these should be stored for all sub fields.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/tuning/maps.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1169</span>
-<span class="normal">1170</span>
-<span class="normal">1171</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1171</span>
 <span class="normal">1172</span>
 <span class="normal">1173</span>
 <span class="normal">1174</span>
@@ -7913,7 +7917,9 @@ In the future, these should be stored for all sub fields.</p>
 <span class="normal">1184</span>
 <span class="normal">1185</span>
 <span class="normal">1186</span>
-<span class="normal">1187</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_occupancy_2d</span><span class="p">(</span>
+<span class="normal">1187</span>
+<span class="normal">1188</span>
+<span class="normal">1189</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_occupancy_2d</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span> <span class="n">pos_run</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">nel</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">,</span> <span class="n">nel</span><span class="o">.</span><span class="n">PositionArray</span><span class="p">]</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Computes the occupancy for 2D position data.</span>
@@ -8040,8 +8046,7 @@ In the future, these should be stored for all sub fields.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/tuning/maps.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 983</span>
-<span class="normal"> 984</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 984</span>
 <span class="normal"> 985</span>
 <span class="normal"> 986</span>
 <span class="normal"> 987</span>
@@ -8112,7 +8117,10 @@ In the future, these should be stored for all sub fields.</p>
 <span class="normal">1052</span>
 <span class="normal">1053</span>
 <span class="normal">1054</span>
-<span class="normal">1055</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_ratemap_1d</span><span class="p">(</span>
+<span class="normal">1055</span>
+<span class="normal">1056</span>
+<span class="normal">1057</span>
+<span class="normal">1058</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_ratemap_1d</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">st_run</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">nel</span><span class="o">.</span><span class="n">SpikeTrainArray</span><span class="p">,</span> <span class="n">nel</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">],</span>
     <span class="n">pos_run</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">nel</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">,</span> <span class="n">nel</span><span class="o">.</span><span class="n">PositionArray</span><span class="p">],</span>
@@ -8178,7 +8186,9 @@ In the future, these should be stored for all sub fields.</p>
 
     <span class="c1"># divide by occupancy only for spike-train (counts -&gt; rates).</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">st_run</span><span class="p">,</span> <span class="n">nel</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">_eventarray</span><span class="o">.</span><span class="n">SpikeTrainArray</span><span class="p">):</span>
-        <span class="n">np</span><span class="o">.</span><span class="n">divide</span><span class="p">(</span><span class="n">ratemap</span><span class="p">,</span> <span class="n">occupancy</span><span class="p">,</span> <span class="n">where</span><span class="o">=</span><span class="n">occupancy</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">out</span><span class="o">=</span><span class="n">ratemap</span><span class="p">)</span>
+        <span class="n">_spike_counts_to_rates</span><span class="p">(</span>
+            <span class="n">ratemap</span><span class="p">,</span> <span class="n">occupancy</span><span class="p">,</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">x_edges</span><span class="p">],</span> <span class="kc">None</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">smooth_mode</span>
+        <span class="p">)</span>
 
     <span class="c1"># remove nans and infs</span>
     <span class="n">bad_idx</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">ratemap</span><span class="p">)</span> <span class="o">|</span> <span class="n">np</span><span class="o">.</span><span class="n">isinf</span><span class="p">(</span><span class="n">ratemap</span><span class="p">)</span>
@@ -8293,9 +8303,7 @@ In the future, these should be stored for all sub fields.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/tuning/maps.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1189</span>
-<span class="normal">1190</span>
-<span class="normal">1191</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1191</span>
 <span class="normal">1192</span>
 <span class="normal">1193</span>
 <span class="normal">1194</span>
@@ -8363,7 +8371,11 @@ In the future, these should be stored for all sub fields.</p>
 <span class="normal">1256</span>
 <span class="normal">1257</span>
 <span class="normal">1258</span>
-<span class="normal">1259</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_ratemap_2d</span><span class="p">(</span>
+<span class="normal">1259</span>
+<span class="normal">1260</span>
+<span class="normal">1261</span>
+<span class="normal">1262</span>
+<span class="normal">1263</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_ratemap_2d</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">st_run</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">nel</span><span class="o">.</span><span class="n">SpikeTrainArray</span><span class="p">,</span> <span class="n">nel</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">],</span>
     <span class="n">pos_run</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">nel</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">,</span> <span class="n">nel</span><span class="o">.</span><span class="n">PositionArray</span><span class="p">],</span>
@@ -8428,7 +8440,9 @@ In the future, these should be stored for all sub fields.</p>
 
     <span class="c1"># divide by occupancy only for spike-train (counts -&gt; rates).</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">st_run</span><span class="p">,</span> <span class="n">nel</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">_eventarray</span><span class="o">.</span><span class="n">SpikeTrainArray</span><span class="p">):</span>
-        <span class="n">np</span><span class="o">.</span><span class="n">divide</span><span class="p">(</span><span class="n">ratemap</span><span class="p">,</span> <span class="n">occupancy</span><span class="p">,</span> <span class="n">where</span><span class="o">=</span><span class="n">occupancy</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">out</span><span class="o">=</span><span class="n">ratemap</span><span class="p">)</span>
+        <span class="n">_spike_counts_to_rates</span><span class="p">(</span>
+            <span class="n">ratemap</span><span class="p">,</span> <span class="n">occupancy</span><span class="p">,</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">x_edges</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">y_edges</span><span class="p">],</span> <span class="kc">None</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">smooth_mode</span>
+        <span class="p">)</span>
 
     <span class="n">bad_idx</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">ratemap</span><span class="p">)</span> <span class="o">|</span> <span class="n">np</span><span class="o">.</span><span class="n">isinf</span><span class="p">(</span><span class="n">ratemap</span><span class="p">)</span>
     <span class="n">ratemap</span><span class="p">[</span><span class="n">bad_idx</span><span class="p">]</span> <span class="o">=</span> <span class="mi">0</span>
@@ -8459,11 +8473,7 @@ each detected field.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/tuning/maps.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1448</span>
-<span class="normal">1449</span>
-<span class="normal">1450</span>
-<span class="normal">1451</span>
-<span class="normal">1452</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1452</span>
 <span class="normal">1453</span>
 <span class="normal">1454</span>
 <span class="normal">1455</span>
@@ -8554,7 +8564,11 @@ each detected field.</p>
 <span class="normal">1540</span>
 <span class="normal">1541</span>
 <span class="normal">1542</span>
-<span class="normal">1543</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">find_fields</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">1543</span>
+<span class="normal">1544</span>
+<span class="normal">1545</span>
+<span class="normal">1546</span>
+<span class="normal">1547</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">find_fields</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Find place fields in the spatial maps.</span>
 
 <span class="sd">    This method detects place fields from the spatial maps and calculates</span>
@@ -8743,8 +8757,7 @@ Default is False to maintain backward compatibility.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/tuning/maps.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">855</span>
-<span class="normal">856</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">856</span>
 <span class="normal">857</span>
 <span class="normal">858</span>
 <span class="normal">859</span>
@@ -8851,7 +8864,8 @@ Default is False to maintain backward compatibility.</p>
 <span class="normal">960</span>
 <span class="normal">961</span>
 <span class="normal">962</span>
-<span class="normal">963</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">map_1d</span><span class="p">(</span>
+<span class="normal">963</span>
+<span class="normal">964</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">map_1d</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">pos</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="n">nel</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">,</span> <span class="n">nel</span><span class="o">.</span><span class="n">PositionArray</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">use_base_class</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
@@ -9053,10 +9067,7 @@ Default is False to maintain backward compatibility.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/tuning/maps.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1057</span>
-<span class="normal">1058</span>
-<span class="normal">1059</span>
-<span class="normal">1060</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1060</span>
 <span class="normal">1061</span>
 <span class="normal">1062</span>
 <span class="normal">1063</span>
@@ -9163,7 +9174,9 @@ Default is False to maintain backward compatibility.</p>
 <span class="normal">1164</span>
 <span class="normal">1165</span>
 <span class="normal">1166</span>
-<span class="normal">1167</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">map_2d</span><span class="p">(</span>
+<span class="normal">1167</span>
+<span class="normal">1168</span>
+<span class="normal">1169</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">map_2d</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">pos</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="n">nel</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">,</span> <span class="n">nel</span><span class="o">.</span><span class="n">PositionArray</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">use_base_class</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
@@ -9267,11 +9280,10 @@ Default is False to maintain backward compatibility.</p>
     <span class="p">)</span>
     <span class="n">tc</span><span class="o">.</span><span class="n">_occupancy</span> <span class="o">=</span> <span class="n">occupancy</span>
 
-    <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">tuning_curve_sigma</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">smooth_spikes</span><span class="p">:</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">tuning_curve_sigma</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
-            <span class="n">tc</span><span class="o">.</span><span class="n">smooth</span><span class="p">(</span>
-                <span class="n">sigma</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">tuning_curve_sigma</span><span class="p">,</span> <span class="n">inplace</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">smooth_mode</span>
-            <span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">smooth_spikes</span> <span class="ow">and</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tuning_curve_sigma_array</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">):</span>
+        <span class="n">tc</span><span class="o">.</span><span class="n">smooth</span><span class="p">(</span>
+            <span class="n">sigma</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">tuning_curve_sigma_array</span><span class="p">,</span> <span class="n">inplace</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">smooth_mode</span>
+        <span class="p">)</span>
 
     <span class="k">return</span> <span class="n">tc</span><span class="p">,</span> <span class="n">st_run</span>
 </code></pre></div></td></tr></table></div>
@@ -9350,11 +9362,7 @@ Default is False to maintain backward compatibility.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/tuning/maps.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1261</span>
-<span class="normal">1262</span>
-<span class="normal">1263</span>
-<span class="normal">1264</span>
-<span class="normal">1265</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1265</span>
 <span class="normal">1266</span>
 <span class="normal">1267</span>
 <span class="normal">1268</span>
@@ -9410,7 +9418,11 @@ Default is False to maintain backward compatibility.</p>
 <span class="normal">1318</span>
 <span class="normal">1319</span>
 <span class="normal">1320</span>
-<span class="normal">1321</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">map_nd</span><span class="p">(</span>
+<span class="normal">1321</span>
+<span class="normal">1322</span>
+<span class="normal">1323</span>
+<span class="normal">1324</span>
+<span class="normal">1325</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">map_nd</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span> <span class="n">pos</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="n">nel</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">,</span> <span class="n">nel</span><span class="o">.</span><span class="n">PositionArray</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Maps N-dimensional data for the spatial tuning curve using the base class.</span>
@@ -9580,11 +9592,7 @@ where <code>basepath</code> is the base path of the data.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/tuning/maps.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1545</span>
-<span class="normal">1546</span>
-<span class="normal">1547</span>
-<span class="normal">1548</span>
-<span class="normal">1549</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1549</span>
 <span class="normal">1550</span>
 <span class="normal">1551</span>
 <span class="normal">1552</span>
@@ -9676,7 +9684,11 @@ where <code>basepath</code> is the base path of the data.</p>
 <span class="normal">1638</span>
 <span class="normal">1639</span>
 <span class="normal">1640</span>
-<span class="normal">1641</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save_mat_file</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">basepath</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">UID</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">1641</span>
+<span class="normal">1642</span>
+<span class="normal">1643</span>
+<span class="normal">1644</span>
+<span class="normal">1645</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save_mat_file</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">basepath</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">UID</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Save firing rate map data to a .mat file in MATLAB format.</span>
 
 <span class="sd">    The saved file will contain the following variables:</span>
@@ -9829,11 +9841,7 @@ positive integer shuffle count are required.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/tuning/maps.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1323</span>
-<span class="normal">1324</span>
-<span class="normal">1325</span>
-<span class="normal">1326</span>
-<span class="normal">1327</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1327</span>
 <span class="normal">1328</span>
 <span class="normal">1329</span>
 <span class="normal">1330</span>
@@ -9952,7 +9960,11 @@ positive integer shuffle count are required.</p>
 <span class="normal">1443</span>
 <span class="normal">1444</span>
 <span class="normal">1445</span>
-<span class="normal">1446</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">shuffle_spatial_information</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
+<span class="normal">1446</span>
+<span class="normal">1447</span>
+<span class="normal">1448</span>
+<span class="normal">1449</span>
+<span class="normal">1450</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">shuffle_spatial_information</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Shuffle spatial information and compute p-values for observed vs. null.</span>
 
 <span class="sd">    This method creates shuffled coordinates of the position data and computes</span>
