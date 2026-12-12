@@ -74,3 +74,21 @@ def test_histogram_metadata_includes_fully_recorded_events_in_input_order():
     assert average.attrs["event_indices"] == [0, 1]
     assert empty.attrs["event_indices"] == []
     assert np.isnan(empty.to_numpy()).all()
+
+
+def test_float32_event_does_not_round_incomplete_bin_into_support():
+    # At 10000 s the nearest float32 to 10000.005 is 10000.0048828125.
+    # A spike at the event time is recorded, but the final bin is truncated.
+    series = SpikeTrainArray(
+        [[9999.0, 10000.0]], fs=1000, support=EpochArray([[9998, 10000.0049]])
+    )
+    events = np.array([10000, 9999], dtype=np.float32)
+    kwargs = dict(window=[0.0, 0.0], bin_width=0.01)
+    with pytest.warns(UserWarning, match="Excluded 1 of 2"):
+        result = peth(series, events, **kwargs)
+    with pytest.warns(UserWarning, match="Excluded 1 of 2"):
+        matrix, _ = peth(series, events, average=False, **kwargs)
+
+    assert result.attrs["event_indices"] == [1]
+    np.testing.assert_array_equal(matrix[0, 0], [np.nan, 100.0])
+    assert result.iloc[0, 0] == 100.0

@@ -14,6 +14,17 @@ from neuro_py.process.peri_event import (
 )
 
 
+def test_crosscorr_overlapping_windows_and_out_of_order_events():
+    spikes = np.array([0.0, 0.125, 0.25, 0.375, 1.0, 1.125])
+    events = np.array([0.125, 0.25, 0.25, 2.0, 0.0, 1.125, 0.125])
+    # Independent windows include repeated events and spikes shared across
+    # adjacent windows. A window beyond the last spike must not exhaust data.
+    expected = np.mean(
+        [crossCorr(np.array([event]), spikes, 0.125, 3) for event in events], axis=0
+    )
+    np.testing.assert_allclose(crossCorr(events, spikes, 0.125, 3), expected)
+
+
 def test_crosscorr_even_nbins_is_adjusted_and_values_are_expected():
     t1 = np.array([1.0, 2.0])
     # Use non-boundary values to avoid floating bin-edge rounding effects.

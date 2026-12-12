@@ -89,13 +89,17 @@ def crossCorr(
     w = (nbins / 2) * binsize
     C = np.zeros(nbins)
 
-    # For each reference event, independently compute histogram
+    left = 0
+    previous = -np.inf
     for i1 in range(nt1):
         lbound = t1[i1] - w
         ubound = lbound + nbins * binsize
 
-        # Binary search to find first t2 sample in window
-        left = 0
+        # Advancing windows can reuse the previous lower bound. Never
+        # advance past shared spikes, and restart for out-of-order events.
+        if not lbound >= previous:
+            left = 0
+        previous = lbound
         right = nt2
         while left < right:
             mid = (left + right) // 2
@@ -1220,6 +1224,9 @@ def _window_epochs(
     """Find the single interval covering each window, or return -1 for a gap."""
     if len(intervals) == 0:
         return np.full(events.shape, -1, dtype=np.intp)
+    # Add lag offsets in the same precision as crossCorr. With float32
+    # event times, even a millisecond bin can round back inside support.
+    events = np.asarray(events, dtype=np.float64)
     finite = np.isfinite(events)
     times = np.where(finite, events, 0)
     # Allow arithmetic roundoff in the translated bounds as well as any
@@ -1312,7 +1319,10 @@ def event_triggered_average(
       window start offset are rounded to sample indices. Output lags describe
       the requested grid. Set ``irregular_sampling=True`` to interpolate at the
       exact requested times, including on a regular recording. Irregular
-      recordings are always interpolated. Missing windows retain NaNs.
+      recordings are always interpolated. Missing eventwise windows retain
+      NaNs. For compatibility, this helper returns a zero average when no
+      events are in range. Use peth with a nelpy object for a NaN average
+      when no windows are supported.
 
     Examples
     --------
@@ -2190,7 +2200,7 @@ def peth(
                     else:
                         s = np.array([], dtype=np.float64)
                     rates[:, i] = crossCorr(events, s, bin_width, len(lags))[inside]
-            averaged = pd.DataFrame(rates, index=times, columns=np.arange(n_series))
+            averaged = pd.DataFrame(rates, index=times)
             if recording_support is not None:
                 averaged.attrs["event_indices"] = (
                     list(range(n_events)) if eligible is None else eligible.tolist()
@@ -2200,7 +2210,6 @@ def peth(
             # Use peth_matrix for event-wise PETH; it keeps the bins inside
             # the window. Build matrix for each spike train:
             # (n_time_bins, n_signals, n_events)
-            matrices_list = []
             aligned = None
             window_arg = None if window is None else (window[0], window[1])
 
@@ -2215,18 +2224,22 @@ def peth(
                 H, t = peth_matrix(
                     s, events, bin_width=bin_width, n_bins=n_bins, window=window_arg
                 )
+                # Fill one output as we go instead of retaining every unit's
+                # histogram and then copying them all into a second array.
+                if aligned is None:
+                    if n_series == 1 and eligible is None:
+                        return H[:, None, :], t
+                    aligned = np.empty((len(t), n_series, n_events))
+                    if eligible is not None:
+                        aligned.fill(np.nan)
                 if eligible is None:
-                    matrices_list.append(H)
+                    aligned[:, i, :] = H
                 else:
-                    if aligned is None:
-                        aligned = np.full((len(t), n_series, n_events), np.nan)
                     aligned[:, i, eligible] = H
 
-            if t is None:
+            if aligned is None or t is None:
                 raise ValueError("Point-process data requires at least one series.")
-            if aligned is not None:
-                return aligned, t
-            return np.stack(matrices_list, axis=1), t
+            return aligned, t
 
 
 def count_in_interval(
