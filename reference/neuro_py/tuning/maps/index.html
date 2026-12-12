@@ -6113,7 +6113,7 @@ equivalent to two position samples at 40 Hz.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Minimum size of place field (cm).</p>
+                <p>Minimum size of place field (cm). None imposes no minimum size.</p>
               </div>
             </td>
             <td>
@@ -7599,42 +7599,7 @@ In the future, these should be stored for all sub fields.</p>
 <span class="normal">1759</span>
 <span class="normal">1760</span>
 <span class="normal">1761</span>
-<span class="normal">1762</span>
-<span class="normal">1763</span>
-<span class="normal">1764</span>
-<span class="normal">1765</span>
-<span class="normal">1766</span>
-<span class="normal">1767</span>
-<span class="normal">1768</span>
-<span class="normal">1769</span>
-<span class="normal">1770</span>
-<span class="normal">1771</span>
-<span class="normal">1772</span>
-<span class="normal">1773</span>
-<span class="normal">1774</span>
-<span class="normal">1775</span>
-<span class="normal">1776</span>
-<span class="normal">1777</span>
-<span class="normal">1778</span>
-<span class="normal">1779</span>
-<span class="normal">1780</span>
-<span class="normal">1781</span>
-<span class="normal">1782</span>
-<span class="normal">1783</span>
-<span class="normal">1784</span>
-<span class="normal">1785</span>
-<span class="normal">1786</span>
-<span class="normal">1787</span>
-<span class="normal">1788</span>
-<span class="normal">1789</span>
-<span class="normal">1790</span>
-<span class="normal">1791</span>
-<span class="normal">1792</span>
-<span class="normal">1793</span>
-<span class="normal">1794</span>
-<span class="normal">1795</span>
-<span class="normal">1796</span>
-<span class="normal">1797</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">SpatialMap</span><span class="p">(</span><span class="n">NDimensionalBinner</span><span class="p">):</span>
+<span class="normal">1762</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">SpatialMap</span><span class="p">(</span><span class="n">NDimensionalBinner</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    SpatialMap: make a spatial map tuning curve</span>
 <span class="sd">        maps timestamps or continuous signals onto positions</span>
@@ -7681,7 +7646,7 @@ In the future, these should be stored for all sub fields.</p>
 <span class="sd">    place_field_thres : Union[int, float], optional</span>
 <span class="sd">        Percent of continuous region of peak firing rate. Default is 0.2.</span>
 <span class="sd">    place_field_min_size : Optional[Union[int, float]]</span>
-<span class="sd">        Minimum size of place field (cm).</span>
+<span class="sd">        Minimum size of place field (cm). None imposes no minimum size.</span>
 <span class="sd">    place_field_max_size : Optional[Union[int, float]]</span>
 <span class="sd">        Maximum size of place field (cm).</span>
 <span class="sd">    place_field_min_peak : Union[int, float], optional</span>
@@ -7805,6 +7770,32 @@ In the future, these should be stored for all sub fields.</p>
         <span class="bp">self</span><span class="o">.</span><span class="n">x_minmax</span> <span class="o">=</span> <span class="n">x_minmax</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">y_minmax</span> <span class="o">=</span> <span class="n">y_minmax</span>
 
+        <span class="c1"># Verify inputs: make sure pos and st are nelpy objects</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span>
+            <span class="n">pos</span><span class="p">,</span> <span class="p">(</span><span class="n">nel</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">_analogsignalarray</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">,</span> <span class="n">nel</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">PositionArray</span><span class="p">)</span>
+        <span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">"pos must be nelpy.AnalogSignal or nelpy.PositionArray"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span>
+            <span class="n">st</span><span class="p">,</span>
+            <span class="p">(</span>
+                <span class="n">nel</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">_eventarray</span><span class="o">.</span><span class="n">SpikeTrainArray</span><span class="p">,</span>
+                <span class="n">nel</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">_analogsignalarray</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">,</span>
+            <span class="p">),</span>
+        <span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span>
+                <span class="s2">"st must be nelpy.SpikeTrainArray or nelpy.AnalogSignalArray"</span>
+            <span class="p">)</span>
+
+        <span class="c1"># check data is not empty</span>
+        <span class="k">if</span> <span class="n">pos</span><span class="o">.</span><span class="n">isempty</span> <span class="ow">or</span> <span class="n">st</span><span class="o">.</span><span class="n">isempty</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"pos and st must not be empty"</span><span class="p">)</span>
+
+        <span class="n">missing_axes</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">pos</span><span class="o">.</span><span class="n">data</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">missing_axes</span><span class="o">.</span><span class="n">all</span><span class="p">():</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Position data cannot contain all NaN values"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">missing_axes</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Each position dimension needs a non-NaN sample"</span><span class="p">)</span>
+
         <span class="c1"># Handle s_binsize input: normalize to array format</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">dim</span> <span class="o">=</span> <span class="n">pos</span><span class="o">.</span><span class="n">n_signals</span>
         <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">isscalar</span><span class="p">(</span><span class="n">s_binsize</span><span class="p">):</span>
@@ -7818,6 +7809,9 @@ In the future, these should be stored for all sub fields.</p>
                     <span class="sa">f</span><span class="s2">"Length of s_binsize array (</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">s_binsize_array</span><span class="p">)</span><span class="si">}</span><span class="s2">) must match "</span>
                     <span class="sa">f</span><span class="s2">"number of position dimensions (</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">dim</span><span class="si">}</span><span class="s2">)"</span>
                 <span class="p">)</span>
+
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">s_binsize_array</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">s_binsize_array</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">)):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"s_binsize must be finite and positive"</span><span class="p">)</span>
 
         <span class="c1"># Keep original s_binsize for backward compatibility in some methods</span>
         <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">isscalar</span><span class="p">(</span><span class="n">s_binsize</span><span class="p">):</span>
@@ -7857,6 +7851,12 @@ In the future, these should be stored for all sub fields.</p>
                         <span class="n">np</span><span class="o">.</span><span class="n">nanmax</span><span class="p">(</span><span class="n">pos</span><span class="o">.</span><span class="n">data</span><span class="p">[</span><span class="n">dim_idx</span><span class="p">,</span> <span class="p">:])</span>
                     <span class="p">)</span>
 
+        <span class="c1"># Equal automatic bounds retain the empty map for constant positions.</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">dim_minmax_array</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">()</span> <span class="ow">or</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">dim_minmax_array</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">&gt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">dim_minmax_array</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">]</span>
+        <span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Position bounds must be finite and ordered"</span><span class="p">)</span>
+
         <span class="c1"># Handle tuning_curve_sigma input: normalize to array format</span>
         <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">isscalar</span><span class="p">(</span><span class="n">tuning_curve_sigma</span><span class="p">):</span>
             <span class="c1"># Single value: use for all dimensions</span>
@@ -7870,36 +7870,18 @@ In the future, these should be stored for all sub fields.</p>
                     <span class="sa">f</span><span class="s2">"number of position dimensions (</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">dim</span><span class="si">}</span><span class="s2">)"</span>
                 <span class="p">)</span>
 
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">all</span><span class="p">(</span>
+            <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tuning_curve_sigma_array</span><span class="p">)</span>
+            <span class="o">&amp;</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tuning_curve_sigma_array</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">)</span>
+        <span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"tuning_curve_sigma must be finite and nonnegative"</span><span class="p">)</span>
+
         <span class="c1"># Keep original tuning_curve_sigma for backward compatibility in some methods</span>
         <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">isscalar</span><span class="p">(</span><span class="n">tuning_curve_sigma</span><span class="p">):</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">tuning_curve_sigma</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="n">tuning_curve_sigma</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="c1"># For backward compatibility, use the first dimension's sigma</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">tuning_curve_sigma</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">tuning_curve_sigma_array</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-
-        <span class="c1"># Verify inputs: make sure pos and st are nelpy objects</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span>
-            <span class="n">pos</span><span class="p">,</span> <span class="p">(</span><span class="n">nel</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">_analogsignalarray</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">,</span> <span class="n">nel</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">PositionArray</span><span class="p">)</span>
-        <span class="p">):</span>
-            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">"pos must be nelpy.AnalogSignal or nelpy.PositionArray"</span><span class="p">)</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span>
-            <span class="n">st</span><span class="p">,</span>
-            <span class="p">(</span>
-                <span class="n">nel</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">_eventarray</span><span class="o">.</span><span class="n">SpikeTrainArray</span><span class="p">,</span>
-                <span class="n">nel</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">_analogsignalarray</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">,</span>
-            <span class="p">),</span>
-        <span class="p">):</span>
-            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span>
-                <span class="s2">"st must be nelpy.SpikeTrain or nelpy.BinnedSpikeTrainArray"</span>
-            <span class="p">)</span>
-
-        <span class="c1"># check data is not empty</span>
-        <span class="k">if</span> <span class="n">pos</span><span class="o">.</span><span class="n">isempty</span> <span class="ow">or</span> <span class="n">st</span><span class="o">.</span><span class="n">isempty</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"pos and st must not be empty"</span><span class="p">)</span>
-
-        <span class="c1"># check if pos all nan</span>
-        <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">pos</span><span class="o">.</span><span class="n">data</span><span class="p">)):</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Position data cannot contain all NaN values"</span><span class="p">)</span>
 
         <span class="c1"># Ensure max_gap is not smaller than the position sampling interval</span>
         <span class="c1"># (max_gap is in seconds; pos.fs is samples per second).</span>
@@ -8464,10 +8446,10 @@ In the future, these should be stored for all sub fields.</p>
 
 <span class="sd">        Notes</span>
 <span class="sd">        -----</span>
-<span class="sd">        Uses at most ``n_shuff`` running position samples as shuffles. For short</span>
-<span class="sd">        recordings, p-values use the actual number generated. The requested</span>
-<span class="sd">        ``n_shuff`` value is preserved. At least one running sample and a</span>
-<span class="sd">        positive integer shuffle count are required.</span>
+<span class="sd">        Draws distinct nonzero circular shifts without replacement. For N</span>
+<span class="sd">        running position samples, p-values use at most N - 1 shifts. The</span>
+<span class="sd">        requested ``n_shuff`` value is preserved. At least two running samples</span>
+<span class="sd">        and a positive integer shuffle count are required.</span>
 <span class="sd">        """</span>
 
         <span class="k">if</span> <span class="p">(</span>
@@ -8477,94 +8459,38 @@ In the future, these should be stored for all sub fields.</p>
         <span class="p">):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"n_shuff must be a positive integer"</span><span class="p">)</span>
 
-        <span class="k">def</span><span class="w"> </span><span class="nf">create_shuffled_coordinates</span><span class="p">(</span>
-            <span class="n">X</span><span class="p">:</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">n_shuff</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">500</span>
-        <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">List</span><span class="p">[</span><span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">]]:</span>
-<span class="w">            </span><span class="sd">"""Create shuffled coordinates by rolling the original coordinates.</span>
-
-<span class="sd">            Parameters</span>
-<span class="sd">            ----------</span>
-<span class="sd">            X : np.ndarray</span>
-<span class="sd">                Original position data.</span>
-<span class="sd">            n_shuff : int, optional</span>
-<span class="sd">                Number of shuffles to create (default is 500).</span>
-
-<span class="sd">            Returns</span>
-<span class="sd">            -------</span>
-<span class="sd">            List[np.ndarray]</span>
-<span class="sd">                List of shuffled coordinates.</span>
-<span class="sd">            """</span>
-            <span class="n">range_</span> <span class="o">=</span> <span class="n">X</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
-
-            <span class="c1"># if fewer coordinates then shuffles, reduce number of shuffles to n coords</span>
-            <span class="n">n_shuff</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">min</span><span class="p">([</span><span class="n">range_</span><span class="p">,</span> <span class="n">n_shuff</span><span class="p">])</span>
-
-            <span class="n">surrogate</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">choice</span><span class="p">(</span>
-                <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="o">-</span><span class="n">range_</span><span class="p">,</span> <span class="n">range_</span><span class="p">),</span> <span class="n">size</span><span class="o">=</span><span class="n">n_shuff</span><span class="p">,</span> <span class="n">replace</span><span class="o">=</span><span class="kc">False</span>
+        <span class="n">pos_run</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">pos</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">run_epochs</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">pos_run</span><span class="o">.</span><span class="n">isempty</span> <span class="ow">or</span> <span class="n">pos_run</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">2</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="s2">"Spatial information shuffling requires at least two running position samples"</span>
             <span class="p">)</span>
-            <span class="n">x_temp</span> <span class="o">=</span> <span class="p">[]</span>
-            <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">surrogate</span><span class="p">:</span>
-                <span class="n">x_temp</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">roll</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">))</span>
 
-            <span class="k">return</span> <span class="n">x_temp</span>
+        <span class="c1"># Offsets differing by a full recording length produce the same roll.</span>
+        <span class="c1"># Zero is the observation, already included in the p-value correction.</span>
+        <span class="n">available</span> <span class="o">=</span> <span class="n">pos_run</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="mi">1</span>
+        <span class="n">count</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">n_shuff</span><span class="p">,</span> <span class="n">available</span><span class="p">)</span>
+        <span class="n">shifts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">choice</span><span class="p">(</span><span class="n">available</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="n">count</span><span class="p">,</span> <span class="n">replace</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span>
 
-        <span class="k">def</span><span class="w"> </span><span class="nf">get_spatial_infos</span><span class="p">(</span>
-            <span class="n">pos_shuff</span><span class="p">:</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">ts</span><span class="p">:</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">dim</span><span class="p">:</span> <span class="nb">int</span>
-        <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
-<span class="w">            </span><span class="sd">"""Get spatial information for shuffled position data.</span>
-
-<span class="sd">            Parameters</span>
-<span class="sd">            ----------</span>
-<span class="sd">            pos_shuff : np.ndarray</span>
-<span class="sd">                Shuffled position data.</span>
-<span class="sd">            ts : np.ndarray</span>
-<span class="sd">                Timestamps corresponding to the shuffled data.</span>
-<span class="sd">            dim : int</span>
-<span class="sd">                Dimension of the spatial data (1 or 2).</span>
-
-<span class="sd">            Returns</span>
-<span class="sd">            -------</span>
-<span class="sd">            float</span>
-<span class="sd">                Spatial information calculated from the tuning curve.</span>
-<span class="sd">            """</span>
-            <span class="n">shuffled_pos</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="n">nel</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">(</span>
-                <span class="n">data</span><span class="o">=</span><span class="n">pos_shuff</span><span class="p">,</span>
-                <span class="n">timestamps</span><span class="o">=</span><span class="n">ts</span><span class="p">,</span>
-            <span class="p">)</span>
-            <span class="k">if</span> <span class="n">dim</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="k">def</span><span class="w"> </span><span class="nf">get_spatial_infos</span><span class="p">(</span><span class="n">shift</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
+            <span class="c1"># Allocate a trajectory only when its worker needs it. Keep the</span>
+            <span class="c1"># original timestamps, sampling rate and running support.</span>
+            <span class="n">shuffled_pos</span> <span class="o">=</span> <span class="n">copy</span><span class="o">.</span><span class="n">copy</span><span class="p">(</span><span class="n">pos_run</span><span class="p">)</span>
+            <span class="n">shuffled_pos</span><span class="o">.</span><span class="n">data</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">roll</span><span class="p">(</span><span class="n">pos_run</span><span class="o">.</span><span class="n">data</span><span class="p">,</span> <span class="n">shift</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">dim</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
                 <span class="n">tc</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">map_1d</span><span class="p">(</span><span class="n">shuffled_pos</span><span class="p">)</span>
-                <span class="k">return</span> <span class="n">tc</span><span class="o">.</span><span class="n">spatial_information</span><span class="p">()</span>
-            <span class="k">elif</span> <span class="n">dim</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
+            <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">dim</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
                 <span class="n">tc</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">map_2d</span><span class="p">(</span><span class="n">shuffled_pos</span><span class="p">)</span>
-                <span class="k">return</span> <span class="n">tc</span><span class="o">.</span><span class="n">spatial_information</span><span class="p">()</span>
             <span class="k">else</span><span class="p">:</span>
                 <span class="n">tc</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">map_nd</span><span class="p">(</span><span class="n">shuffled_pos</span><span class="p">)</span>
-                <span class="k">return</span> <span class="n">tc</span><span class="o">.</span><span class="n">spatial_information</span><span class="p">()</span>
+            <span class="k">return</span> <span class="n">tc</span><span class="o">.</span><span class="n">spatial_information</span><span class="p">()</span>
 
-        <span class="c1"># Restrict position data to running epochs before creating shuffles so</span>
-        <span class="c1"># the null distribution reflects the actual samples used for mapping</span>
-        <span class="c1"># (avoid pulling non-running or gap samples into shuffles).</span>
-        <span class="n">pos_run</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">pos</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">run_epochs</span><span class="p">]</span>
-        <span class="k">if</span> <span class="n">pos_run</span><span class="o">.</span><span class="n">isempty</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-                <span class="s2">"Spatial information shuffling requires running position samples"</span>
-            <span class="p">)</span>
-        <span class="n">pos_data_shuff</span> <span class="o">=</span> <span class="n">create_shuffled_coordinates</span><span class="p">(</span><span class="n">pos_run</span><span class="o">.</span><span class="n">data</span><span class="p">,</span> <span class="n">n_shuff</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">n_shuff</span><span class="p">)</span>
-
-        <span class="c1"># construct tuning curves for each position shuffle</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">parallel_shuff</span><span class="p">:</span>
-            <span class="n">num_cores</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">multiprocessing</span><span class="o">.</span><span class="n">cpu_count</span><span class="p">(),</span> <span class="nb">len</span><span class="p">(</span><span class="n">pos_data_shuff</span><span class="p">))</span>
+            <span class="n">num_cores</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">multiprocessing</span><span class="o">.</span><span class="n">cpu_count</span><span class="p">(),</span> <span class="nb">len</span><span class="p">(</span><span class="n">shifts</span><span class="p">))</span>
             <span class="n">shuffle_spatial_info</span> <span class="o">=</span> <span class="n">Parallel</span><span class="p">(</span><span class="n">n_jobs</span><span class="o">=</span><span class="n">num_cores</span><span class="p">)(</span>
-                <span class="n">delayed</span><span class="p">(</span><span class="n">get_spatial_infos</span><span class="p">)(</span>
-                    <span class="n">shuffled_pos</span><span class="p">,</span> <span class="n">pos_run</span><span class="o">.</span><span class="n">abscissa_vals</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">dim</span>
-                <span class="p">)</span>
-                <span class="k">for</span> <span class="n">shuffled_pos</span> <span class="ow">in</span> <span class="n">pos_data_shuff</span>
+                <span class="n">delayed</span><span class="p">(</span><span class="n">get_spatial_infos</span><span class="p">)(</span><span class="n">shift</span><span class="p">)</span> <span class="k">for</span> <span class="n">shift</span> <span class="ow">in</span> <span class="n">shifts</span>
             <span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>
-            <span class="n">shuffle_spatial_info</span> <span class="o">=</span> <span class="p">[</span>
-                <span class="n">get_spatial_infos</span><span class="p">(</span><span class="n">shuffled_pos</span><span class="p">,</span> <span class="n">pos_run</span><span class="o">.</span><span class="n">abscissa_vals</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">dim</span><span class="p">)</span>
-                <span class="k">for</span> <span class="n">shuffled_pos</span> <span class="ow">in</span> <span class="n">pos_data_shuff</span>
-            <span class="p">]</span>
+            <span class="n">shuffle_spatial_info</span> <span class="o">=</span> <span class="p">[</span><span class="n">get_spatial_infos</span><span class="p">(</span><span class="n">shift</span><span class="p">)</span> <span class="k">for</span> <span class="n">shift</span> <span class="ow">in</span> <span class="n">shifts</span><span class="p">]</span>
 
         <span class="c1"># calculate p values for the obs vs null</span>
         <span class="n">_</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">spatial_information_pvalues</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">spatial_information_zscore</span> <span class="o">=</span> <span class="p">(</span>
@@ -8582,11 +8508,15 @@ In the future, these should be stored for all sub fields.</p>
 <span class="sd">        their properties, including width, peak firing rate, and a mask for</span>
 <span class="sd">        each detected field.</span>
 <span class="sd">        """</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">dim</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Field detection supports only 1D and 2D maps"</span><span class="p">)</span>
+
         <span class="kn">from</span><span class="w"> </span><span class="nn">skimage</span><span class="w"> </span><span class="kn">import</span> <span class="n">measure</span>
 
         <span class="n">field_width</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="n">peak_rate</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="n">mask</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="n">min_size</span> <span class="o">=</span> <span class="mi">0</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">place_field_min_size</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">place_field_min_size</span>
 
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">place_field_max_size</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">dim</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
             <span class="c1"># For 1D, use the bin size for dimension 0</span>
@@ -8603,7 +8533,7 @@ In the future, these should be stored for all sub fields.</p>
                 <span class="n">map_fields</span> <span class="o">=</span> <span class="n">fields</span><span class="o">.</span><span class="n">map_stats2</span><span class="p">(</span>
                     <span class="n">ratemap_</span><span class="p">,</span>
                     <span class="n">threshold</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">place_field_thres</span><span class="p">,</span>
-                    <span class="n">min_size</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">place_field_min_size</span> <span class="o">/</span> <span class="n">x_binsize</span><span class="p">,</span>
+                    <span class="n">min_size</span><span class="o">=</span><span class="n">min_size</span> <span class="o">/</span> <span class="n">x_binsize</span><span class="p">,</span>
                     <span class="n">max_size</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">place_field_max_size</span> <span class="o">/</span> <span class="n">x_binsize</span><span class="p">,</span>
                     <span class="n">min_peak</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">place_field_min_peak</span><span class="p">,</span>
                     <span class="n">sigma</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">place_field_sigma</span><span class="p">,</span>
@@ -8620,14 +8550,14 @@ In the future, these should be stored for all sub fields.</p>
                     <span class="n">mask</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">map_fields</span><span class="p">[</span><span class="s2">"fields"</span><span class="p">])</span>
 
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">dim</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
-            <span class="c1"># Use average of x and y bin sizes for 2D field calculations</span>
+            <span class="c1"># Keep the existing size filters independent of width measurement.</span>
             <span class="n">avg_binsize</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">s_binsize_array</span><span class="p">[:</span><span class="mi">2</span><span class="p">])</span>
             <span class="k">for</span> <span class="n">ratemap_</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">tc</span><span class="o">.</span><span class="n">ratemap</span><span class="p">:</span>
                 <span class="n">peaks</span> <span class="o">=</span> <span class="n">fields</span><span class="o">.</span><span class="n">compute_2d_place_fields</span><span class="p">(</span>
                     <span class="n">ratemap_</span><span class="p">,</span>
                     <span class="n">min_firing_rate</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">place_field_min_peak</span><span class="p">,</span>
                     <span class="n">thresh</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">place_field_thres</span><span class="p">,</span>
-                    <span class="n">min_size</span><span class="o">=</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">place_field_min_size</span> <span class="o">/</span> <span class="n">avg_binsize</span><span class="p">),</span>
+                    <span class="n">min_size</span><span class="o">=</span><span class="n">min_size</span> <span class="o">/</span> <span class="n">avg_binsize</span><span class="p">,</span>
                     <span class="n">max_size</span><span class="o">=</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">place_field_max_size</span> <span class="o">/</span> <span class="n">avg_binsize</span><span class="p">),</span>
                     <span class="n">sigma</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">place_field_sigma</span><span class="p">,</span>
                 <span class="p">)</span>
@@ -8660,9 +8590,9 @@ In the future, these should be stored for all sub fields.</p>
                         <span class="n">field_width</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">)</span>
                         <span class="n">peak_rate</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">)</span>
                     <span class="k">else</span><span class="p">:</span>
-                        <span class="n">field_width</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-                            <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">pdist</span><span class="p">(</span><span class="n">primary_contour</span><span class="p">,</span> <span class="s2">"euclidean"</span><span class="p">))</span> <span class="o">*</span> <span class="n">avg_binsize</span>
-                        <span class="p">)</span>
+                        <span class="c1"># Contour axes follow the ratemap's (x, y) bin order.</span>
+                        <span class="n">coordinates</span> <span class="o">=</span> <span class="n">primary_contour</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">s_binsize_array</span>
+                        <span class="n">field_width</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">pdist</span><span class="p">(</span><span class="n">coordinates</span><span class="p">,</span> <span class="s2">"euclidean"</span><span class="p">)))</span>
                         <span class="n">peak_rate</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">ratemap_</span><span class="p">[</span><span class="n">primary_field</span><span class="p">]</span><span class="o">.</span><span class="n">max</span><span class="p">())</span>
 
         <span class="bp">self</span><span class="o">.</span><span class="n">tc</span><span class="o">.</span><span class="n">field_width</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">field_width</span><span class="p">)</span>
@@ -8705,8 +8635,8 @@ In the future, these should be stored for all sub fields.</p>
 <span class="sd">        -------</span>
 <span class="sd">        None</span>
 <span class="sd">        """</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">dim</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"1d storeage not implemented"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">dim</span> <span class="o">!=</span> <span class="mi">2</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"MATLAB export supports only 2D maps"</span><span class="p">)</span>
 
         <span class="c1"># set up dict</span>
         <span class="n">firingRateMap</span> <span class="o">=</span> <span class="p">{}</span>
@@ -8717,7 +8647,6 @@ In the future, these should be stored for all sub fields.</p>
 
         <span class="c1"># set up empty fields for conversion to matlab cell array</span>
         <span class="n">firingRateMap</span><span class="p">[</span><span class="s2">"map"</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">empty</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tc</span><span class="o">.</span><span class="n">ratemap</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">object</span><span class="p">)</span>
-        <span class="n">firingRateMap</span><span class="p">[</span><span class="s2">"field"</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">empty</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tc</span><span class="o">.</span><span class="n">ratemap</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">object</span><span class="p">)</span>
 
         <span class="c1"># Iterate over the ratemaps and store each one in a cell of the cell array</span>
         <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">ratemap</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tc</span><span class="o">.</span><span class="n">ratemap</span><span class="p">):</span>
@@ -8732,6 +8661,7 @@ In the future, these should be stored for all sub fields.</p>
 
         <span class="c1"># store field mask if exist</span>
         <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tc</span><span class="p">,</span> <span class="s2">"field_mask"</span><span class="p">):</span>
+            <span class="n">firingRateMap</span><span class="p">[</span><span class="s2">"field"</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">empty</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tc</span><span class="o">.</span><span class="n">ratemap</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">object</span><span class="p">)</span>
             <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">field_mask</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tc</span><span class="o">.</span><span class="n">field_mask</span><span class="p">):</span>
                 <span class="n">firingRateMap</span><span class="p">[</span><span class="s2">"field"</span><span class="p">][</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">field_mask</span>
 
@@ -9007,23 +8937,23 @@ In the future, these should be stored for all sub fields.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/tuning/maps.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">966</span>
-<span class="normal">967</span>
-<span class="normal">968</span>
-<span class="normal">969</span>
-<span class="normal">970</span>
-<span class="normal">971</span>
-<span class="normal">972</span>
-<span class="normal">973</span>
-<span class="normal">974</span>
-<span class="normal">975</span>
-<span class="normal">976</span>
-<span class="normal">977</span>
-<span class="normal">978</span>
-<span class="normal">979</span>
-<span class="normal">980</span>
-<span class="normal">981</span>
-<span class="normal">982</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_occupancy_1d</span><span class="p">(</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">983</span>
+<span class="normal">984</span>
+<span class="normal">985</span>
+<span class="normal">986</span>
+<span class="normal">987</span>
+<span class="normal">988</span>
+<span class="normal">989</span>
+<span class="normal">990</span>
+<span class="normal">991</span>
+<span class="normal">992</span>
+<span class="normal">993</span>
+<span class="normal">994</span>
+<span class="normal">995</span>
+<span class="normal">996</span>
+<span class="normal">997</span>
+<span class="normal">998</span>
+<span class="normal">999</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_occupancy_1d</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span> <span class="n">pos_run</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">nel</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">,</span> <span class="n">nel</span><span class="o">.</span><span class="n">PositionArray</span><span class="p">]</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Computes the occupancy for 1D position data.</span>
@@ -9116,25 +9046,25 @@ In the future, these should be stored for all sub fields.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/tuning/maps.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1171</span>
-<span class="normal">1172</span>
-<span class="normal">1173</span>
-<span class="normal">1174</span>
-<span class="normal">1175</span>
-<span class="normal">1176</span>
-<span class="normal">1177</span>
-<span class="normal">1178</span>
-<span class="normal">1179</span>
-<span class="normal">1180</span>
-<span class="normal">1181</span>
-<span class="normal">1182</span>
-<span class="normal">1183</span>
-<span class="normal">1184</span>
-<span class="normal">1185</span>
-<span class="normal">1186</span>
-<span class="normal">1187</span>
-<span class="normal">1188</span>
-<span class="normal">1189</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_occupancy_2d</span><span class="p">(</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1188</span>
+<span class="normal">1189</span>
+<span class="normal">1190</span>
+<span class="normal">1191</span>
+<span class="normal">1192</span>
+<span class="normal">1193</span>
+<span class="normal">1194</span>
+<span class="normal">1195</span>
+<span class="normal">1196</span>
+<span class="normal">1197</span>
+<span class="normal">1198</span>
+<span class="normal">1199</span>
+<span class="normal">1200</span>
+<span class="normal">1201</span>
+<span class="normal">1202</span>
+<span class="normal">1203</span>
+<span class="normal">1204</span>
+<span class="normal">1205</span>
+<span class="normal">1206</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_occupancy_2d</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span> <span class="n">pos_run</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">nel</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">,</span> <span class="n">nel</span><span class="o">.</span><span class="n">PositionArray</span><span class="p">]</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Computes the occupancy for 2D position data.</span>
@@ -9261,24 +9191,7 @@ In the future, these should be stored for all sub fields.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/tuning/maps.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 984</span>
-<span class="normal"> 985</span>
-<span class="normal"> 986</span>
-<span class="normal"> 987</span>
-<span class="normal"> 988</span>
-<span class="normal"> 989</span>
-<span class="normal"> 990</span>
-<span class="normal"> 991</span>
-<span class="normal"> 992</span>
-<span class="normal"> 993</span>
-<span class="normal"> 994</span>
-<span class="normal"> 995</span>
-<span class="normal"> 996</span>
-<span class="normal"> 997</span>
-<span class="normal"> 998</span>
-<span class="normal"> 999</span>
-<span class="normal">1000</span>
-<span class="normal">1001</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1001</span>
 <span class="normal">1002</span>
 <span class="normal">1003</span>
 <span class="normal">1004</span>
@@ -9335,7 +9248,24 @@ In the future, these should be stored for all sub fields.</p>
 <span class="normal">1055</span>
 <span class="normal">1056</span>
 <span class="normal">1057</span>
-<span class="normal">1058</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_ratemap_1d</span><span class="p">(</span>
+<span class="normal">1058</span>
+<span class="normal">1059</span>
+<span class="normal">1060</span>
+<span class="normal">1061</span>
+<span class="normal">1062</span>
+<span class="normal">1063</span>
+<span class="normal">1064</span>
+<span class="normal">1065</span>
+<span class="normal">1066</span>
+<span class="normal">1067</span>
+<span class="normal">1068</span>
+<span class="normal">1069</span>
+<span class="normal">1070</span>
+<span class="normal">1071</span>
+<span class="normal">1072</span>
+<span class="normal">1073</span>
+<span class="normal">1074</span>
+<span class="normal">1075</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_ratemap_1d</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">st_run</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">nel</span><span class="o">.</span><span class="n">SpikeTrainArray</span><span class="p">,</span> <span class="n">nel</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">],</span>
     <span class="n">pos_run</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">nel</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">,</span> <span class="n">nel</span><span class="o">.</span><span class="n">PositionArray</span><span class="p">],</span>
@@ -9518,24 +9448,7 @@ In the future, these should be stored for all sub fields.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/tuning/maps.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1191</span>
-<span class="normal">1192</span>
-<span class="normal">1193</span>
-<span class="normal">1194</span>
-<span class="normal">1195</span>
-<span class="normal">1196</span>
-<span class="normal">1197</span>
-<span class="normal">1198</span>
-<span class="normal">1199</span>
-<span class="normal">1200</span>
-<span class="normal">1201</span>
-<span class="normal">1202</span>
-<span class="normal">1203</span>
-<span class="normal">1204</span>
-<span class="normal">1205</span>
-<span class="normal">1206</span>
-<span class="normal">1207</span>
-<span class="normal">1208</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1208</span>
 <span class="normal">1209</span>
 <span class="normal">1210</span>
 <span class="normal">1211</span>
@@ -9590,7 +9503,24 @@ In the future, these should be stored for all sub fields.</p>
 <span class="normal">1260</span>
 <span class="normal">1261</span>
 <span class="normal">1262</span>
-<span class="normal">1263</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_ratemap_2d</span><span class="p">(</span>
+<span class="normal">1263</span>
+<span class="normal">1264</span>
+<span class="normal">1265</span>
+<span class="normal">1266</span>
+<span class="normal">1267</span>
+<span class="normal">1268</span>
+<span class="normal">1269</span>
+<span class="normal">1270</span>
+<span class="normal">1271</span>
+<span class="normal">1272</span>
+<span class="normal">1273</span>
+<span class="normal">1274</span>
+<span class="normal">1275</span>
+<span class="normal">1276</span>
+<span class="normal">1277</span>
+<span class="normal">1278</span>
+<span class="normal">1279</span>
+<span class="normal">1280</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_ratemap_2d</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">st_run</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">nel</span><span class="o">.</span><span class="n">SpikeTrainArray</span><span class="p">,</span> <span class="n">nel</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">],</span>
     <span class="n">pos_run</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">nel</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">,</span> <span class="n">nel</span><span class="o">.</span><span class="n">PositionArray</span><span class="p">],</span>
@@ -9688,7 +9618,46 @@ each detected field.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/tuning/maps.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1452</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1413</span>
+<span class="normal">1414</span>
+<span class="normal">1415</span>
+<span class="normal">1416</span>
+<span class="normal">1417</span>
+<span class="normal">1418</span>
+<span class="normal">1419</span>
+<span class="normal">1420</span>
+<span class="normal">1421</span>
+<span class="normal">1422</span>
+<span class="normal">1423</span>
+<span class="normal">1424</span>
+<span class="normal">1425</span>
+<span class="normal">1426</span>
+<span class="normal">1427</span>
+<span class="normal">1428</span>
+<span class="normal">1429</span>
+<span class="normal">1430</span>
+<span class="normal">1431</span>
+<span class="normal">1432</span>
+<span class="normal">1433</span>
+<span class="normal">1434</span>
+<span class="normal">1435</span>
+<span class="normal">1436</span>
+<span class="normal">1437</span>
+<span class="normal">1438</span>
+<span class="normal">1439</span>
+<span class="normal">1440</span>
+<span class="normal">1441</span>
+<span class="normal">1442</span>
+<span class="normal">1443</span>
+<span class="normal">1444</span>
+<span class="normal">1445</span>
+<span class="normal">1446</span>
+<span class="normal">1447</span>
+<span class="normal">1448</span>
+<span class="normal">1449</span>
+<span class="normal">1450</span>
+<span class="normal">1451</span>
+<span class="normal">1452</span>
 <span class="normal">1453</span>
 <span class="normal">1454</span>
 <span class="normal">1455</span>
@@ -9748,53 +9717,22 @@ each detected field.</p>
 <span class="normal">1509</span>
 <span class="normal">1510</span>
 <span class="normal">1511</span>
-<span class="normal">1512</span>
-<span class="normal">1513</span>
-<span class="normal">1514</span>
-<span class="normal">1515</span>
-<span class="normal">1516</span>
-<span class="normal">1517</span>
-<span class="normal">1518</span>
-<span class="normal">1519</span>
-<span class="normal">1520</span>
-<span class="normal">1521</span>
-<span class="normal">1522</span>
-<span class="normal">1523</span>
-<span class="normal">1524</span>
-<span class="normal">1525</span>
-<span class="normal">1526</span>
-<span class="normal">1527</span>
-<span class="normal">1528</span>
-<span class="normal">1529</span>
-<span class="normal">1530</span>
-<span class="normal">1531</span>
-<span class="normal">1532</span>
-<span class="normal">1533</span>
-<span class="normal">1534</span>
-<span class="normal">1535</span>
-<span class="normal">1536</span>
-<span class="normal">1537</span>
-<span class="normal">1538</span>
-<span class="normal">1539</span>
-<span class="normal">1540</span>
-<span class="normal">1541</span>
-<span class="normal">1542</span>
-<span class="normal">1543</span>
-<span class="normal">1544</span>
-<span class="normal">1545</span>
-<span class="normal">1546</span>
-<span class="normal">1547</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">find_fields</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">1512</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">find_fields</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Find place fields in the spatial maps.</span>
 
 <span class="sd">    This method detects place fields from the spatial maps and calculates</span>
 <span class="sd">    their properties, including width, peak firing rate, and a mask for</span>
 <span class="sd">    each detected field.</span>
 <span class="sd">    """</span>
+    <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">dim</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Field detection supports only 1D and 2D maps"</span><span class="p">)</span>
+
     <span class="kn">from</span><span class="w"> </span><span class="nn">skimage</span><span class="w"> </span><span class="kn">import</span> <span class="n">measure</span>
 
     <span class="n">field_width</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="n">peak_rate</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="n">mask</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">min_size</span> <span class="o">=</span> <span class="mi">0</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">place_field_min_size</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">place_field_min_size</span>
 
     <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">place_field_max_size</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">dim</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
         <span class="c1"># For 1D, use the bin size for dimension 0</span>
@@ -9811,7 +9749,7 @@ each detected field.</p>
             <span class="n">map_fields</span> <span class="o">=</span> <span class="n">fields</span><span class="o">.</span><span class="n">map_stats2</span><span class="p">(</span>
                 <span class="n">ratemap_</span><span class="p">,</span>
                 <span class="n">threshold</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">place_field_thres</span><span class="p">,</span>
-                <span class="n">min_size</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">place_field_min_size</span> <span class="o">/</span> <span class="n">x_binsize</span><span class="p">,</span>
+                <span class="n">min_size</span><span class="o">=</span><span class="n">min_size</span> <span class="o">/</span> <span class="n">x_binsize</span><span class="p">,</span>
                 <span class="n">max_size</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">place_field_max_size</span> <span class="o">/</span> <span class="n">x_binsize</span><span class="p">,</span>
                 <span class="n">min_peak</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">place_field_min_peak</span><span class="p">,</span>
                 <span class="n">sigma</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">place_field_sigma</span><span class="p">,</span>
@@ -9828,14 +9766,14 @@ each detected field.</p>
                 <span class="n">mask</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">map_fields</span><span class="p">[</span><span class="s2">"fields"</span><span class="p">])</span>
 
     <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">dim</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
-        <span class="c1"># Use average of x and y bin sizes for 2D field calculations</span>
+        <span class="c1"># Keep the existing size filters independent of width measurement.</span>
         <span class="n">avg_binsize</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">s_binsize_array</span><span class="p">[:</span><span class="mi">2</span><span class="p">])</span>
         <span class="k">for</span> <span class="n">ratemap_</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">tc</span><span class="o">.</span><span class="n">ratemap</span><span class="p">:</span>
             <span class="n">peaks</span> <span class="o">=</span> <span class="n">fields</span><span class="o">.</span><span class="n">compute_2d_place_fields</span><span class="p">(</span>
                 <span class="n">ratemap_</span><span class="p">,</span>
                 <span class="n">min_firing_rate</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">place_field_min_peak</span><span class="p">,</span>
                 <span class="n">thresh</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">place_field_thres</span><span class="p">,</span>
-                <span class="n">min_size</span><span class="o">=</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">place_field_min_size</span> <span class="o">/</span> <span class="n">avg_binsize</span><span class="p">),</span>
+                <span class="n">min_size</span><span class="o">=</span><span class="n">min_size</span> <span class="o">/</span> <span class="n">avg_binsize</span><span class="p">,</span>
                 <span class="n">max_size</span><span class="o">=</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">place_field_max_size</span> <span class="o">/</span> <span class="n">avg_binsize</span><span class="p">),</span>
                 <span class="n">sigma</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">place_field_sigma</span><span class="p">,</span>
             <span class="p">)</span>
@@ -9868,9 +9806,9 @@ each detected field.</p>
                     <span class="n">field_width</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">)</span>
                     <span class="n">peak_rate</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">)</span>
                 <span class="k">else</span><span class="p">:</span>
-                    <span class="n">field_width</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-                        <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">pdist</span><span class="p">(</span><span class="n">primary_contour</span><span class="p">,</span> <span class="s2">"euclidean"</span><span class="p">))</span> <span class="o">*</span> <span class="n">avg_binsize</span>
-                    <span class="p">)</span>
+                    <span class="c1"># Contour axes follow the ratemap's (x, y) bin order.</span>
+                    <span class="n">coordinates</span> <span class="o">=</span> <span class="n">primary_contour</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">s_binsize_array</span>
+                    <span class="n">field_width</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">pdist</span><span class="p">(</span><span class="n">coordinates</span><span class="p">,</span> <span class="s2">"euclidean"</span><span class="p">)))</span>
                     <span class="n">peak_rate</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">ratemap_</span><span class="p">[</span><span class="n">primary_field</span><span class="p">]</span><span class="o">.</span><span class="n">max</span><span class="p">())</span>
 
     <span class="bp">self</span><span class="o">.</span><span class="n">tc</span><span class="o">.</span><span class="n">field_width</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">field_width</span><span class="p">)</span>
@@ -9972,24 +9910,7 @@ Default is False to maintain backward compatibility.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/tuning/maps.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">856</span>
-<span class="normal">857</span>
-<span class="normal">858</span>
-<span class="normal">859</span>
-<span class="normal">860</span>
-<span class="normal">861</span>
-<span class="normal">862</span>
-<span class="normal">863</span>
-<span class="normal">864</span>
-<span class="normal">865</span>
-<span class="normal">866</span>
-<span class="normal">867</span>
-<span class="normal">868</span>
-<span class="normal">869</span>
-<span class="normal">870</span>
-<span class="normal">871</span>
-<span class="normal">872</span>
-<span class="normal">873</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">873</span>
 <span class="normal">874</span>
 <span class="normal">875</span>
 <span class="normal">876</span>
@@ -10080,7 +10001,24 @@ Default is False to maintain backward compatibility.</p>
 <span class="normal">961</span>
 <span class="normal">962</span>
 <span class="normal">963</span>
-<span class="normal">964</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">map_1d</span><span class="p">(</span>
+<span class="normal">964</span>
+<span class="normal">965</span>
+<span class="normal">966</span>
+<span class="normal">967</span>
+<span class="normal">968</span>
+<span class="normal">969</span>
+<span class="normal">970</span>
+<span class="normal">971</span>
+<span class="normal">972</span>
+<span class="normal">973</span>
+<span class="normal">974</span>
+<span class="normal">975</span>
+<span class="normal">976</span>
+<span class="normal">977</span>
+<span class="normal">978</span>
+<span class="normal">979</span>
+<span class="normal">980</span>
+<span class="normal">981</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">map_1d</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">pos</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="n">nel</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">,</span> <span class="n">nel</span><span class="o">.</span><span class="n">PositionArray</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">use_base_class</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
@@ -10282,24 +10220,7 @@ Default is False to maintain backward compatibility.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/tuning/maps.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1060</span>
-<span class="normal">1061</span>
-<span class="normal">1062</span>
-<span class="normal">1063</span>
-<span class="normal">1064</span>
-<span class="normal">1065</span>
-<span class="normal">1066</span>
-<span class="normal">1067</span>
-<span class="normal">1068</span>
-<span class="normal">1069</span>
-<span class="normal">1070</span>
-<span class="normal">1071</span>
-<span class="normal">1072</span>
-<span class="normal">1073</span>
-<span class="normal">1074</span>
-<span class="normal">1075</span>
-<span class="normal">1076</span>
-<span class="normal">1077</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1077</span>
 <span class="normal">1078</span>
 <span class="normal">1079</span>
 <span class="normal">1080</span>
@@ -10391,7 +10312,24 @@ Default is False to maintain backward compatibility.</p>
 <span class="normal">1166</span>
 <span class="normal">1167</span>
 <span class="normal">1168</span>
-<span class="normal">1169</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">map_2d</span><span class="p">(</span>
+<span class="normal">1169</span>
+<span class="normal">1170</span>
+<span class="normal">1171</span>
+<span class="normal">1172</span>
+<span class="normal">1173</span>
+<span class="normal">1174</span>
+<span class="normal">1175</span>
+<span class="normal">1176</span>
+<span class="normal">1177</span>
+<span class="normal">1178</span>
+<span class="normal">1179</span>
+<span class="normal">1180</span>
+<span class="normal">1181</span>
+<span class="normal">1182</span>
+<span class="normal">1183</span>
+<span class="normal">1184</span>
+<span class="normal">1185</span>
+<span class="normal">1186</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">map_2d</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">pos</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="n">nel</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">,</span> <span class="n">nel</span><span class="o">.</span><span class="n">PositionArray</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">use_base_class</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
@@ -10577,24 +10515,7 @@ Default is False to maintain backward compatibility.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/tuning/maps.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1265</span>
-<span class="normal">1266</span>
-<span class="normal">1267</span>
-<span class="normal">1268</span>
-<span class="normal">1269</span>
-<span class="normal">1270</span>
-<span class="normal">1271</span>
-<span class="normal">1272</span>
-<span class="normal">1273</span>
-<span class="normal">1274</span>
-<span class="normal">1275</span>
-<span class="normal">1276</span>
-<span class="normal">1277</span>
-<span class="normal">1278</span>
-<span class="normal">1279</span>
-<span class="normal">1280</span>
-<span class="normal">1281</span>
-<span class="normal">1282</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1282</span>
 <span class="normal">1283</span>
 <span class="normal">1284</span>
 <span class="normal">1285</span>
@@ -10637,7 +10558,24 @@ Default is False to maintain backward compatibility.</p>
 <span class="normal">1322</span>
 <span class="normal">1323</span>
 <span class="normal">1324</span>
-<span class="normal">1325</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">map_nd</span><span class="p">(</span>
+<span class="normal">1325</span>
+<span class="normal">1326</span>
+<span class="normal">1327</span>
+<span class="normal">1328</span>
+<span class="normal">1329</span>
+<span class="normal">1330</span>
+<span class="normal">1331</span>
+<span class="normal">1332</span>
+<span class="normal">1333</span>
+<span class="normal">1334</span>
+<span class="normal">1335</span>
+<span class="normal">1336</span>
+<span class="normal">1337</span>
+<span class="normal">1338</span>
+<span class="normal">1339</span>
+<span class="normal">1340</span>
+<span class="normal">1341</span>
+<span class="normal">1342</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">map_nd</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span> <span class="n">pos</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="n">nel</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">,</span> <span class="n">nel</span><span class="o">.</span><span class="n">PositionArray</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Maps N-dimensional data for the spatial tuning curve using the base class.</span>
@@ -10807,7 +10745,42 @@ where <code>basepath</code> is the base path of the data.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/tuning/maps.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1549</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1514</span>
+<span class="normal">1515</span>
+<span class="normal">1516</span>
+<span class="normal">1517</span>
+<span class="normal">1518</span>
+<span class="normal">1519</span>
+<span class="normal">1520</span>
+<span class="normal">1521</span>
+<span class="normal">1522</span>
+<span class="normal">1523</span>
+<span class="normal">1524</span>
+<span class="normal">1525</span>
+<span class="normal">1526</span>
+<span class="normal">1527</span>
+<span class="normal">1528</span>
+<span class="normal">1529</span>
+<span class="normal">1530</span>
+<span class="normal">1531</span>
+<span class="normal">1532</span>
+<span class="normal">1533</span>
+<span class="normal">1534</span>
+<span class="normal">1535</span>
+<span class="normal">1536</span>
+<span class="normal">1537</span>
+<span class="normal">1538</span>
+<span class="normal">1539</span>
+<span class="normal">1540</span>
+<span class="normal">1541</span>
+<span class="normal">1542</span>
+<span class="normal">1543</span>
+<span class="normal">1544</span>
+<span class="normal">1545</span>
+<span class="normal">1546</span>
+<span class="normal">1547</span>
+<span class="normal">1548</span>
+<span class="normal">1549</span>
 <span class="normal">1550</span>
 <span class="normal">1551</span>
 <span class="normal">1552</span>
@@ -10868,42 +10841,7 @@ where <code>basepath</code> is the base path of the data.</p>
 <span class="normal">1607</span>
 <span class="normal">1608</span>
 <span class="normal">1609</span>
-<span class="normal">1610</span>
-<span class="normal">1611</span>
-<span class="normal">1612</span>
-<span class="normal">1613</span>
-<span class="normal">1614</span>
-<span class="normal">1615</span>
-<span class="normal">1616</span>
-<span class="normal">1617</span>
-<span class="normal">1618</span>
-<span class="normal">1619</span>
-<span class="normal">1620</span>
-<span class="normal">1621</span>
-<span class="normal">1622</span>
-<span class="normal">1623</span>
-<span class="normal">1624</span>
-<span class="normal">1625</span>
-<span class="normal">1626</span>
-<span class="normal">1627</span>
-<span class="normal">1628</span>
-<span class="normal">1629</span>
-<span class="normal">1630</span>
-<span class="normal">1631</span>
-<span class="normal">1632</span>
-<span class="normal">1633</span>
-<span class="normal">1634</span>
-<span class="normal">1635</span>
-<span class="normal">1636</span>
-<span class="normal">1637</span>
-<span class="normal">1638</span>
-<span class="normal">1639</span>
-<span class="normal">1640</span>
-<span class="normal">1641</span>
-<span class="normal">1642</span>
-<span class="normal">1643</span>
-<span class="normal">1644</span>
-<span class="normal">1645</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save_mat_file</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">basepath</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">UID</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">1610</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save_mat_file</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">basepath</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">UID</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Save firing rate map data to a .mat file in MATLAB format.</span>
 
 <span class="sd">    The saved file will contain the following variables:</span>
@@ -10936,8 +10874,8 @@ where <code>basepath</code> is the base path of the data.</p>
 <span class="sd">    -------</span>
 <span class="sd">    None</span>
 <span class="sd">    """</span>
-    <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">dim</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"1d storeage not implemented"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">dim</span> <span class="o">!=</span> <span class="mi">2</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"MATLAB export supports only 2D maps"</span><span class="p">)</span>
 
     <span class="c1"># set up dict</span>
     <span class="n">firingRateMap</span> <span class="o">=</span> <span class="p">{}</span>
@@ -10948,7 +10886,6 @@ where <code>basepath</code> is the base path of the data.</p>
 
     <span class="c1"># set up empty fields for conversion to matlab cell array</span>
     <span class="n">firingRateMap</span><span class="p">[</span><span class="s2">"map"</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">empty</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tc</span><span class="o">.</span><span class="n">ratemap</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">object</span><span class="p">)</span>
-    <span class="n">firingRateMap</span><span class="p">[</span><span class="s2">"field"</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">empty</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tc</span><span class="o">.</span><span class="n">ratemap</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">object</span><span class="p">)</span>
 
     <span class="c1"># Iterate over the ratemaps and store each one in a cell of the cell array</span>
     <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">ratemap</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tc</span><span class="o">.</span><span class="n">ratemap</span><span class="p">):</span>
@@ -10963,6 +10900,7 @@ where <code>basepath</code> is the base path of the data.</p>
 
     <span class="c1"># store field mask if exist</span>
     <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tc</span><span class="p">,</span> <span class="s2">"field_mask"</span><span class="p">):</span>
+        <span class="n">firingRateMap</span><span class="p">[</span><span class="s2">"field"</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">empty</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tc</span><span class="o">.</span><span class="n">ratemap</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">object</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">field_mask</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tc</span><span class="o">.</span><span class="n">field_mask</span><span class="p">):</span>
             <span class="n">firingRateMap</span><span class="p">[</span><span class="s2">"field"</span><span class="p">][</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">field_mask</span>
 
@@ -11048,32 +10986,15 @@ spatial information against the null distribution are calculated.</p>
 
 <details class="note" open>
   <summary>Notes</summary>
-  <p>Uses at most <code>n_shuff</code> running position samples as shuffles. For short
-recordings, p-values use the actual number generated. The requested
-<code>n_shuff</code> value is preserved. At least one running sample and a
-positive integer shuffle count are required.</p>
+  <p>Draws distinct nonzero circular shifts without replacement. For N
+running position samples, p-values use at most N - 1 shifts. The
+requested <code>n_shuff</code> value is preserved. At least two running samples
+and a positive integer shuffle count are required.</p>
 </details>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/tuning/maps.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1327</span>
-<span class="normal">1328</span>
-<span class="normal">1329</span>
-<span class="normal">1330</span>
-<span class="normal">1331</span>
-<span class="normal">1332</span>
-<span class="normal">1333</span>
-<span class="normal">1334</span>
-<span class="normal">1335</span>
-<span class="normal">1336</span>
-<span class="normal">1337</span>
-<span class="normal">1338</span>
-<span class="normal">1339</span>
-<span class="normal">1340</span>
-<span class="normal">1341</span>
-<span class="normal">1342</span>
-<span class="normal">1343</span>
-<span class="normal">1344</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1344</span>
 <span class="normal">1345</span>
 <span class="normal">1346</span>
 <span class="normal">1347</span>
@@ -11140,46 +11061,7 @@ positive integer shuffle count are required.</p>
 <span class="normal">1408</span>
 <span class="normal">1409</span>
 <span class="normal">1410</span>
-<span class="normal">1411</span>
-<span class="normal">1412</span>
-<span class="normal">1413</span>
-<span class="normal">1414</span>
-<span class="normal">1415</span>
-<span class="normal">1416</span>
-<span class="normal">1417</span>
-<span class="normal">1418</span>
-<span class="normal">1419</span>
-<span class="normal">1420</span>
-<span class="normal">1421</span>
-<span class="normal">1422</span>
-<span class="normal">1423</span>
-<span class="normal">1424</span>
-<span class="normal">1425</span>
-<span class="normal">1426</span>
-<span class="normal">1427</span>
-<span class="normal">1428</span>
-<span class="normal">1429</span>
-<span class="normal">1430</span>
-<span class="normal">1431</span>
-<span class="normal">1432</span>
-<span class="normal">1433</span>
-<span class="normal">1434</span>
-<span class="normal">1435</span>
-<span class="normal">1436</span>
-<span class="normal">1437</span>
-<span class="normal">1438</span>
-<span class="normal">1439</span>
-<span class="normal">1440</span>
-<span class="normal">1441</span>
-<span class="normal">1442</span>
-<span class="normal">1443</span>
-<span class="normal">1444</span>
-<span class="normal">1445</span>
-<span class="normal">1446</span>
-<span class="normal">1447</span>
-<span class="normal">1448</span>
-<span class="normal">1449</span>
-<span class="normal">1450</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">shuffle_spatial_information</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
+<span class="normal">1411</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">shuffle_spatial_information</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Shuffle spatial information and compute p-values for observed vs. null.</span>
 
 <span class="sd">    This method creates shuffled coordinates of the position data and computes</span>
@@ -11193,10 +11075,10 @@ positive integer shuffle count are required.</p>
 
 <span class="sd">    Notes</span>
 <span class="sd">    -----</span>
-<span class="sd">    Uses at most ``n_shuff`` running position samples as shuffles. For short</span>
-<span class="sd">    recordings, p-values use the actual number generated. The requested</span>
-<span class="sd">    ``n_shuff`` value is preserved. At least one running sample and a</span>
-<span class="sd">    positive integer shuffle count are required.</span>
+<span class="sd">    Draws distinct nonzero circular shifts without replacement. For N</span>
+<span class="sd">    running position samples, p-values use at most N - 1 shifts. The</span>
+<span class="sd">    requested ``n_shuff`` value is preserved. At least two running samples</span>
+<span class="sd">    and a positive integer shuffle count are required.</span>
 <span class="sd">    """</span>
 
     <span class="k">if</span> <span class="p">(</span>
@@ -11206,94 +11088,38 @@ positive integer shuffle count are required.</p>
     <span class="p">):</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"n_shuff must be a positive integer"</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">create_shuffled_coordinates</span><span class="p">(</span>
-        <span class="n">X</span><span class="p">:</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">n_shuff</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">500</span>
-    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">List</span><span class="p">[</span><span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">]]:</span>
-<span class="w">        </span><span class="sd">"""Create shuffled coordinates by rolling the original coordinates.</span>
-
-<span class="sd">        Parameters</span>
-<span class="sd">        ----------</span>
-<span class="sd">        X : np.ndarray</span>
-<span class="sd">            Original position data.</span>
-<span class="sd">        n_shuff : int, optional</span>
-<span class="sd">            Number of shuffles to create (default is 500).</span>
-
-<span class="sd">        Returns</span>
-<span class="sd">        -------</span>
-<span class="sd">        List[np.ndarray]</span>
-<span class="sd">            List of shuffled coordinates.</span>
-<span class="sd">        """</span>
-        <span class="n">range_</span> <span class="o">=</span> <span class="n">X</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
-
-        <span class="c1"># if fewer coordinates then shuffles, reduce number of shuffles to n coords</span>
-        <span class="n">n_shuff</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">min</span><span class="p">([</span><span class="n">range_</span><span class="p">,</span> <span class="n">n_shuff</span><span class="p">])</span>
-
-        <span class="n">surrogate</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">choice</span><span class="p">(</span>
-            <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="o">-</span><span class="n">range_</span><span class="p">,</span> <span class="n">range_</span><span class="p">),</span> <span class="n">size</span><span class="o">=</span><span class="n">n_shuff</span><span class="p">,</span> <span class="n">replace</span><span class="o">=</span><span class="kc">False</span>
+    <span class="n">pos_run</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">pos</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">run_epochs</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">pos_run</span><span class="o">.</span><span class="n">isempty</span> <span class="ow">or</span> <span class="n">pos_run</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">2</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="s2">"Spatial information shuffling requires at least two running position samples"</span>
         <span class="p">)</span>
-        <span class="n">x_temp</span> <span class="o">=</span> <span class="p">[]</span>
-        <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">surrogate</span><span class="p">:</span>
-            <span class="n">x_temp</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">roll</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">))</span>
 
-        <span class="k">return</span> <span class="n">x_temp</span>
+    <span class="c1"># Offsets differing by a full recording length produce the same roll.</span>
+    <span class="c1"># Zero is the observation, already included in the p-value correction.</span>
+    <span class="n">available</span> <span class="o">=</span> <span class="n">pos_run</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="mi">1</span>
+    <span class="n">count</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">n_shuff</span><span class="p">,</span> <span class="n">available</span><span class="p">)</span>
+    <span class="n">shifts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">choice</span><span class="p">(</span><span class="n">available</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="n">count</span><span class="p">,</span> <span class="n">replace</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">get_spatial_infos</span><span class="p">(</span>
-        <span class="n">pos_shuff</span><span class="p">:</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">ts</span><span class="p">:</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">dim</span><span class="p">:</span> <span class="nb">int</span>
-    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Get spatial information for shuffled position data.</span>
-
-<span class="sd">        Parameters</span>
-<span class="sd">        ----------</span>
-<span class="sd">        pos_shuff : np.ndarray</span>
-<span class="sd">            Shuffled position data.</span>
-<span class="sd">        ts : np.ndarray</span>
-<span class="sd">            Timestamps corresponding to the shuffled data.</span>
-<span class="sd">        dim : int</span>
-<span class="sd">            Dimension of the spatial data (1 or 2).</span>
-
-<span class="sd">        Returns</span>
-<span class="sd">        -------</span>
-<span class="sd">        float</span>
-<span class="sd">            Spatial information calculated from the tuning curve.</span>
-<span class="sd">        """</span>
-        <span class="n">shuffled_pos</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="n">nel</span><span class="o">.</span><span class="n">AnalogSignalArray</span><span class="p">(</span>
-            <span class="n">data</span><span class="o">=</span><span class="n">pos_shuff</span><span class="p">,</span>
-            <span class="n">timestamps</span><span class="o">=</span><span class="n">ts</span><span class="p">,</span>
-        <span class="p">)</span>
-        <span class="k">if</span> <span class="n">dim</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_spatial_infos</span><span class="p">(</span><span class="n">shift</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
+        <span class="c1"># Allocate a trajectory only when its worker needs it. Keep the</span>
+        <span class="c1"># original timestamps, sampling rate and running support.</span>
+        <span class="n">shuffled_pos</span> <span class="o">=</span> <span class="n">copy</span><span class="o">.</span><span class="n">copy</span><span class="p">(</span><span class="n">pos_run</span><span class="p">)</span>
+        <span class="n">shuffled_pos</span><span class="o">.</span><span class="n">data</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">roll</span><span class="p">(</span><span class="n">pos_run</span><span class="o">.</span><span class="n">data</span><span class="p">,</span> <span class="n">shift</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">dim</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
             <span class="n">tc</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">map_1d</span><span class="p">(</span><span class="n">shuffled_pos</span><span class="p">)</span>
-            <span class="k">return</span> <span class="n">tc</span><span class="o">.</span><span class="n">spatial_information</span><span class="p">()</span>
-        <span class="k">elif</span> <span class="n">dim</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
+        <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">dim</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
             <span class="n">tc</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">map_2d</span><span class="p">(</span><span class="n">shuffled_pos</span><span class="p">)</span>
-            <span class="k">return</span> <span class="n">tc</span><span class="o">.</span><span class="n">spatial_information</span><span class="p">()</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="n">tc</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">map_nd</span><span class="p">(</span><span class="n">shuffled_pos</span><span class="p">)</span>
-            <span class="k">return</span> <span class="n">tc</span><span class="o">.</span><span class="n">spatial_information</span><span class="p">()</span>
+        <span class="k">return</span> <span class="n">tc</span><span class="o">.</span><span class="n">spatial_information</span><span class="p">()</span>
 
-    <span class="c1"># Restrict position data to running epochs before creating shuffles so</span>
-    <span class="c1"># the null distribution reflects the actual samples used for mapping</span>
-    <span class="c1"># (avoid pulling non-running or gap samples into shuffles).</span>
-    <span class="n">pos_run</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">pos</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">run_epochs</span><span class="p">]</span>
-    <span class="k">if</span> <span class="n">pos_run</span><span class="o">.</span><span class="n">isempty</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-            <span class="s2">"Spatial information shuffling requires running position samples"</span>
-        <span class="p">)</span>
-    <span class="n">pos_data_shuff</span> <span class="o">=</span> <span class="n">create_shuffled_coordinates</span><span class="p">(</span><span class="n">pos_run</span><span class="o">.</span><span class="n">data</span><span class="p">,</span> <span class="n">n_shuff</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">n_shuff</span><span class="p">)</span>
-
-    <span class="c1"># construct tuning curves for each position shuffle</span>
     <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">parallel_shuff</span><span class="p">:</span>
-        <span class="n">num_cores</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">multiprocessing</span><span class="o">.</span><span class="n">cpu_count</span><span class="p">(),</span> <span class="nb">len</span><span class="p">(</span><span class="n">pos_data_shuff</span><span class="p">))</span>
+        <span class="n">num_cores</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">multiprocessing</span><span class="o">.</span><span class="n">cpu_count</span><span class="p">(),</span> <span class="nb">len</span><span class="p">(</span><span class="n">shifts</span><span class="p">))</span>
         <span class="n">shuffle_spatial_info</span> <span class="o">=</span> <span class="n">Parallel</span><span class="p">(</span><span class="n">n_jobs</span><span class="o">=</span><span class="n">num_cores</span><span class="p">)(</span>
-            <span class="n">delayed</span><span class="p">(</span><span class="n">get_spatial_infos</span><span class="p">)(</span>
-                <span class="n">shuffled_pos</span><span class="p">,</span> <span class="n">pos_run</span><span class="o">.</span><span class="n">abscissa_vals</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">dim</span>
-            <span class="p">)</span>
-            <span class="k">for</span> <span class="n">shuffled_pos</span> <span class="ow">in</span> <span class="n">pos_data_shuff</span>
+            <span class="n">delayed</span><span class="p">(</span><span class="n">get_spatial_infos</span><span class="p">)(</span><span class="n">shift</span><span class="p">)</span> <span class="k">for</span> <span class="n">shift</span> <span class="ow">in</span> <span class="n">shifts</span>
         <span class="p">)</span>
     <span class="k">else</span><span class="p">:</span>
-        <span class="n">shuffle_spatial_info</span> <span class="o">=</span> <span class="p">[</span>
-            <span class="n">get_spatial_infos</span><span class="p">(</span><span class="n">shuffled_pos</span><span class="p">,</span> <span class="n">pos_run</span><span class="o">.</span><span class="n">abscissa_vals</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">dim</span><span class="p">)</span>
-            <span class="k">for</span> <span class="n">shuffled_pos</span> <span class="ow">in</span> <span class="n">pos_data_shuff</span>
-        <span class="p">]</span>
+        <span class="n">shuffle_spatial_info</span> <span class="o">=</span> <span class="p">[</span><span class="n">get_spatial_infos</span><span class="p">(</span><span class="n">shift</span><span class="p">)</span> <span class="k">for</span> <span class="n">shift</span> <span class="ow">in</span> <span class="n">shifts</span><span class="p">]</span>
 
     <span class="c1"># calculate p values for the obs vs null</span>
     <span class="n">_</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">spatial_information_pvalues</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">spatial_information_zscore</span> <span class="o">=</span> <span class="p">(</span>
