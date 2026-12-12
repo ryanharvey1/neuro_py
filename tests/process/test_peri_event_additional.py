@@ -14,6 +14,17 @@ from neuro_py.process.peri_event import (
 )
 
 
+def test_crosscorr_overlapping_windows_and_out_of_order_events():
+    spikes = np.array([0.0, 0.125, 0.25, 0.375, 1.0, 1.125])
+    events = np.array([0.125, 0.25, 0.25, 2.0, 0.0, 1.125, 0.125])
+    # Independent windows include repeated events and spikes shared across
+    # adjacent windows. A window beyond the last spike must not exhaust data.
+    expected = np.mean(
+        [crossCorr(np.array([event]), spikes, 0.125, 3) for event in events], axis=0
+    )
+    np.testing.assert_allclose(crossCorr(events, spikes, 0.125, 3), expected)
+
+
 def test_crosscorr_even_nbins_is_adjusted_and_values_are_expected():
     t1 = np.array([1.0, 2.0])
     # Use non-boundary values to avoid floating bin-edge rounding effects.
@@ -172,7 +183,8 @@ class TestPeth:
         # Create spike trains
         spike_train_1 = np.array([0.9, 1.1, 2.1, 2.3])
         spike_train_2 = np.array([0.95, 1.05, 2.05, 2.25])
-        st = SpikeTrainArray([spike_train_1, spike_train_2], fs=1000)
+        support = pytest.importorskip("nelpy").EpochArray([0, 4])
+        st = SpikeTrainArray([spike_train_1, spike_train_2], fs=1000, support=support)
 
         # Create events
         events = np.array([1.0, 2.0])
@@ -258,7 +270,9 @@ class TestPeth:
         event_train_2 = np.array([0.95, 1.05, 2.05, 2.25])
 
         # EventArray expects a list of arrays
-        ea = nelpy.EventArray([event_train_1, event_train_2])
+        ea = nelpy.EventArray(
+            [event_train_1, event_train_2], support=nelpy.EpochArray([0, 4])
+        )
 
         # Create reference events
         events = np.array([1.0, 2.0])
