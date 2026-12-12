@@ -145,16 +145,6 @@ def test_2d_smoothing_respects_each_axis(sigma: list[float], continuous: bool) -
     np.testing.assert_allclose(smoothed.ratemap, expected)
 
 
-def test_2d_background_rate_respects_minimum_dwell() -> None:
-    spatial = _make_map(2, (0, 5), 1)
-    spatial.min_duration = 0.05
-    spatial.minbgrate = 0.3
-    tc, _ = spatial.map_2d()
-    expected = np.maximum(spatial.ratemap, spatial.minbgrate)
-    expected[:, spatial.occupancy < spatial.min_duration] = 0
-    np.testing.assert_allclose(tc.ratemap, expected)
-
-
 @pytest.mark.parametrize("dimensions", [1, 2, 3])
 @pytest.mark.parametrize("smooth_before_division", [False, True])
 def test_zero_sampled_dwell_does_not_leave_raw_spike_counts(

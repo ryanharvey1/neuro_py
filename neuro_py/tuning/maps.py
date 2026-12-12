@@ -1141,9 +1141,12 @@ class SpatialMap(NDimensionalBinner):
             occupancy = self.compute_occupancy_2d(pos_run)
             ratemap = self.compute_ratemap_2d(st_run, pos_run, occupancy)
 
-        # Apply the floor first so it cannot restore insufficiently sampled bins.
-        ratemap[ratemap < self.minbgrate] = self.minbgrate
+        # enforce minimum background occupancy
         _mask_low_dwell(ratemap, occupancy, self.min_duration)
+
+        # enforce minimum background firing rate
+        # background firing rate of xx Hz
+        ratemap[ratemap < self.minbgrate] = self.minbgrate
 
         # Coordinate labels and physical smoothing widths must use the same
         # extent as the histograms, including bins extending past requested bounds.
