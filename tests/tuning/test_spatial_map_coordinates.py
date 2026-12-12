@@ -15,7 +15,7 @@ def _make_map(
     binsize: float,
     continuous: bool = False,
     dimension_bounds: bool = False,
-    sigma: float = 0,
+    sigma: float | list[float] = 0,
     smooth_before_division: bool = False,
     interpolate_dwell: bool = False,
 ) -> SpatialMap:
@@ -134,6 +134,53 @@ def test_smoothing_uses_histogram_bin_widths(dimensions: int, continuous: bool) 
     )
     np.testing.assert_allclose(smoothed.ratemap, expected)
     np.testing.assert_array_equal(smoothed.occupancy, raw.occupancy)
+
+
+@pytest.mark.parametrize("sigma", [[0, 1], [1, 0], [1, 2]])
+@pytest.mark.parametrize("continuous", [False, True])
+def test_2d_smoothing_respects_each_axis(sigma: list[float], continuous: bool) -> None:
+    raw = _make_map(2, (0, 5), 1, continuous)
+    smoothed = _make_map(2, (0, 5), 1, continuous, sigma=sigma)
+    expected = gaussian_filter(raw.ratemap, sigma=(0, *sigma), mode="reflect")
+    np.testing.assert_allclose(smoothed.ratemap, expected)
+
+
+def test_2d_background_rate_respects_minimum_dwell() -> None:
+    spatial = _make_map(2, (0, 5), 1)
+    spatial.min_duration = 0.05
+    spatial.minbgrate = 0.3
+    tc, _ = spatial.map_2d()
+    expected = np.maximum(spatial.ratemap, spatial.minbgrate)
+    expected[:, spatial.occupancy < spatial.min_duration] = 0
+    np.testing.assert_allclose(tc.ratemap, expected)
+
+
+@pytest.mark.parametrize("dimensions", [1, 2, 3])
+@pytest.mark.parametrize("smooth_before_division", [False, True])
+def test_zero_sampled_dwell_does_not_leave_raw_spike_counts(
+    dimensions: int, smooth_before_division: bool
+) -> None:
+    timestamps = np.arange(5) / 20
+    pos = nel.AnalogSignalArray(
+        np.tile([0.1, 0.1, 2.1, 2.1, 2.1], (dimensions, 1)),
+        timestamps=timestamps,
+        fs=20,
+    )
+    # Both transition spikes interpolate into the unsampled middle bin.
+    spikes = nel.SpikeTrainArray([0.025, 0.075, 0.076], fs=20000)
+    spatial = SpatialMap(
+        pos,
+        spikes,
+        speed_thres=0,
+        s_binsize=1,
+        tuning_curve_sigma=0,
+        min_duration=0,
+        smooth_before_division=smooth_before_division,
+    )
+    first, middle = (0,) * dimensions, (1,) * dimensions
+    assert spatial.occupancy[middle] == 0
+    assert spatial.ratemap[0][middle] == 0
+    assert spatial.ratemap[0][first] == pytest.approx(10)
 
 
 @pytest.mark.parametrize("dimensions", [1, 2, 3])
