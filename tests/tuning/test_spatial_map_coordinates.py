@@ -175,7 +175,50 @@ def test_zero_sampled_dwell_does_not_leave_raw_spike_counts(
 
 
 @pytest.mark.parametrize("dimensions", [1, 2, 3])
-def test_default_minimum_dwell_accepts_two_40_hz_samples(dimensions: int) -> None:
+def test_spike_defaults_smooth_counts_and_dwell(dimensions: int) -> None:
+    timestamps = np.arange(40) / 40
+    coordinates = np.repeat([1.0, 7.0], [8, 32])
+    pos = nel.AnalogSignalArray(
+        np.tile(coordinates, (dimensions, 1)), timestamps=timestamps, fs=40
+    )
+    spikes = nel.SpikeTrainArray(
+        [timestamps[[1, 2]], timestamps[[20, 25, 30]]], fs=20000
+    )
+    spatial = SpatialMap(pos, spikes, speed_thres=0, dim_minmax=[[0, 9]] * dimensions)
+    assert spatial.s_binsize == 3
+    assert spatial.min_duration == 0
+    assert spatial.smooth_before_division
+    assert not spatial.interpolate_dwell
+    assert not spatial.mask_after_smoothing
+    dwell = np.zeros((3,) * dimensions)
+    dwell[(0,) * dimensions] = 8 / 40
+    dwell[(2,) * dimensions] = 32 / 40
+    counts = np.zeros((2, *dwell.shape))
+    counts[(0,) + (0,) * dimensions] = 2
+    counts[(1,) + (2,) * dimensions] = 3
+    support = gaussian_filter(dwell, sigma=5 / 3)
+    expected = gaussian_filter(counts, sigma=(0,) + (5 / 3,) * dimensions) / support
+    np.testing.assert_allclose(spatial.ratemap, expected)
+    np.testing.assert_allclose(spatial.smoothed_occupancy, support)
+    # Nelpy information metrics can replace occupancy zeros with epsilon.
+    spatial.spatial_information()
+    np.testing.assert_array_equal(spatial.occupancy, dwell)
+    np.testing.assert_array_equal(spatial.occupancy_mask, dwell > 0)
+
+
+@pytest.mark.parametrize("dimensions", [1, 2, 3])
+def test_continuous_defaults_stay_unchanged(dimensions: int) -> None:
+    source = _make_map(dimensions, (0, 9), 3, continuous=True)
+    spatial = SpatialMap(source.pos, source.st, speed_thres=0)
+    assert spatial.tuning_curve_sigma == 3
+    assert spatial.min_duration == 0.05
+    assert not spatial.smooth_before_division
+    expected = gaussian_filter(source.ratemap, sigma=(0,) + (1,) * dimensions)
+    np.testing.assert_allclose(spatial.ratemap, expected)
+
+
+@pytest.mark.parametrize("dimensions", [1, 2, 3])
+def test_explicit_minimum_dwell_accepts_two_40_hz_samples(dimensions: int) -> None:
     # A small sampling rate error is typical when inferred from timestamps.
     fs = 40 * (1 + 1e-11)
     timestamps = np.arange(12) / fs
@@ -184,7 +227,10 @@ def test_default_minimum_dwell_accepts_two_40_hz_samples(dimensions: int) -> Non
         np.tile(coordinates, (dimensions, 1)), timestamps=timestamps, fs=fs
     )
     spikes = nel.SpikeTrainArray(timestamps[[0, 1, 4]], fs=20000)
-    spatial = SpatialMap(pos, spikes, speed_thres=0, s_binsize=1, tuning_curve_sigma=0)
+    spatial = SpatialMap(
+        pos, spikes, speed_thres=0, s_binsize=1, tuning_curve_sigma=0, min_duration=0.05
+    )
+    np.testing.assert_array_equal(spatial.smoothed_occupancy, spatial.occupancy)
 
     single_sample, two_samples = (0,) * dimensions, (1,) * dimensions
     assert spatial.min_duration == 0.05
@@ -263,6 +309,7 @@ def test_smoothing_counts_and_occupancy_weights_rates_by_sampling(
         smoothed_occupancy = gaussian_filter(
             occupancy, sigma=sigma_bins, mode="constant"
         )
+        np.testing.assert_allclose(spatial.smoothed_occupancy, smoothed_occupancy)
         smoothed_counts = gaussian_filter(
             counts, sigma=(0, *sigma_bins), mode="constant"
         )
@@ -307,7 +354,11 @@ def test_smoothing_counts_and_occupancy_weights_rates_by_sampling(
 
     if dimensions == 1 and min_duration == 0 and smooth_before_division:
         rate_smoothed = SpatialMap(
-            pos, spikes, interpolate_dwell=interpolate_dwell, **options
+            pos,
+            spikes,
+            interpolate_dwell=interpolate_dwell,
+            smooth_before_division=False,
+            **options,
         )
         assert spatial.ratemap[0, 0] < rate_smoothed.ratemap[0, 0]
 
@@ -631,9 +682,11 @@ def test_remapping_a_spatial_map_pickled_before_count_smoothing() -> None:
     del spatial.smooth_before_division
     del spatial.interpolate_dwell
     del spatial.mask_after_smoothing
+    del spatial._raw_occupancy
     restored = pickle.loads(pickle.dumps(spatial))
 
     remapped, _ = restored.map_1d()
+    np.testing.assert_array_equal(restored.occupancy, spatial.tc.occupancy)
     np.testing.assert_allclose(remapped.ratemap, spatial.ratemap)
 
 
