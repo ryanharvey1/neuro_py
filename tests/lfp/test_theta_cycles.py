@@ -1,7 +1,30 @@
+from pathlib import Path
+
 import numpy as np
+import pandas as pd
 import pytest
 
-from neuro_py.lfp.theta_cycles import _detect_bycycle_features, get_theta_channel
+from neuro_py.io.loading import load_theta_cycles
+from neuro_py.lfp.theta_cycles import (
+    _detect_bycycle_features,
+    get_theta_channel,
+    save_theta_cycles,
+)
+
+
+def test_native_theta_channel_round_trip(tmp_path: Path) -> None:
+    """A MAT container does not make the Python detector channel one-based."""
+    features = pd.DataFrame(
+        {
+            "sample_peak": [10, 110, 210],
+            "sample_last_trough": [0, 60, 160],
+            "band_amp": [1.0, 1.0, 1.0],
+            "is_burst": [False, True, True],
+        }
+    )
+    save_theta_cycles(features, np.arange(300) / 1000, str(tmp_path), {}, ch=253)
+    saved = load_theta_cycles(str(tmp_path))
+    np.testing.assert_array_equal(saved.theta_channel, [253, 253])
 
 
 def test_native_theta_cycle_detector_returns_saved_feature_columns() -> None:
