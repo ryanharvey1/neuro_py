@@ -152,6 +152,8 @@ class ThetaSequenceResult:
 
 def _analog_support(signal: nel.AnalogSignalArray) -> _Float:
     """Represent retained analog endpoints as half-open sample intervals."""
+    if signal.support.isempty:
+        return np.empty((0, 2))
     intervals = np.array(signal.support.data, dtype=float, copy=True)
     intervals[:, 1] = np.nextafter(intervals[:, 1], np.inf)
     # Assign a shared boundary to the following interval only.
@@ -723,7 +725,9 @@ class ThetaSequenceDecoder:
         Nonfinite samples break tracking support.
     spike_times : nel.SpikeTrainArray or sequence of array_like
         One array of spike times in seconds per unit, on the position clock.
-        A SpikeTrainArray's support also restricts map fitting and decoding.
+        A SpikeTrainArray's support also restricts map fitting and decoding,
+        so build it with the recording or epoch support. Otherwise nelpy
+        infers a support that spans only the first to last spike.
     spike_fs : float, optional
         Acquisition rate in Hz for bare spike arrays. If omitted, the map
         estimator uses timestamps directly. A SpikeTrainArray retains its rate.
@@ -1230,7 +1234,9 @@ def analyze_theta_sequences(
         Cartesian coordinates for 2D. Nonfinite samples break tracking support.
     spike_times : nel.SpikeTrainArray or sequence of array_like
         One spike-time array in seconds for each unit included in the decoder.
-        A SpikeTrainArray's support also restricts map fitting and decoding.
+        A SpikeTrainArray's support also restricts map fitting and decoding,
+        so build it with the recording or epoch support. Otherwise nelpy
+        infers a support that spans only the first to last spike.
     cycles : array_like or nel.EpochArray, shape (n_cycles, 2), optional
         Sorted, nonoverlapping theta boundaries in seconds. Takes precedence
         over LFP. Cycle intervals and spike-counting windows are half-open.

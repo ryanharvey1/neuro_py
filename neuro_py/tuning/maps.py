@@ -3,7 +3,7 @@ import logging
 import multiprocessing
 import os
 import warnings
-from typing import Any, List, Optional, Union
+from typing import Any, List, Optional, Sequence, Union
 
 import nelpy as nel
 import numpy as np
@@ -57,7 +57,7 @@ def _flat_spatial_bins(
 
 
 def _interpolated_spike_counts(
-    units: List[NDArray[Any]] | NDArray[Any],
+    units: Sequence[NDArray[Any]] | NDArray[Any],
     pos: Union[nel.AnalogSignalArray, nel.PositionArray],
     bin_edges: List[NDArray[Any]],
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
@@ -199,7 +199,12 @@ class NDimensionalBinner:
 
     def create_nd_tuning_curve(
         self,
-        st_data: Union[nel.SpikeTrainArray, nel.AnalogSignalArray, List[NDArray[Any]]],
+        st_data: Union[
+            nel.SpikeTrainArray,
+            nel.AnalogSignalArray,
+            Sequence[NDArray[Any]],
+            NDArray[Any],
+        ],
         pos_data: Union[nel.AnalogSignalArray, nel.PositionArray],
         bin_edges: List[NDArray[Any]],
         min_duration: float = _DEFAULT_MIN_DURATION_S,
@@ -219,7 +224,7 @@ class NDimensionalBinner:
         ----------
         st_data : object
             A SpikeTrainArray or AnalogSignalArray. With interpolated dwell,
-            a list of per-unit spike times in seconds also works.
+            a list, tuple or array of per-unit spike times in seconds also works.
         pos_data : object
             Position data (nelpy.AnalogSignalArray or nelpy.PositionArray).
         bin_edges : List[np.ndarray]
@@ -274,9 +279,15 @@ class NDimensionalBinner:
                 )
 
         smooth_spikes = False
-        if not isinstance(st_data, nel.AnalogSignalArray) and (
-            isinstance(st_data, list) or (smooth_before_division or interpolate_dwell)
+        # Per-unit spike-time sequences (list, tuple or array) always take
+        # the spike-map path, which requires interpolated dwell.
+        if isinstance(st_data, nel.AnalogSignalArray) or (
+            isinstance(st_data, nel.SpikeTrainArray)
+            and not (smooth_before_division or interpolate_dwell)
         ):
+            occupancy = self._compute_occupancy_nd(pos_data, bin_edges)
+            ratemap = self._compute_ratemap_nd(st_data, pos_data, occupancy, bin_edges)
+        else:
             occupancy, ratemap = self._compute_spike_map(
                 st_data,
                 pos_data,
@@ -286,9 +297,6 @@ class NDimensionalBinner:
                 smooth_mode,
             )
             smooth_spikes = smooth_before_division
-        else:
-            occupancy = self._compute_occupancy_nd(pos_data, bin_edges)
-            ratemap = self._compute_ratemap_nd(st_data, pos_data, occupancy, bin_edges)
 
         # Apply minimum background firing rate (before minimum duration check)
         ratemap[ratemap < minbgrate] = minbgrate
@@ -381,7 +389,7 @@ class NDimensionalBinner:
 
     def _compute_spike_map(
         self,
-        st_data: nel.SpikeTrainArray | List[NDArray[Any]],
+        st_data: nel.SpikeTrainArray | Sequence[NDArray[Any]] | NDArray[Any],
         pos_data: Union[nel.AnalogSignalArray, nel.PositionArray],
         bin_edges: List[NDArray[Any]],
         interpolate_dwell: bool,
@@ -395,8 +403,8 @@ class NDimensionalBinner:
                 bin_edges,
             )
             _spike_counts_to_rates(ratemap, occupancy, bin_edges, sigma, mode)
-        elif isinstance(st_data, list):
-            raise ValueError("Spike-time lists require interpolate_dwell=True")
+        elif not isinstance(st_data, nel.SpikeTrainArray):
+            raise ValueError("Spike-time sequences require interpolate_dwell=True")
         else:
             occupancy = self._compute_occupancy_nd(pos_data, bin_edges)
             ratemap = self._compute_ratemap_nd(

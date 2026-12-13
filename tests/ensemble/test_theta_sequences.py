@@ -144,6 +144,11 @@ def test_nelpy_positions_and_lfp_respect_support(linear_session: tuple) -> None:
         ValueError, match=f"expected {linear.n_samples} after position support"
     ):
         ThetaSequenceDecoder(linear, spikes, linear_route=t)
+    outside = nel.EpochArray([[30, 40]])
+    with pytest.raises(ValueError, match="Supply increasing timestamps"):
+        ThetaSequenceDecoder(linear[outside], spikes)
+    empty_lfp = analyze_theta_sequences(t, x, spikes, lfp=lfp[outside])
+    assert empty_lfp.cycles.empty
 
 
 def test_linear_sequence_uses_held_out_map_and_scores_both_centers(

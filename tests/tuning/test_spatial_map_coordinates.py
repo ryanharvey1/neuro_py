@@ -514,6 +514,11 @@ def test_interpolated_map_uses_spike_times_without_sampling_rate() -> None:
     np.testing.assert_array_equal(rates, expected_rates)
     with pytest.raises(ValueError, match="interpolate_dwell"):
         fit(units, pos, edges)
+    _, tuple_dwell, tuple_rates = fit(tuple(units), pos, edges, interpolate_dwell=True)
+    np.testing.assert_array_equal(tuple_dwell, expected_dwell)
+    np.testing.assert_array_equal(tuple_rates, expected_rates)
+    with pytest.raises(ValueError, match="interpolate_dwell"):
+        fit(tuple(units), pos, edges)
 
 
 def test_interpolated_dwell_does_not_bridge_tracking_gaps() -> None:
