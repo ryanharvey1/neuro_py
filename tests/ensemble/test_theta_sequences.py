@@ -86,6 +86,24 @@ def test_session_spikes_preserve_fs_and_scores(
         ThetaSequenceDecoder(t, pos, active)
 
 
+def test_spike_train_support_restricts_maps(linear_session: tuple) -> None:
+    t, x, spikes, _, config = linear_session
+    window = [[0, 12]]
+    st = nel.SpikeTrainArray(
+        timestamps=spikes, fs=20000, support=nel.EpochArray(window)
+    )
+    actual = ThetaSequenceDecoder(t, x, st, config=config)
+    clipped = [unit[unit < 12] for unit in spikes]
+    expected = ThetaSequenceDecoder(t, x, clipped, epochs=window, config=config)
+    assert actual.running_intervals.max() < 12
+    np.testing.assert_array_equal(
+        actual.running_intervals, expected.running_intervals
+    )
+    assert actual._maps.keys() == expected._maps.keys()
+    for key, decoder in expected._maps.items():
+        np.testing.assert_array_equal(actual._maps[key].log_rates, decoder.log_rates)
+
+
 def test_nelpy_positions_and_lfp_respect_support(linear_session: tuple) -> None:
     t, x, spikes, _, _ = linear_session
     support = nel.EpochArray([[0, 2], [2.02, 4]])

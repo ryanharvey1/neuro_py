@@ -706,6 +706,7 @@ class ThetaSequenceDecoder:
         Nonfinite samples break tracking support.
     spike_times : nel.SpikeTrainArray or sequence of array_like
         One array of spike times in seconds per unit, on the position clock.
+        A SpikeTrainArray's support also restricts map fitting and decoding.
     spike_fs : float, optional
         Acquisition rate in Hz for bare spike arrays. If omitted, nelpy
         supplies default metadata. A SpikeTrainArray retains its own rate.
@@ -767,6 +768,13 @@ class ThetaSequenceDecoder:
             positions = positions.data.T
         elif timestamps is None:
             raise ValueError("Array positions require timestamps")
+        if spike_train is not None:
+            # Spikes outside the train's support are unobserved, not absent,
+            # so dwell there would bias maps and decoding toward silence.
+            support = spike_train.support
+            if epochs is not None:
+                support = support & nel.EpochArray(_intervals(epochs, "epochs"))
+            epochs = support
         t = np.array(timestamps, dtype=float, copy=True)
         xy = np.array(positions, dtype=float, copy=True)
         if xy.ndim == 1:
@@ -1190,6 +1198,7 @@ def analyze_theta_sequences(
         Cartesian coordinates for 2D. Nonfinite samples break tracking support.
     spike_times : nel.SpikeTrainArray or sequence of array_like
         One spike-time array in seconds for each unit included in the decoder.
+        A SpikeTrainArray's support also restricts map fitting and decoding.
     cycles : array_like or nel.EpochArray, shape (n_cycles, 2), optional
         Sorted, nonoverlapping theta boundaries in seconds. Takes precedence
         over LFP. Cycle intervals and spike-counting windows are half-open.
