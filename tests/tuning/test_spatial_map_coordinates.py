@@ -7,7 +7,7 @@ from scipy.io import loadmat
 from scipy.ndimage import gaussian_filter
 from scipy.stats import binned_statistic_dd
 
-from neuro_py.tuning.maps import NDimensionalBinner, SpatialMap
+from neuro_py.tuning.maps import SpatialMap
 
 
 def _make_map(
@@ -499,26 +499,6 @@ def test_interpolated_dwell_retains_spikes_with_either_smoothing_order(
             sample_map.ratemap[0],
             gaussian_filter(counts, sigma=sigma) / smoothed_dwell,
         )
-
-
-def test_interpolated_map_uses_spike_times_without_sampling_rate() -> None:
-    t = np.arange(10) / 10
-    pos = nel.AnalogSignalArray(t * 4, timestamps=t, fs=10)
-    units = [np.array([0.05, 0.36, 0.88]), np.array([])]
-    st = nel.SpikeTrainArray(timestamps=units, fs=20000, support=pos.support)
-    edges = [np.arange(5)]
-    fit = NDimensionalBinner().create_nd_tuning_curve
-    _, dwell, rates = fit(units, pos, edges, interpolate_dwell=True)
-    _, expected_dwell, expected_rates = fit(st, pos, edges, interpolate_dwell=True)
-    np.testing.assert_array_equal(dwell, expected_dwell)
-    np.testing.assert_array_equal(rates, expected_rates)
-    with pytest.raises(ValueError, match="interpolate_dwell"):
-        fit(units, pos, edges)
-    _, tuple_dwell, tuple_rates = fit(tuple(units), pos, edges, interpolate_dwell=True)
-    np.testing.assert_array_equal(tuple_dwell, expected_dwell)
-    np.testing.assert_array_equal(tuple_rates, expected_rates)
-    with pytest.raises(ValueError, match="interpolate_dwell"):
-        fit(tuple(units), pos, edges)
 
 
 def test_interpolated_dwell_does_not_bridge_tracking_gaps() -> None:

@@ -24,6 +24,7 @@ from neuro_py.ensemble.theta_sequences import (
     _pooled_firing,
     _regular_theta_trace,
     _spike_arrays,
+    _within,
 )
 from neuro_py.io.loading import load_extracellular_metadata, loadLFP
 from neuro_py.lfp import get_theta_channel
@@ -271,16 +272,13 @@ def plot_theta_sequence_linear(
     lfp_t, raw, filtered = _lfp_excerpt(basepath, start, stop, theta_channel)
     track = (t >= start) & (t <= stop)
 
-    firing_units = (
-        unit_spikes if anchor_spike_times is None else _spike_arrays(anchor_spike_times)
-    )
     edges = np.arange(-63.75, 64, 2.5, dtype=np.float64)
     time_ms, n_cycles, average = _cycle_time_average(
         decoder,
         cycles[scores.loc[scores.scorable, "cycle_id"].to_numpy(dtype=int)],
         config,
         edges,
-        firing_units,
+        unit_spikes if anchor_spike_times is None else anchor_spike_times,
     )
     print(
         f"Example {start:.3f}–{stop:.3f} s on the recording clock, "
@@ -767,7 +765,7 @@ def _cycle_time_average(
     cycles: _Float,
     config: ThetaSequenceConfig,
     edges: _Float,
-    firing_units: Sequence[_Float],
+    firing_units: Sequence[_Float] | nel.SpikeTrainArray,
     *,
     trial_intervals: ArrayLike | None = None,
 ) -> tuple[_Float, int, tuple[_Float, _Float, _Float]]:
@@ -777,16 +775,18 @@ def _cycle_time_average(
     if not decoder.spatial_axes:
         raise _NoAverageCycles("No fitted spatial maps")
     time_ms, starts, stops = _time_windows(cycles, config)
+    if isinstance(firing_units, nel.SpikeTrainArray):
+        support = _intervals(firing_units.support, "anchor support")
+        observed = _within(starts[:, 0], stops[:, -1], support)
+        if not observed.any():
+            raise _NoAverageCycles("No complete windows in the anchor recording")
+        cycles, starts, stops = cycles[observed], starts[observed], stops[observed]
+        firing_units = _spike_arrays(firing_units)
     if trial_intervals is not None:
         trials = _intervals(trial_intervals, "trial_intervals")
-        if not len(trials):
-            raise _NoAverageCycles(
-                "No trial intervals supplied for the triggered average"
-            )
         context_start = np.minimum(cycles[:, 0], starts[:, 0])
         context_stop = np.maximum(cycles[:, 1], stops[:, -1])
-        trial = np.searchsorted(trials[:, 0], context_start, side="right") - 1
-        inside = (trial >= 0) & (context_stop <= trials[trial, 1])
+        inside = _within(context_start, context_stop, trials)
         if not inside.any():
             raise _NoAverageCycles(
                 "No scorable cycles with full context inside a trial"
@@ -1073,15 +1073,12 @@ def plot_theta_sequence_cheeseboard(
             )
     times = example[["start", "stop"]].to_numpy()
     edges = np.arange(-74, 75, 4, dtype=np.float64)
-    firing_units = (
-        spikes if anchor_spike_times is None else _spike_arrays(anchor_spike_times)
-    )
     time_ms, n_cycles, average = _cycle_time_average(
         decoder,
         cycles[scores.loc[scores.scorable, "cycle_id"].to_numpy(dtype=int)],
         config,
         edges,
-        firing_units,
+        spikes if anchor_spike_times is None else anchor_spike_times,
         trial_intervals=trial_intervals,
     )
     continuous = _plot_board_continuous(

@@ -1,5 +1,4 @@
 from dataclasses import replace
-from typing import Any
 
 import nelpy as nel
 import numpy as np
@@ -14,7 +13,6 @@ from neuro_py.ensemble import (
     weighted_regression_2d,
 )
 from neuro_py.ensemble.theta_sequences import _counts, _coverage, _moments, _windows
-from neuro_py.tuning.maps import NDimensionalBinner
 
 
 @pytest.fixture
@@ -48,7 +46,6 @@ def linear_session() -> tuple:
 
 def test_session_spikes_preserve_fs_and_scores(
     linear_session: tuple,
-    monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     t, x, spikes, cycles, config = linear_session
@@ -62,14 +59,6 @@ def test_session_spikes_preserve_fs_and_scores(
     )
     active = st.iloc[:, np.flatnonzero(st.n_spikes)]
     pos = nel.PositionArray(data=x, timestamps=t, fs=100, support=support)
-    original = NDimensionalBinner.create_nd_tuning_curve
-    rates = []
-
-    def inspect(self: NDimensionalBinner, **kwargs: Any) -> tuple:
-        rates.append(kwargs["st_data"].fs)
-        return original(self, **kwargs)
-
-    monkeypatch.setattr(NDimensionalBinner, "create_nd_tuning_curve", inspect)
     actual = analyze_theta_sequences(
         positions=pos,
         spike_times=active,
@@ -77,14 +66,13 @@ def test_session_spikes_preserve_fs_and_scores(
         config=config,
         posterior_cycles=[0],
     )
-    assert set(rates) == {20000}
+    assert actual.spike_fs == 20000
+    assert expected.spike_fs is None
     pd.testing.assert_frame_equal(actual.cycles, expected.cycles, check_exact=True)
     np.testing.assert_array_equal(actual.posteriors[0], expected.posteriors[0])
     positional = analyze_theta_sequences(pos, active, cycles=cycles, config=config)
     pd.testing.assert_frame_equal(positional.cycles, expected.cycles, check_exact=True)
-    rates.clear()
-    ThetaSequenceDecoder(t, x, spikes, spike_fs=25000)
-    assert set(rates) == {25000}
+    assert ThetaSequenceDecoder(t, x, spikes, spike_fs=25000).spike_fs == 25000
     with pytest.raises(ValueError, match="spike_fs"):
         ThetaSequenceDecoder(t, x, active, spike_fs=25000)
     with pytest.raises(ValueError, match="Omit timestamps"):
@@ -105,6 +93,56 @@ def test_spike_train_support_restricts_maps(linear_session: tuple) -> None:
     assert actual._maps.keys() == expected._maps.keys()
     for key, decoder in expected._maps.items():
         np.testing.assert_array_equal(actual._maps[key].log_rates, decoder.log_rates)
+
+
+def test_recorded_silence_is_distinct_from_missing_support(
+    linear_session: tuple,
+) -> None:
+    t, x, spikes, _, _ = linear_session
+    st = nel.SpikeTrainArray(
+        timestamps=spikes, fs=20000, support=nel.EpochArray([[0, 20]])
+    )
+    silent = st[nel.EpochArray([[3.4, 4.4]])]
+    result = analyze_theta_sequences(t, x, silent, cycles=[[3.6, 3.72]])
+    assert result.cycles.eligible.item() and result.cycles.n_spikes.item() == 0
+    with pytest.raises(ValueError, match="recording support"):
+        ThetaSequenceDecoder(t, x, st[nel.EpochArray([[21, 22]])])
+    with pytest.raises(ValueError, match="per unit"):
+        ThetaSequenceDecoder(t, x, [0.5, 0.6])
+
+
+@pytest.mark.parametrize("dimensions", [1, 2])
+def test_input_forms_match_with_gaps_and_trials(
+    linear_session: tuple, dimensions: int
+) -> None:
+    t, x, spikes, cycles, config = linear_session
+    xy = x if dimensions == 1 else np.column_stack((x, x / 3))
+    route = (t // 5) % 2 if dimensions == 1 else None
+    pos = nel.PositionArray(
+        data=xy.T, timestamps=t, fs=100, support=nel.EpochArray([[0, 20]])
+    )
+    support = nel.EpochArray([[0, 2.2], [2.25, 20]])
+    st = nel.SpikeTrainArray(timestamps=spikes, support=support, fs=20000)
+    actual = analyze_theta_sequences(
+        pos,
+        st,
+        epochs=[[1, 16]],
+        cycles=cycles,
+        config=config,
+        linear_route=route,
+    )
+    expected = analyze_theta_sequences(
+        t,
+        xy,
+        tuple(spikes),
+        epochs=[[1, 2.2], [2.25, 16]],
+        cycles=cycles,
+        config=config,
+        linear_route=route,
+    )
+    assert actual.cycles.scorable.iloc[0] and not actual.cycles.eligible.iloc[1]
+    pd.testing.assert_frame_equal(actual.cycles, expected.cycles, check_exact=True)
+    pd.testing.assert_frame_equal(actual.bins, expected.bins, check_exact=True)
 
 
 def test_nelpy_positions_and_lfp_respect_support(linear_session: tuple) -> None:
@@ -698,6 +736,17 @@ def test_lfp_and_independent_population_anchors(linear_session: tuple) -> None:
     assert result.cycles.duration.median() == pytest.approx(0.125, abs=0.002)
     assert not ((result.cycles.start < 5) & (result.cycles.stop > 4)).any()
     anchors = [np.arange(0, 20, 0.125) + shift for shift in np.linspace(0, 0.02, 20)]
+    partial = nel.SpikeTrainArray(
+        timestamps=anchors, support=nel.EpochArray([[0, 3], [6, 9]]), fs=20000
+    )
+    restricted = analyze_theta_sequences(t, x, spikes, anchor_spike_times=partial)
+    assert len(restricted.cycles) > 10
+    assert (restricted.cycles.stop.le(3) | restricted.cycles.start.ge(6)).all()
+    assert restricted.cycles.stop.max() <= 9
+    triggers = ThetaSequenceDecoder(t, x, spikes).population_triggers(
+        [[1, 1.12], [3.2, 3.32]], spike_times=partial
+    )
+    assert triggers.n_calibration_cycles == 1
     proxy = analyze_theta_sequences(
         t, x, spikes, anchor_spike_times=anchors, config=config
     )

@@ -56,12 +56,14 @@ def _flat_spatial_bins(
     return flat
 
 
-def _interpolated_spike_counts(
+def _interpolated_spike_map(
     units: Sequence[NDArray[Any]] | NDArray[Any],
     pos: Union[nel.AnalogSignalArray, nel.PositionArray],
     bin_edges: List[NDArray[Any]],
+    sigma: NDArray[Any] | None,
+    mode: str,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """Bin dwell times and spikes along the same piecewise-linear path."""
+    """Compute dwell and rates from per-unit times in seconds along a linear interpolation."""
     shape = tuple(len(edges) - 1 for edges in bin_edges)
     occupancy = np.zeros(shape)
     counts = np.zeros((len(units), *shape))
@@ -145,7 +147,8 @@ def _interpolated_spike_counts(
         .reshape(shape)
     )
 
-    if any(len(unit) for unit in units):
+    # An out-of-support nelpy slice can contain None for every unit.
+    if any(unit is not None and len(unit) for unit in units):
         # Use the dwell partition for spikes too. At an exact crossing a
         # spike belongs to the following interval, or to the preceding one
         # at the end of the observed path.
@@ -161,6 +164,7 @@ def _interpolated_spike_counts(
                 spike_bins[spike_bins >= 0], minlength=occupancy.size
             ).reshape(shape)
 
+    _spike_counts_to_rates(counts, occupancy, bin_edges, sigma, mode)
     return occupancy, counts
 
 
@@ -199,12 +203,7 @@ class NDimensionalBinner:
 
     def create_nd_tuning_curve(
         self,
-        st_data: Union[
-            nel.SpikeTrainArray,
-            nel.AnalogSignalArray,
-            Sequence[NDArray[Any]],
-            NDArray[Any],
-        ],
+        st_data: Union[nel.SpikeTrainArray, nel.AnalogSignalArray],
         pos_data: Union[nel.AnalogSignalArray, nel.PositionArray],
         bin_edges: List[NDArray[Any]],
         min_duration: float = _DEFAULT_MIN_DURATION_S,
@@ -223,8 +222,7 @@ class NDimensionalBinner:
         Parameters
         ----------
         st_data : object
-            A SpikeTrainArray or AnalogSignalArray. With interpolated dwell,
-            a list, tuple or array of per-unit spike times in seconds also works.
+            Spike train data (nelpy.SpikeTrainArray or nelpy.AnalogSignalArray).
         pos_data : object
             Position data (nelpy.AnalogSignalArray or nelpy.PositionArray).
         bin_edges : List[np.ndarray]
@@ -279,15 +277,9 @@ class NDimensionalBinner:
                 )
 
         smooth_spikes = False
-        # Per-unit spike-time sequences (list, tuple or array) always take
-        # the spike-map path, which requires interpolated dwell.
-        if isinstance(st_data, nel.AnalogSignalArray) or (
-            isinstance(st_data, nel.SpikeTrainArray)
-            and not (smooth_before_division or interpolate_dwell)
+        if (smooth_before_division or interpolate_dwell) and isinstance(
+            st_data, nel.core._eventarray.SpikeTrainArray
         ):
-            occupancy = self._compute_occupancy_nd(pos_data, bin_edges)
-            ratemap = self._compute_ratemap_nd(st_data, pos_data, occupancy, bin_edges)
-        else:
             occupancy, ratemap = self._compute_spike_map(
                 st_data,
                 pos_data,
@@ -297,6 +289,9 @@ class NDimensionalBinner:
                 smooth_mode,
             )
             smooth_spikes = smooth_before_division
+        else:
+            occupancy = self._compute_occupancy_nd(pos_data, bin_edges)
+            ratemap = self._compute_ratemap_nd(st_data, pos_data, occupancy, bin_edges)
 
         # Apply minimum background firing rate (before minimum duration check)
         ratemap[ratemap < minbgrate] = minbgrate
@@ -389,7 +384,7 @@ class NDimensionalBinner:
 
     def _compute_spike_map(
         self,
-        st_data: nel.SpikeTrainArray | Sequence[NDArray[Any]] | NDArray[Any],
+        st_data: nel.SpikeTrainArray,
         pos_data: Union[nel.AnalogSignalArray, nel.PositionArray],
         bin_edges: List[NDArray[Any]],
         interpolate_dwell: bool,
@@ -397,14 +392,9 @@ class NDimensionalBinner:
         mode: str,
     ) -> tuple[NDArray[Any], NDArray[Any]]:
         if interpolate_dwell:
-            occupancy, ratemap = _interpolated_spike_counts(
-                st_data.data if isinstance(st_data, nel.SpikeTrainArray) else st_data,
-                pos_data,
-                bin_edges,
+            occupancy, ratemap = _interpolated_spike_map(
+                st_data.data, pos_data, bin_edges, sigma, mode
             )
-            _spike_counts_to_rates(ratemap, occupancy, bin_edges, sigma, mode)
-        elif not isinstance(st_data, nel.SpikeTrainArray):
-            raise ValueError("Spike-time sequences require interpolate_dwell=True")
         else:
             occupancy = self._compute_occupancy_nd(pos_data, bin_edges)
             ratemap = self._compute_ratemap_nd(

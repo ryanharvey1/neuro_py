@@ -299,6 +299,14 @@ def test_triggered_rate_can_use_a_separate_population() -> None:
     edges = np.arange(-150.0, 151.0, 5.0)
     _, _, all_cells = _cycle_time_average(decoder, cycles, config, edges, spikes)
     _, _, separate = _cycle_time_average(decoder, cycles, config, edges, firing)
+    anchor = nel.SpikeTrainArray(
+        timestamps=firing, fs=20000, support=nel.EpochArray([[0, 1.5]])
+    )
+    _, count, limited = _cycle_time_average(
+        decoder, np.vstack((cycles, [1.4, 1.52])), config, edges, anchor
+    )
+    assert count == 1
+    np.testing.assert_array_equal(limited[1], separate[1])
 
     _, left, right = _time_windows(cycles, config)
     expected = [
