@@ -3,7 +3,7 @@ import logging
 import multiprocessing
 import os
 import warnings
-from typing import Any, List, Optional, Union
+from typing import Any, List, Optional, Sequence, Union
 
 import nelpy as nel
 import numpy as np
@@ -56,15 +56,17 @@ def _flat_spatial_bins(
     return flat
 
 
-def _interpolated_spike_counts(
-    st: nel.SpikeTrainArray,
+def _interpolated_spike_map(
+    units: Sequence[NDArray[Any]] | NDArray[Any],
     pos: Union[nel.AnalogSignalArray, nel.PositionArray],
     bin_edges: List[NDArray[Any]],
+    sigma: NDArray[Any] | None,
+    mode: str,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """Bin dwell times and spikes along the same piecewise-linear path."""
+    """Compute dwell and rates from per-unit times in seconds along a linear interpolation."""
     shape = tuple(len(edges) - 1 for edges in bin_edges)
     occupancy = np.zeros(shape)
-    counts = np.zeros((st.data.shape[0], *shape))
+    counts = np.zeros((len(units), *shape))
     if pos.isempty or occupancy.size == 0:
         return occupancy, counts
 
@@ -145,7 +147,8 @@ def _interpolated_spike_counts(
         .reshape(shape)
     )
 
-    if not st.isempty:
+    # An out-of-support nelpy slice can contain None for every unit.
+    if any(unit is not None and len(unit) for unit in units):
         # Use the dwell partition for spikes too. At an exact crossing a
         # spike belongs to the following interval, or to the preceding one
         # at the end of the observed path.
@@ -153,7 +156,7 @@ def _interpolated_spike_counts(
         subsegment_stops = np.where(
             right == 1, last_times, first_times + right * elapsed
         )
-        for unit, spikes in enumerate(st.data):
+        for unit, spikes in enumerate(units):
             interval = np.searchsorted(subsegment_starts, spikes, side="right") - 1
             on_path = (interval >= 0) & (spikes <= subsegment_stops[interval])
             spike_bins = bins[interval[on_path]]
@@ -161,6 +164,7 @@ def _interpolated_spike_counts(
                 spike_bins[spike_bins >= 0], minlength=occupancy.size
             ).reshape(shape)
 
+    _spike_counts_to_rates(counts, occupancy, bin_edges, sigma, mode)
     return occupancy, counts
 
 
@@ -388,10 +392,9 @@ class NDimensionalBinner:
         mode: str,
     ) -> tuple[NDArray[Any], NDArray[Any]]:
         if interpolate_dwell:
-            occupancy, ratemap = _interpolated_spike_counts(
-                st_data, pos_data, bin_edges
+            occupancy, ratemap = _interpolated_spike_map(
+                st_data.data, pos_data, bin_edges, sigma, mode
             )
-            _spike_counts_to_rates(ratemap, occupancy, bin_edges, sigma, mode)
         else:
             occupancy = self._compute_occupancy_nd(pos_data, bin_edges)
             ratemap = self._compute_ratemap_nd(

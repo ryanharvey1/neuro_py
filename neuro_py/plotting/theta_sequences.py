@@ -4,6 +4,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import nelpy as nel
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
@@ -22,6 +23,8 @@ from neuro_py.ensemble.theta_sequences import (
     _intervals,
     _pooled_firing,
     _regular_theta_trace,
+    _spike_arrays,
+    _within,
 )
 from neuro_py.io.loading import load_extracellular_metadata, loadLFP
 from neuro_py.lfp import get_theta_channel
@@ -187,7 +190,7 @@ def plot_theta_sequence_linear(
     basepath: str | Path,
     timestamps: _Float,
     position: _Float,
-    spike_times: Sequence[_Float],
+    spike_times: Sequence[_Float] | nel.SpikeTrainArray,
     cycles: _Float,
     scores: pd.DataFrame,
     out: Path | None = None,
@@ -195,7 +198,7 @@ def plot_theta_sequence_linear(
     theta_channel: int,
     linear_route: ArrayLike | None = None,
     epochs: ArrayLike | None = None,
-    anchor_spike_times: Sequence[_Float] | None = None,
+    anchor_spike_times: Sequence[_Float] | nel.SpikeTrainArray | None = None,
     example_interval: tuple[float, float] | None = None,
     export_pdf: bool = False,
     cmap: str = "magma",
@@ -210,7 +213,7 @@ def plot_theta_sequence_linear(
         Position timestamps in seconds on the recording clock.
     position : ndarray
         Linearized track position in cm, shaped (n,) or (n, 1).
-    spike_times : sequence of ndarray
+    spike_times : nel.SpikeTrainArray or sequence of ndarray
         One array of spike times in seconds per unit on the recording clock.
     cycles : ndarray
         Saved theta intervals in seconds on the recording clock.
@@ -227,7 +230,7 @@ def plot_theta_sequence_linear(
     epochs : array_like, optional
         Map fitting and decoding intervals. Pass the same intervals used
         for the cycle scores.
-    anchor_spike_times : sequence of ndarray, optional
+    anchor_spike_times : nel.SpikeTrainArray or sequence of ndarray, optional
         Spike times on the recording clock for the firing rate trace.
         Defaults to the decoder's population.
     example_interval : tuple of float, optional
@@ -244,11 +247,12 @@ def plot_theta_sequence_linear(
         The figure when no output path is supplied.
     """
     basepath = Path(basepath)
-    t, x, unit_spikes = timestamps, position.ravel(), spike_times
+    t, x = timestamps, position.ravel()
     config = ThetaSequenceConfig()
     decoder = ThetaSequenceDecoder(
-        t, x, unit_spikes, linear_route=linear_route, epochs=epochs, config=config
+        t, x, spike_times, linear_route=linear_route, epochs=epochs, config=config
     )
+    unit_spikes = decoder._spikes
     bouts = decoder.running_intervals
     start, stop = (
         _choose_linear_example(bouts, scores)
@@ -268,14 +272,13 @@ def plot_theta_sequence_linear(
     lfp_t, raw, filtered = _lfp_excerpt(basepath, start, stop, theta_channel)
     track = (t >= start) & (t <= stop)
 
-    firing_units = unit_spikes if anchor_spike_times is None else anchor_spike_times
     edges = np.arange(-63.75, 64, 2.5, dtype=np.float64)
     time_ms, n_cycles, average = _cycle_time_average(
         decoder,
         cycles[scores.loc[scores.scorable, "cycle_id"].to_numpy(dtype=int)],
         config,
         edges,
-        firing_units,
+        unit_spikes if anchor_spike_times is None else anchor_spike_times,
     )
     print(
         f"Example {start:.3f}–{stop:.3f} s on the recording clock, "
@@ -762,7 +765,7 @@ def _cycle_time_average(
     cycles: _Float,
     config: ThetaSequenceConfig,
     edges: _Float,
-    firing_units: Sequence[_Float],
+    firing_units: Sequence[_Float] | nel.SpikeTrainArray,
     *,
     trial_intervals: ArrayLike | None = None,
 ) -> tuple[_Float, int, tuple[_Float, _Float, _Float]]:
@@ -772,16 +775,18 @@ def _cycle_time_average(
     if not decoder.spatial_axes:
         raise _NoAverageCycles("No fitted spatial maps")
     time_ms, starts, stops = _time_windows(cycles, config)
+    if isinstance(firing_units, nel.SpikeTrainArray):
+        support = _intervals(firing_units.support, "anchor support")
+        observed = _within(starts[:, 0], stops[:, -1], support)
+        if not observed.any():
+            raise _NoAverageCycles("No complete windows in the anchor recording")
+        cycles, starts, stops = cycles[observed], starts[observed], stops[observed]
+        firing_units = _spike_arrays(firing_units)
     if trial_intervals is not None:
         trials = _intervals(trial_intervals, "trial_intervals")
-        if not len(trials):
-            raise _NoAverageCycles(
-                "No trial intervals supplied for the triggered average"
-            )
         context_start = np.minimum(cycles[:, 0], starts[:, 0])
         context_stop = np.maximum(cycles[:, 1], stops[:, -1])
-        trial = np.searchsorted(trials[:, 0], context_start, side="right") - 1
-        inside = (trial >= 0) & (context_stop <= trials[trial, 1])
+        inside = _within(context_start, context_stop, trials)
         if not inside.any():
             raise _NoAverageCycles(
                 "No scorable cycles with full context inside a trial"
@@ -979,14 +984,14 @@ def plot_theta_sequence_cheeseboard(
     basepath: str | Path,
     timestamps: _Float,
     position: _Float,
-    spike_times: Sequence[_Float],
+    spike_times: Sequence[_Float] | nel.SpikeTrainArray,
     cycles: _Float,
     scores: pd.DataFrame,
     out: Path | None = None,
     *,
     theta_channel: int,
     epoch_name: str,
-    anchor_spike_times: Sequence[_Float] | None = None,
+    anchor_spike_times: Sequence[_Float] | nel.SpikeTrainArray | None = None,
     example_cycle_ids: Sequence[int] | None = None,
     trial_intervals: ArrayLike | None = None,
     map_sigma_cm: float | None = None,
@@ -1003,7 +1008,7 @@ def plot_theta_sequence_cheeseboard(
         Position timestamps in seconds on the recording clock.
     position : ndarray
         Tracked coordinates in cm, shaped (n, 2).
-    spike_times : sequence of ndarray
+    spike_times : nel.SpikeTrainArray or sequence of ndarray
         One array of spike times in seconds per unit on the recording clock.
     cycles : ndarray
         Saved theta intervals in seconds on the recording clock.
@@ -1016,7 +1021,7 @@ def plot_theta_sequence_cheeseboard(
         Zero-based CA1so column of the interleaved LFP.
     epoch_name : str
         Task name used to find board and reward annotations.
-    anchor_spike_times : sequence of ndarray, optional
+    anchor_spike_times : nel.SpikeTrainArray or sequence of ndarray, optional
         Spike times on the recording clock for the firing rate trace.
         Defaults to the decoder's population.
     example_cycle_ids : sequence of int, optional
@@ -1042,11 +1047,12 @@ def plot_theta_sequence_cheeseboard(
         Overview followed by individual sweeps when no output directory is supplied.
     """
     basepath = Path(basepath)
-    t, xy, spikes = timestamps, position, spike_times
+    t, xy = timestamps, position
     if xy.ndim != 2 or xy.shape[1] != 2:
         raise ValueError("Cheeseboard plotting requires two position coordinates")
     config = ThetaSequenceConfig(map_sigma_cm=map_sigma_cm)
-    decoder = ThetaSequenceDecoder(t, xy, spikes, config=config)
+    decoder = ThetaSequenceDecoder(t, xy, spike_times, config=config)
+    spikes = decoder._spikes
     bouts = decoder.running_intervals
     if example_cycle_ids is None:
         example = _choose_board_example(scores, bouts)
@@ -1067,13 +1073,12 @@ def plot_theta_sequence_cheeseboard(
             )
     times = example[["start", "stop"]].to_numpy()
     edges = np.arange(-74, 75, 4, dtype=np.float64)
-    firing_units = spikes if anchor_spike_times is None else anchor_spike_times
     time_ms, n_cycles, average = _cycle_time_average(
         decoder,
         cycles[scores.loc[scores.scorable, "cycle_id"].to_numpy(dtype=int)],
         config,
         edges,
-        firing_units,
+        spikes if anchor_spike_times is None else anchor_spike_times,
         trial_intervals=trial_intervals,
     )
     continuous = _plot_board_continuous(

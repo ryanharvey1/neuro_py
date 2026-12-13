@@ -406,7 +406,8 @@ def save_theta_cycles(
     detection_params : dict
         Dictionary of detection parameters.
     ch : int
-        Channel used for theta detection.
+        Zero-based LFP channel used for detection. The MAT file stores this
+        value unchanged, and load_theta_cycles returns it unchanged.
     event_name : str, optional
         Name of the events (default is "thetacycles").
     detection_name : str or None, optional

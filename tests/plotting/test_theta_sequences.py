@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import nelpy as nel
 import numpy as np
 import pandas as pd
 import pytest
@@ -135,7 +136,7 @@ def test_linear_plot_without_output_path(
         tmp_path,
         t,
         t * 25,
-        spike_times,
+        nel.SpikeTrainArray(timestamps=spike_times, fs=20000) if route else spike_times,
         cycles,
         scores,
         theta_channel=0,
@@ -199,7 +200,7 @@ def test_cheeseboard_plot_uses_requested_map_smoothing(
             tmp_path,
             t,
             xy,
-            spikes,
+            nel.SpikeTrainArray(timestamps=spikes, fs=20000) if sigma else spikes,
             cycles,
             scores,
             theta_channel=0,
@@ -298,6 +299,14 @@ def test_triggered_rate_can_use_a_separate_population() -> None:
     edges = np.arange(-150.0, 151.0, 5.0)
     _, _, all_cells = _cycle_time_average(decoder, cycles, config, edges, spikes)
     _, _, separate = _cycle_time_average(decoder, cycles, config, edges, firing)
+    anchor = nel.SpikeTrainArray(
+        timestamps=firing, fs=20000, support=nel.EpochArray([[0, 1.5]])
+    )
+    _, count, limited = _cycle_time_average(
+        decoder, np.vstack((cycles, [1.4, 1.52])), config, edges, anchor
+    )
+    assert count == 1
+    np.testing.assert_array_equal(limited[1], separate[1])
 
     _, left, right = _time_windows(cycles, config)
     expected = [
