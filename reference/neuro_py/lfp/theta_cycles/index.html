@@ -4946,8 +4946,7 @@ The function will first try to find the channel using the first tag, then the se
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>neuro_py/lfp/theta_cycles.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">468</span>
-<span class="normal">469</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">469</span>
 <span class="normal">470</span>
 <span class="normal">471</span>
 <span class="normal">472</span>
@@ -5007,7 +5006,8 @@ The function will first try to find the channel using the first tag, then the se
 <span class="normal">526</span>
 <span class="normal">527</span>
 <span class="normal">528</span>
-<span class="normal">529</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_theta_cycles</span><span class="p">(</span>
+<span class="normal">529</span>
+<span class="normal">530</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_theta_cycles</span><span class="p">(</span>
     <span class="n">basepath</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">theta_freq</span><span class="p">:</span> <span class="n">Tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="mi">6</span><span class="p">,</span> <span class="mi">10</span><span class="p">),</span>
     <span class="n">lowpass</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">48</span><span class="p">,</span>
@@ -5294,7 +5294,8 @@ The function will first try to find the channel using the first tag, then the se
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Channel used for theta detection.</p>
+                <p>Zero-based LFP channel used for detection. The MAT file stores this
+value unchanged, and load_theta_cycles returns it unchanged.</p>
               </div>
             </td>
             <td>
@@ -5418,7 +5419,8 @@ The function will first try to find the channel using the first tag, then the se
 <span class="normal">462</span>
 <span class="normal">463</span>
 <span class="normal">464</span>
-<span class="normal">465</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save_theta_cycles</span><span class="p">(</span>
+<span class="normal">465</span>
+<span class="normal">466</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save_theta_cycles</span><span class="p">(</span>
     <span class="n">df</span><span class="p">:</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span>
     <span class="n">ts</span><span class="p">:</span> <span class="n">NDArray</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span>
     <span class="n">basepath</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
@@ -5441,7 +5443,8 @@ The function will first try to find the channel using the first tag, then the se
 <span class="sd">    detection_params : dict</span>
 <span class="sd">        Dictionary of detection parameters.</span>
 <span class="sd">    ch : int</span>
-<span class="sd">        Channel used for theta detection.</span>
+<span class="sd">        Zero-based LFP channel used for detection. The MAT file stores this</span>
+<span class="sd">        value unchanged, and load_theta_cycles returns it unchanged.</span>
 <span class="sd">    event_name : str, optional</span>
 <span class="sd">        Name of the events (default is "thetacycles").</span>
 <span class="sd">    detection_name : str or None, optional</span>

@@ -4502,8 +4502,14 @@
 <span class="n">sessions</span><span class="p">,</span> <span class="n">results</span> <span class="o">=</span> <span class="p">{},</span> <span class="p">{}</span>
 </code></pre></div>
 <h2 id="score-within-saved-ca1so-cycles">Score within saved CA1so cycles<a class="headerlink" href="#score-within-saved-ca1so-cycles" title="Permanent link">&para;</a></h2>
-<p>Pass timestamps in seconds, position as a linearized vector or an <code>(n, 2)</code> array in cm, and one spike-time array per unit. The saved CA1 stratum oriens (CA1so) theta intervals define candidate boundaries. Verify the saved detector channel against the session annotations before decoding. The decoder fits occupancy-normalized place maps using all eligible data from the task and a uniform prior over sampled bins. The 1D maps are fit separately for each travel direction. MAP error here measures fit on the recorded task.</p>
-<p>The primary score uses 20 ms windows stepped by 5 ms from the start of each 80–200 ms cycle. Run eligibility uses 10 cm/s after Gaussian speed smoothing (σ = 250 ms) and a minimum bout of 0.5 s. The traversal figures show this smoothed speed and mark the cutoff with a dashed line. Map training uses 4 cm/s and spatial bins/Gaussian σ of 2.5/4 cm on the track and 3/3 cm on the board. A score requires at least five active units, three occupied windows and 50% coverage of the scored interval. Overlapping windows count as a union for coverage.</p>
+<p>Use the call that matches your position data. Both accept a CA1 SpikeTrainArray or one array of spike times in seconds per unit.</p>
+<div class="highlight"><pre><span></span><code><span class="n">analyze_theta_sequences</span><span class="p">(</span><span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">st</span><span class="p">,</span> <span class="n">cycles</span><span class="o">=</span><span class="n">cycles</span><span class="p">)</span>  <span class="c1"># Array positions in cm</span>
+<span class="n">analyze_theta_sequences</span><span class="p">(</span><span class="n">pos</span><span class="p">,</span> <span class="n">st</span><span class="p">,</span> <span class="n">cycles</span><span class="o">=</span><span class="n">cycles</span><span class="p">)</span>  <span class="c1"># A timestamped nelpy position object</span>
+</code></pre></div>
+<p>The examples use the first form with a linearized vector or an <code>(n, 2)</code> array. The loader supplies the spike sampling rate and recording intervals. If you build a SpikeTrainArray yourself, set its support to the recorded intervals so silent time is included. For nelpy positions, align route labels and head direction to the samples retained in <code>pos</code>.</p>
+<p>Saved CA1 stratum oriens (CA1so) theta intervals define candidate boundaries. The decoder fits occupancy-normalized maps on eligible running data with a uniform prior over sampled bins. The linear example uses separate maps for each travel direction. MAP error measures fit on the recorded task.</p>
+<p>Check how the detector numbered channels before adapting either example. The loader returns the stored channel number unchanged. Cicero’s MATLAB detector counted from one, while HP18’s neuro_py detector counted from zero. Both examples validate the resulting zero-based channel against the CA1so annotations and exclude bad channels.</p>
+<p>The primary score uses 20 ms windows stepped by 5 ms from the start of each 80–200 ms cycle. Run eligibility uses 10 cm/s after Gaussian speed smoothing (σ = 250 ms) and a minimum bout of 0.5 s. The traversal figures show this smoothed speed and mark the cutoff with a dashed line. Map training uses 4 cm/s and spatial bins/Gaussian σ of 2.5/4 cm on the track and 3/6 cm on the board. A score requires at least five active units, three occupied windows and 50% coverage of the scored interval. Overlapping windows count as a union for coverage.</p>
 <p>The triggered averages set time zero at the saved positive CA1so LFP peak. The same 5 ms grid extends to 180 ms on either side to show the neighboring activity. The figures average scorable cycles with complete running support across that excerpt, including the full width of the edge windows. Cycle scores use complete windows inside the saved boundaries. The heatmaps show raw mean posterior mass with a power color scale and a marked upper limit.</p>
 <h2 id="cicero-linear-track">Cicero linear track<a class="headerlink" href="#cicero-linear-track" title="Permanent link">&para;</a></h2>
 <p><strong>Continuous traversal and CA1so-triggered average.</strong> The left panels show raw and 4–12 Hz LFP, spikes at their place-field peaks, and the decoded posterior over absolute track position. Red lines mark saved LFP boundaries, and cyan marks tracked position. The animal moves toward smaller track coordinates in this excerpt. The right panels align each cycle at its saved CA1so peak, with position oriented to travel so positive values are ahead. The continuous panel shows a 1.55 s Cicero traversal selected for visible within-cycle progression. The triggered average includes all scorable cycles with full running support. Other recordings select a traversal by signed ordering score.</p>
@@ -4538,18 +4544,18 @@
             <span class="n">linear_route</span><span class="p">[(</span><span class="n">timestamps</span> <span class="o">&gt;=</span> <span class="n">lap_start</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">timestamps</span> <span class="o">&lt;</span> <span class="n">lap_stop</span><span class="p">)]</span> <span class="o">=</span> <span class="n">route_id</span>
 
     <span class="n">task_st</span> <span class="o">=</span> <span class="n">st</span><span class="p">[</span><span class="n">nel</span><span class="o">.</span><span class="n">EpochArray</span><span class="p">([[</span><span class="n">start</span><span class="p">,</span> <span class="n">stop</span><span class="p">]])]</span>
-    <span class="n">task_spikes</span> <span class="o">=</span> <span class="p">[</span><span class="n">unit</span> <span class="k">for</span> <span class="n">unit</span> <span class="ow">in</span> <span class="n">task_st</span><span class="o">.</span><span class="n">data</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">unit</span><span class="p">)]</span>
+    <span class="n">task_st</span> <span class="o">=</span> <span class="n">task_st</span><span class="o">.</span><span class="n">iloc</span><span class="p">[:,</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">task_st</span><span class="o">.</span><span class="n">n_spikes</span><span class="p">)]</span>
     <span class="n">theta_df</span> <span class="o">=</span> <span class="n">theta_df</span><span class="o">.</span><span class="n">loc</span><span class="p">[(</span><span class="n">theta_df</span><span class="o">.</span><span class="n">start</span> <span class="o">&gt;=</span> <span class="n">start</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">theta_df</span><span class="o">.</span><span class="n">stop</span> <span class="o">&lt;=</span> <span class="n">stop</span><span class="p">)]</span>
     <span class="n">cycles</span> <span class="o">=</span> <span class="n">theta_df</span><span class="p">[[</span><span class="s2">"start"</span><span class="p">,</span> <span class="s2">"stop"</span><span class="p">]]</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">()</span>
     <span class="n">saved_channels</span> <span class="o">=</span> <span class="n">theta_df</span><span class="o">.</span><span class="n">theta_channel</span><span class="o">.</span><span class="n">unique</span><span class="p">()</span>
     <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">saved_channels</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Expected one saved theta channel for the task epoch."</span><span class="p">)</span>
-    <span class="n">saved_channel</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">saved_channels</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="o">-</span> <span class="mi">1</span>  <span class="c1"># MATLAB to Python</span>
+    <span class="n">saved_channel</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">saved_channels</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="o">-</span> <span class="mi">1</span>  <span class="c1"># Cicero: MATLAB saved one-based channels.</span>
     <span class="n">theta_channel</span> <span class="o">=</span> <span class="n">get_theta_channel</span><span class="p">(</span><span class="n">basepath</span><span class="p">,</span> <span class="n">tag</span><span class="o">=</span><span class="s2">"CA1so"</span><span class="p">,</span> <span class="n">preferred</span><span class="o">=</span><span class="n">saved_channel</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">theta_channel</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Saved theta cycles must come from a good CA1so channel."</span><span class="p">)</span>
     <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"CA1so theta channel </span><span class="si">{</span><span class="n">theta_channel</span><span class="si">}</span><span class="s2"> (zero-based)"</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">task_spikes</span><span class="p">)</span><span class="si">}</span><span class="s2"> active CA1 units"</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">task_st</span><span class="o">.</span><span class="n">n_units</span><span class="si">}</span><span class="s2"> active CA1 units"</span><span class="p">)</span>
 </code></pre></div>
 <div class="highlight"><pre><span></span><code>CA1so theta channel 65 (zero-based)
 105 active CA1 units
@@ -4557,12 +4563,12 @@
 <div class="highlight"><pre><span></span><code><span class="k">if</span> <span class="n">basepath</span><span class="p">:</span>
     <span class="k">with</span> <span class="n">threadpool_limits</span><span class="p">(</span><span class="n">limits</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">user_api</span><span class="o">=</span><span class="s2">"blas"</span><span class="p">):</span>
         <span class="n">stepped</span> <span class="o">=</span> <span class="n">analyze_theta_sequences</span><span class="p">(</span>
-            <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">cycles</span><span class="o">=</span><span class="n">cycles</span><span class="p">,</span> <span class="n">linear_route</span><span class="o">=</span><span class="n">linear_route</span><span class="p">,</span>
+            <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_st</span><span class="p">,</span> <span class="n">cycles</span><span class="o">=</span><span class="n">cycles</span><span class="p">,</span> <span class="n">linear_route</span><span class="o">=</span><span class="n">linear_route</span><span class="p">,</span>
             <span class="n">phase_reference</span><span class="o">=</span><span class="s2">"Saved CA1so positive peaks"</span><span class="p">,</span>
             <span class="n">config</span><span class="o">=</span><span class="n">primary</span>
         <span class="p">)</span>
         <span class="n">nonoverlapping</span> <span class="o">=</span> <span class="n">analyze_theta_sequences</span><span class="p">(</span>
-            <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">cycles</span><span class="o">=</span><span class="n">cycles</span><span class="p">,</span> <span class="n">linear_route</span><span class="o">=</span><span class="n">linear_route</span><span class="p">,</span>
+            <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_st</span><span class="p">,</span> <span class="n">cycles</span><span class="o">=</span><span class="n">cycles</span><span class="p">,</span> <span class="n">linear_route</span><span class="o">=</span><span class="n">linear_route</span><span class="p">,</span>
             <span class="n">phase_reference</span><span class="o">=</span><span class="s2">"Saved CA1so positive peaks"</span><span class="p">,</span>
             <span class="n">config</span><span class="o">=</span><span class="n">nonoverlap_config</span>
         <span class="p">)</span>
@@ -4570,13 +4576,13 @@
         <span class="k">if</span> <span class="n">Path</span><span class="p">(</span><span class="n">basepath</span><span class="p">)</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">"Cicero_09102014"</span> <span class="ow">and</span> <span class="n">task</span><span class="p">[</span><span class="s2">"name"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"MazeEpoch"</span><span class="p">:</span>
             <span class="n">example_interval</span> <span class="o">=</span> <span class="p">(</span><span class="mf">18696.688340656</span><span class="p">,</span> <span class="mf">18698.238340656</span><span class="p">)</span>
         <span class="n">fig</span> <span class="o">=</span> <span class="n">plot_theta_sequence_linear</span><span class="p">(</span>
-            <span class="n">basepath</span><span class="p">,</span> <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">cycles</span><span class="p">,</span> <span class="n">stepped</span><span class="o">.</span><span class="n">cycles</span><span class="p">,</span>
+            <span class="n">basepath</span><span class="p">,</span> <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_st</span><span class="p">,</span> <span class="n">cycles</span><span class="p">,</span> <span class="n">stepped</span><span class="o">.</span><span class="n">cycles</span><span class="p">,</span>
             <span class="n">theta_channel</span><span class="o">=</span><span class="n">theta_channel</span><span class="p">,</span> <span class="n">linear_route</span><span class="o">=</span><span class="n">linear_route</span><span class="p">,</span>
             <span class="n">cmap</span><span class="o">=</span><span class="n">posterior_cmap</span><span class="p">,</span> <span class="n">example_interval</span><span class="o">=</span><span class="n">example_interval</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="n">display</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
         <span class="n">plt</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
-    <span class="n">sessions</span><span class="p">[</span><span class="s2">"linear"</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">cycles</span><span class="p">)</span>
+    <span class="n">sessions</span><span class="p">[</span><span class="s2">"linear"</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_st</span><span class="p">,</span> <span class="n">cycles</span><span class="p">)</span>
     <span class="n">results</span><span class="p">[</span><span class="s2">"linear"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="mi">20</span><span class="p">:</span> <span class="n">nonoverlapping</span><span class="p">,</span> <span class="mi">5</span><span class="p">:</span> <span class="n">stepped</span><span class="p">}</span>
 </code></pre></div>
 <div class="highlight"><pre><span></span><code>Example 18696.688–18698.238 s on the recording clock, 11 saved boundaries; triggered average of 2678 cycles
@@ -4590,7 +4596,7 @@
 <p>If you have a trial table with <code>trial_start</code> and <code>trial_stop</code> in recording seconds, pass those intervals to the plotter. Each cycle and its full plotted time window must fit inside a single trial. The spatial maps still use all eligible running data.</p>
 <div class="highlight"><pre><span></span><code><span class="n">trial_intervals</span> <span class="o">=</span> <span class="n">trials</span><span class="o">.</span><span class="n">sort_values</span><span class="p">(</span><span class="s2">"trial_start"</span><span class="p">)[[</span><span class="s2">"trial_start"</span><span class="p">,</span> <span class="s2">"trial_stop"</span><span class="p">]]</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">()</span>
 <span class="n">figures</span> <span class="o">=</span> <span class="n">plot_theta_sequence_cheeseboard</span><span class="p">(</span>
-    <span class="n">basepath</span><span class="p">,</span> <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">cycles</span><span class="p">,</span> <span class="n">stepped</span><span class="o">.</span><span class="n">cycles</span><span class="p">,</span>
+    <span class="n">basepath</span><span class="p">,</span> <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_st</span><span class="p">,</span> <span class="n">cycles</span><span class="p">,</span> <span class="n">stepped</span><span class="o">.</span><span class="n">cycles</span><span class="p">,</span>
     <span class="n">theta_channel</span><span class="o">=</span><span class="n">theta_channel</span><span class="p">,</span> <span class="n">epoch_name</span><span class="o">=</span><span class="n">task</span><span class="p">[</span><span class="s2">"name"</span><span class="p">],</span>
     <span class="n">trial_intervals</span><span class="o">=</span><span class="n">trial_intervals</span><span class="p">,</span> <span class="n">map_sigma_cm</span><span class="o">=</span><span class="n">primary_2d</span><span class="o">.</span><span class="n">map_sigma_cm</span><span class="p">,</span>
 <span class="p">)</span>
@@ -4656,39 +4662,40 @@
     <span class="n">timestamps</span> <span class="o">=</span> <span class="n">position_df</span><span class="o">.</span><span class="n">time</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">()</span>
     <span class="n">position</span> <span class="o">=</span> <span class="n">position_df</span><span class="p">[[</span><span class="s1">'x'</span><span class="p">,</span> <span class="s1">'y'</span><span class="p">]]</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">()</span>
     <span class="n">task_st</span> <span class="o">=</span> <span class="n">st</span><span class="p">[</span><span class="n">nel</span><span class="o">.</span><span class="n">EpochArray</span><span class="p">([[</span><span class="n">start</span><span class="p">,</span> <span class="n">stop</span><span class="p">]])]</span>
-    <span class="n">task_spikes</span> <span class="o">=</span> <span class="p">[</span><span class="n">unit</span> <span class="k">for</span> <span class="n">unit</span> <span class="ow">in</span> <span class="n">task_st</span><span class="o">.</span><span class="n">data</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">unit</span><span class="p">)]</span>
+    <span class="n">task_st</span> <span class="o">=</span> <span class="n">task_st</span><span class="o">.</span><span class="n">iloc</span><span class="p">[:,</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">task_st</span><span class="o">.</span><span class="n">n_spikes</span><span class="p">)]</span>
     <span class="n">theta_df</span> <span class="o">=</span> <span class="n">theta_df</span><span class="o">.</span><span class="n">loc</span><span class="p">[(</span><span class="n">theta_df</span><span class="o">.</span><span class="n">start</span> <span class="o">&gt;=</span> <span class="n">start</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">theta_df</span><span class="o">.</span><span class="n">stop</span> <span class="o">&lt;=</span> <span class="n">stop</span><span class="p">)]</span>
     <span class="n">cycles</span> <span class="o">=</span> <span class="n">theta_df</span><span class="p">[[</span><span class="s2">"start"</span><span class="p">,</span> <span class="s2">"stop"</span><span class="p">]]</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">()</span>
     <span class="n">saved_channels</span> <span class="o">=</span> <span class="n">theta_df</span><span class="o">.</span><span class="n">theta_channel</span><span class="o">.</span><span class="n">unique</span><span class="p">()</span>
     <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">saved_channels</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Expected one saved theta channel for the task epoch."</span><span class="p">)</span>
-    <span class="n">saved_channel</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">saved_channels</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="o">-</span> <span class="mi">1</span>  <span class="c1"># MATLAB to Python</span>
+    <span class="n">saved_channel</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">saved_channels</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>  <span class="c1"># HP18: neuro_py saved zero-based channels.</span>
     <span class="n">theta_channel</span> <span class="o">=</span> <span class="n">get_theta_channel</span><span class="p">(</span><span class="n">basepath</span><span class="p">,</span> <span class="n">tag</span><span class="o">=</span><span class="s2">"CA1so"</span><span class="p">,</span> <span class="n">preferred</span><span class="o">=</span><span class="n">saved_channel</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">theta_channel</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Saved theta cycles must come from a good CA1so channel."</span><span class="p">)</span>
     <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"CA1so theta channel </span><span class="si">{</span><span class="n">theta_channel</span><span class="si">}</span><span class="s2"> (zero-based)"</span><span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">task_spikes</span><span class="p">)</span><span class="si">}</span><span class="s2"> active CA1 units"</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">task_st</span><span class="o">.</span><span class="n">n_units</span><span class="si">}</span><span class="s2"> active CA1 units"</span><span class="p">)</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code>CA1so theta channel 170 (zero-based)
+<div class="highlight"><pre><span></span><code>CA1so theta channel 253 (zero-based)
 212 active CA1 units
 </code></pre></div>
 <div class="highlight"><pre><span></span><code><span class="k">if</span> <span class="n">basepath</span><span class="p">:</span>
     <span class="k">with</span> <span class="n">threadpool_limits</span><span class="p">(</span><span class="n">limits</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">user_api</span><span class="o">=</span><span class="s2">"blas"</span><span class="p">):</span>
         <span class="n">stepped</span> <span class="o">=</span> <span class="n">analyze_theta_sequences</span><span class="p">(</span>
-            <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">cycles</span><span class="o">=</span><span class="n">cycles</span><span class="p">,</span>
+            <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_st</span><span class="p">,</span> <span class="n">cycles</span><span class="o">=</span><span class="n">cycles</span><span class="p">,</span>
             <span class="n">phase_reference</span><span class="o">=</span><span class="s2">"Saved CA1so positive peaks"</span><span class="p">,</span>
             <span class="n">config</span><span class="o">=</span><span class="n">primary_2d</span>
         <span class="p">)</span>
         <span class="n">nonoverlapping</span> <span class="o">=</span> <span class="n">analyze_theta_sequences</span><span class="p">(</span>
-            <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">cycles</span><span class="o">=</span><span class="n">cycles</span><span class="p">,</span>
+            <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_st</span><span class="p">,</span> <span class="n">cycles</span><span class="o">=</span><span class="n">cycles</span><span class="p">,</span>
             <span class="n">phase_reference</span><span class="o">=</span><span class="s2">"Saved CA1so positive peaks"</span><span class="p">,</span>
             <span class="n">config</span><span class="o">=</span><span class="n">replace</span><span class="p">(</span><span class="n">primary_2d</span><span class="p">,</span> <span class="n">bin_step_s</span><span class="o">=</span><span class="mf">0.020</span><span class="p">)</span>
         <span class="p">)</span>
         <span class="n">example_cycle_ids</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="n">Path</span><span class="p">(</span><span class="n">basepath</span><span class="p">)</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">"hp18_day34_20250508"</span> <span class="ow">and</span> <span class="n">task</span><span class="p">[</span><span class="s2">"name"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"hp18_cheeseboard1_250508_125638"</span><span class="p">:</span>
-            <span class="n">example_cycle_ids</span> <span class="o">=</span> <span class="nb">range</span><span class="p">(</span><span class="mi">6367</span><span class="p">,</span> <span class="mi">6370</span><span class="p">)</span>
+            <span class="c1"># Locate the same traversal by recording time even if cycles were redetected.</span>
+            <span class="n">example_cycle_ids</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">((</span><span class="n">cycles</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">&gt;=</span> <span class="mf">10331.01</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">cycles</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mf">10331.34</span><span class="p">))</span>
         <span class="n">figures</span> <span class="o">=</span> <span class="n">plot_theta_sequence_cheeseboard</span><span class="p">(</span>
-            <span class="n">basepath</span><span class="p">,</span> <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">cycles</span><span class="p">,</span> <span class="n">stepped</span><span class="o">.</span><span class="n">cycles</span><span class="p">,</span>
+            <span class="n">basepath</span><span class="p">,</span> <span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_st</span><span class="p">,</span> <span class="n">cycles</span><span class="p">,</span> <span class="n">stepped</span><span class="o">.</span><span class="n">cycles</span><span class="p">,</span>
             <span class="n">theta_channel</span><span class="o">=</span><span class="n">theta_channel</span><span class="p">,</span> <span class="n">epoch_name</span><span class="o">=</span><span class="n">task</span><span class="p">[</span><span class="s2">"name"</span><span class="p">],</span>
             <span class="n">cmap</span><span class="o">=</span><span class="n">posterior_cmap</span><span class="p">,</span> <span class="n">example_cycle_ids</span><span class="o">=</span><span class="n">example_cycle_ids</span><span class="p">,</span>
             <span class="n">map_sigma_cm</span><span class="o">=</span><span class="n">primary_2d</span><span class="o">.</span><span class="n">map_sigma_cm</span><span class="p">,</span>
@@ -4696,13 +4703,13 @@
         <span class="k">for</span> <span class="n">fig</span> <span class="ow">in</span> <span class="n">figures</span><span class="p">:</span>
             <span class="n">display</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
             <span class="n">plt</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
-    <span class="n">sessions</span><span class="p">[</span><span class="s2">"cheeseboard"</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">cycles</span><span class="p">)</span>
+    <span class="n">sessions</span><span class="p">[</span><span class="s2">"cheeseboard"</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">timestamps</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">task_st</span><span class="p">,</span> <span class="n">cycles</span><span class="p">)</span>
     <span class="n">results</span><span class="p">[</span><span class="s2">"cheeseboard"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="mi">20</span><span class="p">:</span> <span class="n">nonoverlapping</span><span class="p">,</span> <span class="mi">5</span><span class="p">:</span> <span class="n">stepped</span><span class="p">}</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code>Continuous example: 10331.062 to 10331.395 s on the recording clock, 3 cycles
+<div class="highlight"><pre><span></span><code>Continuous example: 10331.062 to 10331.394 s on the recording clock, 3 cycles
 
 
-Triggered average: 2004 cycles
+Triggered average: 2544 cycles
 </code></pre></div>
 <p><img alt="png" src="../theta_sequence_analysis_files/theta_sequence_analysis_11_2.png" /></p>
 <p><img alt="png" src="../theta_sequence_analysis_files/theta_sequence_analysis_11_3.png" /></p>
@@ -4782,11 +4789,11 @@ Triggered average: 2004 cycles
     <tr>
       <th>1</th>
       <td>cheeseboard</td>
-      <td>2369</td>
-      <td>2369</td>
-      <td>2369</td>
-      <td>0.919</td>
-      <td>0.979</td>
+      <td>3009</td>
+      <td>3012</td>
+      <td>3009</td>
+      <td>0.912</td>
+      <td>0.978</td>
       <td>-0.006</td>
     </tr>
   </tbody>
@@ -4842,19 +4849,19 @@ Triggered average: 2004 cycles
       <th>2</th>
       <td>cheeseboard</td>
       <td>20</td>
-      <td>2008</td>
-      <td>5.23</td>
-      <td>0.36</td>
-      <td>197</td>
+      <td>2551</td>
+      <td>5.30</td>
+      <td>0.59</td>
+      <td>272</td>
     </tr>
     <tr>
       <th>3</th>
       <td>cheeseboard</td>
       <td>5</td>
-      <td>2018</td>
-      <td>5.21</td>
-      <td>0.37</td>
-      <td>201</td>
+      <td>2567</td>
+      <td>5.30</td>
+      <td>0.59</td>
+      <td>281</td>
     </tr>
   </tbody>
 </table>
@@ -4973,9 +4980,9 @@ Supported continuous frames 65 / 65
 <p>The upper panel shows raw pooled counts in 5 ms bins. The panel below it shows the signed theta-band component used to detect the troughs and peaks. Both panels mark the same boundaries and triggers. The arena panels show decoded posterior mass in cyan at early times and magenta at late times.</p>
 <p>The population example and the cycle-source comparison use the cheeseboard section.</p>
 <div class="highlight"><pre><span></span><code><span class="k">if</span> <span class="s2">"cheeseboard"</span> <span class="ow">in</span> <span class="n">sessions</span><span class="p">:</span>
-    <span class="n">t</span><span class="p">,</span> <span class="n">xy</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">sessions</span><span class="p">[</span><span class="s2">"cheeseboard"</span><span class="p">]</span>
+    <span class="n">t</span><span class="p">,</span> <span class="n">xy</span><span class="p">,</span> <span class="n">task_st</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">sessions</span><span class="p">[</span><span class="s2">"cheeseboard"</span><span class="p">]</span>
     <span class="k">with</span> <span class="n">threadpool_limits</span><span class="p">(</span><span class="n">limits</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">user_api</span><span class="o">=</span><span class="s2">"blas"</span><span class="p">):</span>
-        <span class="n">population</span> <span class="o">=</span> <span class="n">analyze_theta_sequences</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">xy</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">primary_2d</span><span class="p">)</span>
+        <span class="n">population</span> <span class="o">=</span> <span class="n">analyze_theta_sequences</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">xy</span><span class="p">,</span> <span class="n">task_st</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">primary_2d</span><span class="p">)</span>
 
     <span class="n">scorable</span> <span class="o">=</span> <span class="n">population</span><span class="o">.</span><span class="n">cycles</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="s2">"scorable"</span><span class="p">)</span>
     <span class="n">triplet_score</span> <span class="o">=</span> <span class="n">scorable</span><span class="o">.</span><span class="n">sequence_r2</span><span class="o">.</span><span class="n">rolling</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
@@ -5059,7 +5066,7 @@ Supported continuous frames 65 / 65
 
 <span class="k">if</span> <span class="s2">"cheeseboard"</span> <span class="ow">in</span> <span class="n">sessions</span><span class="p">:</span>
     <span class="k">with</span> <span class="n">threadpool_limits</span><span class="p">(</span><span class="n">limits</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">user_api</span><span class="o">=</span><span class="s2">"blas"</span><span class="p">):</span>
-        <span class="n">fitted</span> <span class="o">=</span> <span class="n">ThetaSequenceDecoder</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">xy</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">primary_2d</span><span class="p">)</span>
+        <span class="n">fitted</span> <span class="o">=</span> <span class="n">ThetaSequenceDecoder</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">xy</span><span class="p">,</span> <span class="n">task_st</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">primary_2d</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">examples</span><span class="o">.</span><span class="n">empty</span><span class="p">:</span>
         <span class="k">with</span> <span class="n">threadpool_limits</span><span class="p">(</span><span class="n">limits</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">user_api</span><span class="o">=</span><span class="s2">"blas"</span><span class="p">):</span>
             <span class="n">fig</span> <span class="o">=</span> <span class="n">plot_population_theta_sweeps</span><span class="p">(</span><span class="n">basepath</span><span class="p">,</span> <span class="n">fitted</span><span class="p">,</span> <span class="n">examples</span><span class="p">,</span> <span class="n">epoch_name</span><span class="o">=</span><span class="n">task</span><span class="p">[</span><span class="s2">"name"</span><span class="p">])</span>
@@ -5078,7 +5085,7 @@ Supported continuous frames 65 / 65
     <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">searchsorted</span><span class="p">(</span><span class="n">lfp_time</span><span class="p">,</span> <span class="p">[</span><span class="n">t</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="n">t</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="mi">1</span><span class="p">])</span>
     <span class="k">with</span> <span class="n">threadpool_limits</span><span class="p">(</span><span class="n">limits</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">user_api</span><span class="o">=</span><span class="s2">"blas"</span><span class="p">):</span>
         <span class="n">lfp_cycles</span> <span class="o">=</span> <span class="n">analyze_theta_sequences</span><span class="p">(</span>
-            <span class="n">t</span><span class="p">,</span> <span class="n">xy</span><span class="p">,</span> <span class="n">task_spikes</span><span class="p">,</span> <span class="n">lfp</span><span class="o">=</span><span class="p">(</span><span class="n">lfp_time</span><span class="p">[</span><span class="n">lo</span><span class="p">:</span><span class="n">hi</span><span class="p">],</span> <span class="n">lfp</span><span class="p">[</span><span class="n">lo</span><span class="p">:</span><span class="n">hi</span><span class="p">,</span> <span class="n">theta_channel</span><span class="p">]),</span>
+            <span class="n">t</span><span class="p">,</span> <span class="n">xy</span><span class="p">,</span> <span class="n">task_st</span><span class="p">,</span> <span class="n">lfp</span><span class="o">=</span><span class="p">(</span><span class="n">lfp_time</span><span class="p">[</span><span class="n">lo</span><span class="p">:</span><span class="n">hi</span><span class="p">],</span> <span class="n">lfp</span><span class="p">[</span><span class="n">lo</span><span class="p">:</span><span class="n">hi</span><span class="p">,</span> <span class="n">theta_channel</span><span class="p">]),</span>
             <span class="n">config</span><span class="o">=</span><span class="n">primary_2d</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="n">fig</span> <span class="o">=</span> <span class="n">plot_theta_cycle_source_comparison</span><span class="p">(</span>
