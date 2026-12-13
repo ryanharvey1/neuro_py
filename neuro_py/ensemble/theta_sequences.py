@@ -15,6 +15,7 @@ from neuro_py.tuning.maps import NDimensionalBinner
 _Float = NDArray[np.float64]
 _Int = NDArray[np.int64]
 _Bool = NDArray[np.bool_]
+_Spikes = Sequence[ArrayLike] | nel.SpikeTrainArray
 
 
 @dataclass(frozen=True)
@@ -148,7 +149,11 @@ class ThetaSequenceResult:
     population_triggers: ThetaPopulationTriggers | None = None
 
 
-def _intervals(values: ArrayLike, name: str) -> _Float:
+def _intervals(values: ArrayLike | nel.EpochArray, name: str) -> _Float:
+    if isinstance(values, nel.EpochArray):
+        if values.isempty:
+            return np.empty((0, 2))
+        values = values.data
     intervals = np.asarray(values, dtype=float)
     if not intervals.size:
         return np.empty((0, 2))
@@ -331,7 +336,9 @@ def _counts(spikes: Sequence[_Float], starts: _Float, stops: _Float) -> _Int:
     ).astype(np.int64, copy=False)
 
 
-def _spike_arrays(values: Sequence[ArrayLike]) -> list[_Float]:
+def _spike_arrays(values: _Spikes) -> list[_Float]:
+    if isinstance(values, nel.SpikeTrainArray):
+        values = values.data
     arrays = [np.sort(np.asarray(unit, dtype=float)) for unit in values]
     if not arrays or any(
         unit.ndim != 1 or not np.isfinite(unit).all() for unit in arrays
@@ -376,6 +383,9 @@ def _fit_decoders(
     config: ThetaSequenceConfig,
     origin: float,
     route_codes: _Int | None,
+    spike_train: nel.SpikeTrainArray | None,
+    spike_fs: float | None,
+    position_fs: float | None,
 ) -> tuple[tuple[_Float, ...], dict[tuple[int, int], _Decoder]]:
     width = config.map_bin_cm or (2.5 if xy.shape[1] == 1 else 3)
     sigma = config.map_sigma_cm
@@ -412,9 +422,16 @@ def _fit_decoders(
     decoders = {}
     support = nel.EpochArray([[t[0], np.nextafter(t[-1], np.inf)]])
     pos = nel.AnalogSignalArray(
-        data=xy.T, timestamps=t, fs=1 / np.median(np.diff(t)), support=support
+        data=xy.T,
+        timestamps=t,
+        fs=position_fs or 1 / np.median(np.diff(t)),
+        support=support,
     )
-    st = nel.SpikeTrainArray(timestamps=spikes, support=support, fs=30000)
+    st = spike_train
+    if st is None:
+        # For bare arrays nelpy defaults the metadata. Dwell and counts
+        # use seconds directly, never sample indices.
+        st = nel.SpikeTrainArray(timestamps=spikes, support=support, fs=spike_fs)
     # Use SpatialMap's shared estimator with the decoder's exact grid and
     # training epochs, which already enforce speed and tracking continuity.
     binner = NDimensionalBinner()
@@ -679,14 +696,21 @@ class ThetaSequenceDecoder:
 
     Parameters
     ----------
-    timestamps : array_like, shape (n_samples,)
+    timestamps : array_like, shape (n_samples,), optional
+        Omit for timestamped nelpy positions.
         Strictly increasing position timestamps in seconds.
-    positions : array_like, shape (n_samples,) or (n_samples, n_dimensions)
+    positions : array_like or nel.AnalogSignalArray
+        Arrays are sample-first. A nel.PositionArray or nel.AnalogSignalArray
+        supplies timestamps, support and one or two rows of coordinates.
         A linearized track or two Cartesian coordinates in centimeters.
         Nonfinite samples break tracking support.
-    spike_times : sequence of array_like
+    spike_times : nel.SpikeTrainArray or sequence of array_like
         One array of spike times in seconds per unit, on the position clock.
-    epochs : array_like, shape (n_epochs, 2), optional
+    spike_fs : float, optional
+        Acquisition rate in Hz for bare spike arrays. If omitted, nelpy
+        supplies default metadata. A SpikeTrainArray retains its own rate.
+        Spike times must always be in seconds.
+    epochs : array_like or nel.EpochArray, optional
         Sorted, nonoverlapping intervals for map fitting and decoding.
     linear_route : array_like, shape (n_samples,), optional
         For 1D positions, externally assigned string or integer labels for
@@ -708,15 +732,41 @@ class ThetaSequenceDecoder:
 
     def __init__(
         self,
-        timestamps: ArrayLike,
-        positions: ArrayLike,
-        spike_times: Sequence[ArrayLike],
+        timestamps: ArrayLike | None = None,
+        positions: ArrayLike | nel.AnalogSignalArray | None = None,
+        spike_times: _Spikes | None = None,
         *,
-        epochs: ArrayLike | None = None,
+        spike_fs: float | None = None,
+        epochs: ArrayLike | nel.EpochArray | None = None,
         linear_route: ArrayLike | None = None,
         config: ThetaSequenceConfig | None = None,
     ) -> None:
         self._config = config or ThetaSequenceConfig()
+        if spike_times is None or positions is None:
+            raise ValueError("Supply positions and spike_times")
+        spike_train = (
+            spike_times if isinstance(spike_times, nel.SpikeTrainArray) else None
+        )
+        if spike_fs is not None:
+            if spike_train is not None:
+                raise ValueError("SpikeTrainArray already supplies spike_fs")
+            if not np.isfinite(spike_fs) or spike_fs <= 0:
+                raise ValueError("spike_fs must be positive and finite")
+        position_fs = None
+        if isinstance(positions, nel.AnalogSignalArray):
+            if timestamps is not None:
+                raise ValueError(
+                    "Omit timestamps when positions supply their own clock"
+                )
+            timestamps = positions.abscissa_vals
+            position_fs = positions.fs
+            support = positions.support
+            if epochs is not None:
+                support = support & nel.EpochArray(_intervals(epochs, "epochs"))
+            epochs = support
+            positions = positions.data.T
+        elif timestamps is None:
+            raise ValueError("Array positions require timestamps")
         t = np.array(timestamps, dtype=float, copy=True)
         xy = np.array(positions, dtype=float, copy=True)
         if xy.ndim == 1:
@@ -800,6 +850,9 @@ class ThetaSequenceDecoder:
             self._config,
             self._origin,
             self._route_codes,
+            spike_train,
+            spike_fs,
+            position_fs,
         )
 
     @property
@@ -861,22 +914,22 @@ class ThetaSequenceDecoder:
 
     def population_triggers(
         self,
-        cycles: ArrayLike,
+        cycles: ArrayLike | nel.EpochArray,
         *,
-        calibration_cycles: ArrayLike | None = None,
-        spike_times: Sequence[ArrayLike] | None = None,
+        calibration_cycles: ArrayLike | nel.EpochArray | None = None,
+        spike_times: _Spikes | None = None,
     ) -> ThetaPopulationTriggers:
         """Estimate one population firing phase and apply it to each cycle.
 
         Parameters
         ----------
-        cycles : array_like, shape (n_cycles, 2)
+        cycles : array_like or nel.EpochArray, shape (n_cycles, 2)
             Sorted, nonoverlapping cycle boundaries in seconds.
-        calibration_cycles : array_like, shape (n_calibration, 2), optional
+        calibration_cycles : array_like or nel.EpochArray, shape (n_calibration, 2), optional
             Cycle boundaries to estimate the phase from. Defaults to
             `cycles`. Calibration uses complete running cycles in the
             configured duration range.
-        spike_times : sequence of array_like, optional
+        spike_times : nel.SpikeTrainArray or sequence of array_like, optional
             Spike times in seconds for each unit in a separate calibration
             population. Defaults to the decoder's units.
 
@@ -1105,19 +1158,20 @@ class ThetaSequenceDecoder:
 
 
 def analyze_theta_sequences(
-    timestamps: ArrayLike,
-    positions: ArrayLike,
-    spike_times: Sequence[ArrayLike],
+    timestamps: ArrayLike | None = None,
+    positions: ArrayLike | nel.AnalogSignalArray | None = None,
+    spike_times: _Spikes | None = None,
     *,
-    cycles: ArrayLike | None = None,
-    lfp: tuple[ArrayLike, ArrayLike] | None = None,
-    epochs: ArrayLike | None = None,
+    spike_fs: float | None = None,
+    cycles: ArrayLike | nel.EpochArray | None = None,
+    lfp: tuple[ArrayLike, ArrayLike] | nel.AnalogSignalArray | None = None,
+    epochs: ArrayLike | nel.EpochArray | None = None,
     linear_route: ArrayLike | None = None,
     head_direction: ArrayLike | None = None,
-    anchor_spike_times: Sequence[ArrayLike] | None = None,
+    anchor_spike_times: _Spikes | None = None,
     population_window_s: float | None = None,
     phase_reference: str | None = None,
-    trigger_calibration_cycles: ArrayLike | None = None,
+    trigger_calibration_cycles: ArrayLike | nel.EpochArray | None = None,
     config: ThetaSequenceConfig | None = None,
     posterior_cycles: Sequence[int] = (),
     shuffle_cycles: Sequence[int] | None = None,
@@ -1126,21 +1180,29 @@ def analyze_theta_sequences(
 
     Parameters
     ----------
-    timestamps : array_like, shape (n_samples,)
+    timestamps : array_like, shape (n_samples,), optional
+        Omit for timestamped nelpy positions.
         Strictly increasing position timestamps in seconds, on the spike clock.
-    positions : array_like, shape (n_samples,) or (n_samples, n_dimensions)
+    positions : array_like or nel.AnalogSignalArray
+        Arrays are sample-first. A nel.PositionArray or nel.AnalogSignalArray
+        supplies timestamps, support and one or two rows of coordinates.
         Position in centimeters. Supply a linearized track for 1D; use two
         Cartesian coordinates for 2D. Nonfinite samples break tracking support.
-    spike_times : sequence of array_like
+    spike_times : nel.SpikeTrainArray or sequence of array_like
         One spike-time array in seconds for each unit included in the decoder.
-    cycles : array_like, shape (n_cycles, 2), optional
+    cycles : array_like or nel.EpochArray, shape (n_cycles, 2), optional
         Sorted, nonoverlapping theta boundaries in seconds. Takes precedence
         over LFP. Cycle intervals and spike-counting windows are half-open.
-    lfp : tuple of array_like, optional
+    lfp : nel.AnalogSignalArray or tuple of array_like, optional
+        A single channel with its own timestamps and support, or
         (timestamps in seconds, signal) on the same clock. When cycles are
         missing, use bandpass/Hilbert phase-zero crossings in finite segments.
         With neither source, detect spike-derived candidates in rhythmic bouts.
-    epochs : array_like, shape (n_epochs, 2), optional
+    spike_fs : float, optional
+        Acquisition rate in Hz for bare spike arrays. If omitted, nelpy
+        supplies default metadata. A SpikeTrainArray retains its own rate.
+        Spike times must always be in seconds.
+    epochs : array_like or nel.EpochArray, optional
         Sorted, nonoverlapping intervals that constrain both map training and
         cycle analysis. For remapping environments, call separately per map.
     linear_route : array_like, shape (n_samples,), optional
@@ -1155,7 +1217,7 @@ def analyze_theta_sequences(
     head_direction : array_like, shape (n_samples,), optional
         Absolute heading in radians counterclockwise from +x, for rotating
         2D offsets. Travel direction is used by default.
-    anchor_spike_times : sequence of array_like, optional
+    anchor_spike_times : nel.SpikeTrainArray or sequence of array_like, optional
         Separate population for trigger calibration and spike-derived
         candidates. With spike-derived candidates, order p-values require
         independent anchor units.
@@ -1167,7 +1229,7 @@ def analyze_theta_sequences(
         Overlapping candidates are skipped in chronological order.
     phase_reference : str, optional
         Source convention for supplied boundaries, e.g. "CA1so peak to peak".
-    trigger_calibration_cycles : array_like, shape (n_calibration, 2), optional
+    trigger_calibration_cycles : array_like or nel.EpochArray, shape (n_calibration, 2), optional
         Intervals used to estimate the population firing phase. Defaults
         to the eligible cycles in the analysis.
     config : ThetaSequenceConfig, optional
@@ -1214,6 +1276,7 @@ def analyze_theta_sequences(
         timestamps,
         positions,
         spike_times,
+        spike_fs=spike_fs,
         epochs=epochs,
         linear_route=linear_route,
         config=config,
@@ -1245,12 +1308,25 @@ def analyze_theta_sequences(
         source = "supplied"
         reference = phase_reference or "supplied boundaries"
     elif lfp is not None:
-        intervals = _oscillation_cycles(
-            np.asarray(lfp[0], dtype=float),
-            np.asarray(lfp[1], dtype=float),
-            config,
-            proxy=False,
-        )
+        if isinstance(lfp, nel.AnalogSignalArray):
+            if lfp.n_signals != 1:
+                raise ValueError("Select a single LFP channel")
+            times = np.asarray(lfp.abscissa_vals, dtype=float)
+            signal = np.asarray(lfp.data[0], dtype=float)
+            # Filter each support interval separately, even for short gaps.
+            parts = [
+                _oscillation_cycles(times[a:b], signal[a:b], config, proxy=False)
+                for a, b in np.searchsorted(times, lfp.support.data)
+                if b - a >= 3
+            ]
+            intervals = np.concatenate(parts) if parts else np.empty((0, 2))
+        else:
+            intervals = _oscillation_cycles(
+                np.asarray(lfp[0], dtype=float),
+                np.asarray(lfp[1], dtype=float),
+                config,
+                proxy=False,
+            )
         source, reference = "lfp", "bandpass Hilbert phase-zero crossings"
     else:
         anchor = (

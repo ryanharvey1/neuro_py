@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import nelpy as nel
 import numpy as np
 import pandas as pd
 import pytest
@@ -135,7 +136,7 @@ def test_linear_plot_without_output_path(
         tmp_path,
         t,
         t * 25,
-        spike_times,
+        nel.SpikeTrainArray(timestamps=spike_times, fs=20000) if route else spike_times,
         cycles,
         scores,
         theta_channel=0,
@@ -199,7 +200,7 @@ def test_cheeseboard_plot_uses_requested_map_smoothing(
             tmp_path,
             t,
             xy,
-            spikes,
+            nel.SpikeTrainArray(timestamps=spikes, fs=20000) if sigma else spikes,
             cycles,
             scores,
             theta_channel=0,
