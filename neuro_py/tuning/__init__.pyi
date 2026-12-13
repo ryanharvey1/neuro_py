@@ -19,6 +19,8 @@ __all__ = (
     "find_field2",
     "map_stats2",
     "SpatialMap",
+    "SpatialGainResult",
+    "compare_spatial_latent",
 )
 
 from .fields import (
@@ -42,4 +44,5 @@ from .fields import (
     sort_fields_by_rate,
     which_field,
 )
+from .latent import SpatialGainResult, compare_spatial_latent
 from .maps import SpatialMap
