@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import cast
 
 import nelpy as nel
 import numpy as np
@@ -147,6 +148,15 @@ class ThetaSequenceResult:
     phase_reference: str
     config: ThetaSequenceConfig
     population_triggers: ThetaPopulationTriggers | None = None
+
+
+def _analog_support(signal: nel.AnalogSignalArray) -> _Float:
+    """Represent retained analog endpoints as half-open sample intervals."""
+    intervals = np.array(signal.support.data, dtype=float, copy=True)
+    intervals[:, 1] = np.nextafter(intervals[:, 1], np.inf)
+    # Assign a shared boundary to the following interval only.
+    intervals[:-1, 1] = np.minimum(intervals[:-1, 1], intervals[1:, 0])
+    return intervals
 
 
 def _intervals(values: ArrayLike | nel.EpochArray, name: str) -> _Float:
@@ -376,7 +386,7 @@ def _block_ids(times: _Float, origin: float, width: float) -> _Int:
 def _fit_decoders(
     t: _Float,
     xy: _Float,
-    spikes: Sequence[_Float],
+    spikes: list[_Float],
     speed: _Float,
     direction: _Float,
     segments: list[tuple[int, int]],
@@ -428,9 +438,7 @@ def _fit_decoders(
         support=support,
     )
     st = spike_train
-    if st is None:
-        # For bare arrays nelpy defaults the metadata. Dwell and counts
-        # use seconds directly, never sample indices.
+    if st is None and spike_fs is not None:
         st = nel.SpikeTrainArray(timestamps=spikes, support=support, fs=spike_fs)
     # Use SpatialMap's shared estimator with the decoder's exact grid and
     # training epochs, which already enforce speed and tracking continuity.
@@ -449,7 +457,16 @@ def _fit_decoders(
             intervals = t[np.asarray(runs, dtype=np.int64)]
             # Inferred directions can share an endpoint at a turn. Use
             # half-open spike intervals to give that spike to one direction.
-            train_spikes = st[nel.EpochArray(intervals)] if inferred_direction else st
+            train_spikes = spikes if st is None else st
+            if inferred_direction:
+                if st is None:
+                    boundaries = intervals.ravel()
+                    train_spikes = [
+                        unit[np.searchsorted(boundaries, unit, side="right") % 2 == 1]
+                        for unit in spikes
+                    ]
+                else:
+                    train_spikes = st[nel.EpochArray(intervals)]
             # Include the final pair's right endpoint for position interpolation.
             intervals[:, 1] = np.nextafter(intervals[:, 1], np.inf)
             _, occupancy, ratemap = binner.create_nd_tuning_curve(
@@ -697,7 +714,7 @@ class ThetaSequenceDecoder:
     Parameters
     ----------
     timestamps : array_like, shape (n_samples,), optional
-        Omit for timestamped nelpy positions.
+        For timestamped nelpy positions, pass (pos, spikes) or omit timestamps.
         Strictly increasing position timestamps in seconds.
     positions : array_like or nel.AnalogSignalArray
         Arrays are sample-first. A nel.PositionArray or nel.AnalogSignalArray
@@ -708,12 +725,14 @@ class ThetaSequenceDecoder:
         One array of spike times in seconds per unit, on the position clock.
         A SpikeTrainArray's support also restricts map fitting and decoding.
     spike_fs : float, optional
-        Acquisition rate in Hz for bare spike arrays. If omitted, nelpy
-        supplies default metadata. A SpikeTrainArray retains its own rate.
+        Acquisition rate in Hz for bare spike arrays. If omitted, the map
+        estimator uses timestamps directly. A SpikeTrainArray retains its rate.
         Spike times must always be in seconds.
     epochs : array_like or nel.EpochArray, optional
         Sorted, nonoverlapping intervals for map fitting and decoding.
     linear_route : array_like, shape (n_samples,), optional
+        Align to the samples retained by the position object's support,
+        before applying any additional epochs or spike support.
         For 1D positions, externally assigned string or integer labels for
         each position sample. Fit a separate map for each label, e.g. for
         each direction, route, or compartment. Missing labels and label
@@ -733,8 +752,8 @@ class ThetaSequenceDecoder:
 
     def __init__(
         self,
-        timestamps: ArrayLike | None = None,
-        positions: ArrayLike | nel.AnalogSignalArray | None = None,
+        timestamps: ArrayLike | nel.AnalogSignalArray | None = None,
+        positions: ArrayLike | nel.AnalogSignalArray | _Spikes | None = None,
         spike_times: _Spikes | None = None,
         *,
         spike_fs: float | None = None,
@@ -743,6 +762,18 @@ class ThetaSequenceDecoder:
         config: ThetaSequenceConfig | None = None,
     ) -> None:
         self._config = config or ThetaSequenceConfig()
+        if isinstance(timestamps, nel.AnalogSignalArray):
+            if positions is not None:
+                if spike_times is not None:
+                    raise ValueError(
+                        "Supply spikes only once with timestamped positions"
+                    )
+                if not isinstance(
+                    positions, (nel.SpikeTrainArray, Sequence, np.ndarray)
+                ):
+                    raise ValueError("Expected spike times after timestamped positions")
+                spike_times = cast(_Spikes, positions)
+            positions, timestamps = timestamps, None
         if spike_times is None or positions is None:
             raise ValueError("Supply positions and spike_times")
         spike_train = (
@@ -761,7 +792,7 @@ class ThetaSequenceDecoder:
                 )
             timestamps = positions.abscissa_vals
             position_fs = positions.fs
-            support = positions.support
+            support = nel.EpochArray(_analog_support(positions))
             if epochs is not None:
                 support = support & nel.EpochArray(_intervals(epochs, "epochs"))
             epochs = support
@@ -800,7 +831,8 @@ class ThetaSequenceDecoder:
             labels = np.array(linear_route, dtype=object, copy=True)
             if xy.shape[1] != 1 or labels.shape != t.shape:
                 raise ValueError(
-                    "linear_route requires one label per 1D position sample"
+                    "linear_route requires one label per 1D position sample "
+                    f"(expected {len(t)} after position support trimming, got {labels.shape})"
                 )
             codes, _ = pd.factorize(labels)
             self._route_codes = np.asarray(codes, dtype=np.int64)
@@ -1166,8 +1198,8 @@ class ThetaSequenceDecoder:
 
 
 def analyze_theta_sequences(
-    timestamps: ArrayLike | None = None,
-    positions: ArrayLike | nel.AnalogSignalArray | None = None,
+    timestamps: ArrayLike | nel.AnalogSignalArray | None = None,
+    positions: ArrayLike | nel.AnalogSignalArray | _Spikes | None = None,
     spike_times: _Spikes | None = None,
     *,
     spike_fs: float | None = None,
@@ -1189,7 +1221,7 @@ def analyze_theta_sequences(
     Parameters
     ----------
     timestamps : array_like, shape (n_samples,), optional
-        Omit for timestamped nelpy positions.
+        For timestamped nelpy positions, pass (pos, spikes) or omit timestamps.
         Strictly increasing position timestamps in seconds, on the spike clock.
     positions : array_like or nel.AnalogSignalArray
         Arrays are sample-first. A nel.PositionArray or nel.AnalogSignalArray
@@ -1208,13 +1240,15 @@ def analyze_theta_sequences(
         missing, use bandpass/Hilbert phase-zero crossings in finite segments.
         With neither source, detect spike-derived candidates in rhythmic bouts.
     spike_fs : float, optional
-        Acquisition rate in Hz for bare spike arrays. If omitted, nelpy
-        supplies default metadata. A SpikeTrainArray retains its own rate.
+        Acquisition rate in Hz for bare spike arrays. If omitted, the map
+        estimator uses timestamps directly. A SpikeTrainArray retains its rate.
         Spike times must always be in seconds.
     epochs : array_like or nel.EpochArray, optional
         Sorted, nonoverlapping intervals that constrain both map training and
         cycle analysis. For remapping environments, call separately per map.
     linear_route : array_like, shape (n_samples,), optional
+        Align to the samples retained by the position object's support,
+        before applying any additional epochs or spike support.
         Externally assigned string or integer map labels for 1D positions.
         Use distinct labels for each direction, route, or compartment that
         should have its own map. Missing labels are excluded and cycles
@@ -1224,6 +1258,8 @@ def analyze_theta_sequences(
         linear velocity determines the map. Signed displacement still
         uses the measured travel direction when labels are supplied.
     head_direction : array_like, shape (n_samples,), optional
+        Align to the samples retained by the position object's support,
+        before applying any additional epochs or spike support.
         Absolute heading in radians counterclockwise from +x, for rotating
         2D offsets. Travel direction is used by default.
     anchor_spike_times : nel.SpikeTrainArray or sequence of array_like, optional
@@ -1303,7 +1339,8 @@ def analyze_theta_sequences(
     )
     if heading is not None and (heading.shape != t.shape or xy.shape[1] != 2):
         raise ValueError(
-            "Head direction must match the timestamps and requires 2D positions"
+            "Head direction must match the timestamps and requires 2D positions "
+            f"(expected {len(t)} after position support trimming, got {heading.shape})"
         )
     heading_vectors = (
         None if heading is None else np.column_stack((np.cos(heading), np.sin(heading)))
@@ -1325,7 +1362,7 @@ def analyze_theta_sequences(
             # Filter each support interval separately, even for short gaps.
             parts = [
                 _oscillation_cycles(times[a:b], signal[a:b], config, proxy=False)
-                for a, b in np.searchsorted(times, lfp.support.data)
+                for a, b in np.searchsorted(times, _analog_support(lfp))
                 if b - a >= 3
             ]
             intervals = np.concatenate(parts) if parts else np.empty((0, 2))
