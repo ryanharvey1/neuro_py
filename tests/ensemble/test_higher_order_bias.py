@@ -320,38 +320,67 @@ class TestHigherOrderBias(unittest.TestCase):
         post_neurons = rng.integers(0, 5, 25)  # neurons 5-7 silent
         post_intervals = np.array([[0.0, 0.5], [0.5, 1.0], [2.0, 3.0]])
 
-        for fillneutral in (np.nan, 0.0, 0.25):
-            with self.subTest(fillneutral=fillneutral):
-                model = HigherOrderBias(
-                    order=3, num_shuffles=2, fillneutral=fillneutral
-                ).fit(task_spikes, task_neurons)
-                model.transform(
-                    post_spikes,
-                    post_neurons,
-                    post_intervals,
-                    allow_reverse_replay=True,
-                    parallel=False,
-                )
-                task = model.task_skew_bias
-                for i, (start, end) in enumerate(post_intervals):
-                    in_interval = (post_spikes >= start) & (post_spikes <= end)
-                    post = bias_tensor(
-                        post_spikes[in_interval],
-                        post_neurons[in_interval],
+        # Rounding the task times to 20 ms creates simultaneous spikes.
+        for ties, task_times in (
+            (False, task_spikes),
+            (True, np.round(task_spikes, 2)),
+        ):
+            for fillneutral in (np.nan, 0.0, 0.25):
+                with self.subTest(ties=ties, fillneutral=fillneutral):
+                    model = HigherOrderBias(
+                        order=3, num_shuffles=2, fillneutral=fillneutral
+                    ).fit(task_times, task_neurons)
+                    self.assertEqual(model.task_skew_bias_reverse is not None, ties)
+                    model.transform(
+                        post_spikes,
+                        post_neurons,
+                        post_intervals,
+                        allow_reverse_replay=True,
+                        parallel=False,
+                    )
+                    task = model.task_skew_bias
+                    # The reverse template is that of the time-reflected task.
+                    reflected = bias_tensor(
+                        -task_times,
+                        task_neurons,
                         self.n_neurons,
                         order=3,
                         fillneutral=fillneutral,
                     )
-                    np.testing.assert_allclose(
-                        model.observed_correlation_[i],
-                        cosine_similarity_matrices(task, post),
-                        equal_nan=True,
-                    )
-                    np.testing.assert_allclose(
-                        model.observed_correlation_reverse_[i],
-                        cosine_similarity_matrices(task.T, post),
-                        equal_nan=True,
-                    )
+                    for i, (start, end) in enumerate(post_intervals):
+                        in_interval = (post_spikes >= start) & (post_spikes <= end)
+                        post = bias_tensor(
+                            post_spikes[in_interval],
+                            post_neurons[in_interval],
+                            self.n_neurons,
+                            order=3,
+                            fillneutral=fillneutral,
+                        )
+                        np.testing.assert_allclose(
+                            model.observed_correlation_[i],
+                            cosine_similarity_matrices(task, post),
+                            equal_nan=True,
+                        )
+                        np.testing.assert_allclose(
+                            model.observed_correlation_reverse_[i],
+                            cosine_similarity_matrices(reflected, post),
+                            equal_nan=True,
+                        )
+
+    def test_reverse_replay_of_simultaneous_spikes(self):
+        # The post event is the exact time reflection of the task. Ties are
+        # ordered by neuron id in both, so reversing the template's axes
+        # would score it -0.2 at order 3.
+        task = (np.array([0.0, 0.0, 1.0]), np.array([0, 1, 2]))
+        post = (np.array([0.0, 1.0, 1.0]), np.array([2, 0, 1]), np.array([[0.0, 1.0]]))
+        for order in (2, 3):
+            with self.subTest(order=order):
+                model = HigherOrderBias(order=order, num_shuffles=5).fit(*task)
+                model.transform(*post, allow_reverse_replay=True, parallel=False)
+                np.testing.assert_allclose(model.observed_correlation_reverse_, 1.0)
+                self.assertLess(model.observed_correlation_[0], 0)
+        no_ties = HigherOrderBias(order=3).fit(np.arange(3.0), np.arange(3))
+        self.assertIsNone(no_ties.task_skew_bias_reverse)
 
     def test_task_intervals_average_ignores_nan(self):
         rng = np.random.default_rng(8)
