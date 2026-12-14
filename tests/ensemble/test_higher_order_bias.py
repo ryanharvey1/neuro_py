@@ -6,6 +6,8 @@ from fractions import Fraction
 import numpy as np
 
 from neuro_py.ensemble.pairwise_bias_correlation import (
+    _shuffle_p_value,
+    _shuffle_z_score,
     bias_tensor,
     cosine_similarity_matrices,
     skew_bias_matrix,
@@ -363,6 +365,35 @@ class TestHigherOrderBias(unittest.TestCase):
         _, _, parallel = model.transform(*post, parallel=True)
         np.testing.assert_allclose(parallel, serial)
 
+    def test_unscorable_intervals_get_nan_significance(self):
+        spikes, neurons = np.arange(3.0), np.arange(3)
+        # A perfect match, two active neurons (no triple), and no spikes.
+        intervals = np.array([[0.0, 2.0], [0.0, 1.0], [4.0, 5.0]])
+        model = HigherOrderBias(order=3, num_shuffles=50).fit(spikes, neurons)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            z, p, corr = model.transform(spikes, neurons, intervals, parallel=False)
+        self.assertEqual(corr[0], 1.0)
+        self.assertTrue(np.all(np.isnan(corr[1:])))
+        self.assertTrue(np.all(np.isnan(p[1:])))
+        self.assertTrue(np.all(np.isnan(z[1:])))
+        self.assertTrue(np.all(np.isnan(model.shuffled_correlations_[1:])))
+
+    def test_interval_without_shared_tuples_is_not_significant(self):
+        # Neurons 3-5 fire only outside the task interval, so every template
+        # entry involving them is NaN and the event below shares no tuple.
+        task_spikes = np.array([0.0, 1.0, 2.0, 10.0, 11.0, 12.0])
+        task_neurons = np.arange(6)
+        model = HigherOrderBias(order=3, num_shuffles=50).fit(
+            task_spikes, task_neurons, np.array([[0.0, 2.0]])
+        )
+        z, p, corr = model.transform(
+            np.arange(3.0), np.array([3, 4, 5]), np.array([[0.0, 2.0]]), parallel=False
+        )
+        np.testing.assert_array_equal(corr, [0.0])
+        np.testing.assert_array_equal(p, [1.0])
+        self.assertTrue(np.isnan(z[0]))
+
     def test_invalid_usage_raises(self):
         with self.assertRaises(ValueError):
             HigherOrderBias(order=1)
@@ -374,6 +405,121 @@ class TestHigherOrderBias(unittest.TestCase):
             model.transform(
                 np.array([0.1, 0.2]), np.array([0, 5]), np.array([[0.0, 1.0]])
             )
+
+
+def _all_orderings(n_neurons):
+    """One interval per ordering of n single-spike neurons."""
+    orderings = list(itertools.permutations(range(n_neurons)))
+    spikes = np.concatenate(
+        [10.0 * i + np.arange(n_neurons) for i in range(len(orderings))]
+    )
+    neurons = np.concatenate(orderings)
+    starts = 10.0 * np.arange(len(orderings))
+    return spikes, neurons, np.column_stack([starts, starts + n_neurons - 1])
+
+
+class TestShuffleSignificance(unittest.TestCase):
+    def test_p_value_counts_ties_and_ignores_undefined_values(self):
+        observed = np.array([0.5, 0.5, np.nan, 0.5, 0.5])
+        shuffled = np.array(
+            [
+                [0.5, 0.1, 0.9, 0.2],
+                [0.5 - 1e-17, 0.5 - 1e-6, 0.1, 0.1],  # rounding-level tie
+                [0.1, 0.2, 0.3, 0.4],
+                [np.nan, 0.9, 0.1, np.nan],
+                [np.nan, np.nan, np.nan, np.nan],
+            ]
+        )
+        np.testing.assert_allclose(
+            _shuffle_p_value(observed, shuffled),
+            [3 / 5, 2 / 5, np.nan, 2 / 3, np.nan],
+        )
+
+    def test_z_score_is_nan_without_spread(self):
+        observed = np.array([1.0, 1.0, np.nan, 1.0])
+        shuffled = np.array([[0.0, 2.0], [0.3, 0.3 + 1e-17], [0.0, 2.0], [0.0, np.nan]])
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            z = _shuffle_z_score(observed, shuffled)
+        np.testing.assert_allclose(z, [0.0, np.nan, np.nan, np.nan])
+
+    def test_p_values_match_exact_null_for_small_ensembles(self):
+        # With one spike per neuron, a shuffle is a uniformly random ordering,
+        # so the exact p-value of an ordering is the fraction of the n!
+        # orderings whose statistic is at least as large.
+        num_shuffles = 400
+        for n_neurons in (3, 4):
+            spikes, neurons, intervals = _all_orderings(n_neurons)
+            task = (np.arange(n_neurons, dtype=float), np.arange(n_neurons))
+            for name, model in (
+                ("pairwise", PairwiseBias(num_shuffles=num_shuffles)),
+                ("order 2", HigherOrderBias(order=2, num_shuffles=num_shuffles)),
+                ("order 3", HigherOrderBias(order=3, num_shuffles=num_shuffles)),
+            ):
+                for reverse in (False, True):
+                    with self.subTest(n=n_neurons, model=name, reverse=reverse):
+                        model.fit(*task)
+                        np.random.seed(0)
+                        _, p, corr = model.transform(
+                            spikes,
+                            neurons,
+                            intervals,
+                            allow_reverse_replay=reverse,
+                            parallel=False,
+                        )
+                        stat = corr
+                        if reverse and isinstance(model, HigherOrderBias):
+                            stat = np.maximum(corr, model.observed_correlation_reverse_)
+                        elif reverse:
+                            stat = np.abs(corr)
+                        tol = 1e-12
+                        exact = np.mean(
+                            stat[np.newaxis, :] >= stat[:, np.newaxis] - tol, axis=1
+                        )
+                        bound = (
+                            5 * np.sqrt(exact * (1 - exact) / num_shuffles)
+                            + 2 / num_shuffles
+                        )
+                        self.assertTrue(
+                            np.all(np.abs(p - exact) <= bound),
+                            f"max |p - exact| = {np.max(np.abs(p - exact)):.3f}",
+                        )
+                        if n_neurons == 3:
+                            # No ordering of 3 neurons is rarer than 1/6.
+                            self.assertTrue(np.all(p > 0.05))
+
+    def test_order_two_matches_pairwise_bias_with_tied_statistics(self):
+        # Shuffled cosines that tie the observed one differ between the two
+        # implementations by a few ulps; both must count them as ties.
+        task_spikes, task_neurons = np.arange(6.0), np.array([0, 0, 2, 2, 1, 1])
+        post = (np.arange(3.0), np.array([0, 1, 2]), np.array([[0.0, 2.0]]))
+        for reverse in (False, True):
+            p_values = []
+            for model in (
+                PairwiseBias(num_shuffles=99),
+                HigherOrderBias(order=2, num_shuffles=99),
+            ):
+                model.fit(task_spikes, task_neurons)
+                np.random.seed(0)
+                _, p, _ = model.transform(
+                    *post, allow_reverse_replay=reverse, parallel=False
+                )
+                p_values.append(p)
+            np.testing.assert_array_equal(
+                p_values[0], p_values[1], err_msg=str(reverse)
+            )
+
+    def test_pairwise_bias_unscorable_intervals_get_nan_significance(self):
+        spikes, neurons = np.arange(3.0), np.arange(3)
+        intervals = np.array([[0.0, 2.0], [0.0, 0.0], [4.0, 5.0]])
+        model = PairwiseBias(num_shuffles=50).fit(spikes, neurons)
+        np.random.seed(0)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            z, p, corr = model.transform(spikes, neurons, intervals, parallel=False)
+        self.assertAlmostEqual(corr[0], 1.0)
+        self.assertTrue(np.all(np.isnan(p[1:])))
+        self.assertTrue(np.all(np.isnan(z[1:])))
 
 
 if __name__ == "__main__":

@@ -13,6 +13,8 @@ from numpy.typing import NDArray
 from typing_extensions import override
 
 from neuro_py.ensemble.pairwise_bias_correlation import (
+    _shuffle_p_value,
+    _shuffle_z_score,
     bias_tensor,
     cosine_similarity_matrices,
     skew_bias_matrix,
@@ -1222,9 +1224,9 @@ class PairwiseBias(object):
             shuffled_correlations
         )  # Shape: (n_intervals, n_shuffles)
 
-        shuffled_mean = np.mean(self.shuffled_correlations_, axis=1)
-        shuffled_std = np.std(self.shuffled_correlations_, axis=1)
-        self.z_score_ = (self.observed_correlation_ - shuffled_mean) / shuffled_std
+        self.z_score_ = _shuffle_z_score(
+            self.observed_correlation_, self.shuffled_correlations_
+        )
 
         observed_correlation = self.observed_correlation_
         shuffled_correlations = self.shuffled_correlations_
@@ -1232,13 +1234,7 @@ class PairwiseBias(object):
             observed_correlation = np.abs(observed_correlation)
             shuffled_correlations = np.abs(shuffled_correlations)
 
-        self.p_value_ = (
-            np.sum(
-                shuffled_correlations.T > observed_correlation,
-                axis=0,
-            )
-            + 1
-        ) / (self.num_shuffles + 1)
+        self.p_value_ = _shuffle_p_value(observed_correlation, shuffled_correlations)
 
         return self.z_score_, self.p_value_, self.observed_correlation_
 
@@ -1359,7 +1355,11 @@ def _higher_order_bias_shuffles(
         ]
 
     observed = np.asarray(correlate(local_ids), dtype=np.float64)
-    shuffled = np.empty((len(task_blocks), num_shuffles), dtype=np.float64)
+    shuffled = np.full((len(task_blocks), num_shuffles), np.nan)
+    if np.isnan(observed).all():
+        # Undefined for every relabeling too: the interval has fewer than
+        # `order` active neurons, or the template is all NaN.
+        return observed, shuffled
     for i_shuffle in range(num_shuffles):
         shuffled[:, i_shuffle] = correlate(np.random.permutation(local_ids))
     return observed, shuffled
@@ -1680,17 +1680,16 @@ class HigherOrderBias(PairwiseBias):
             len(jobs), n_templates, self.num_shuffles
         )
 
-        def z_score(obs: NDArray[Any], shuf: NDArray[Any]) -> NDArray[Any]:
-            return (obs - np.mean(shuf, axis=1)) / np.std(shuf, axis=1)
-
         self.observed_correlation_ = observed[:, 0]
         self.shuffled_correlations_ = shuffled[:, 0]
-        self.z_score_ = z_score(self.observed_correlation_, self.shuffled_correlations_)
+        self.z_score_ = _shuffle_z_score(
+            self.observed_correlation_, self.shuffled_correlations_
+        )
 
         if allow_reverse_replay:
             self.observed_correlation_reverse_ = observed[:, 1]
             self.shuffled_correlations_reverse_ = shuffled[:, 1]
-            self.z_score_reverse_ = z_score(
+            self.z_score_reverse_ = _shuffle_z_score(
                 self.observed_correlation_reverse_,
                 self.shuffled_correlations_reverse_,
             )
@@ -1703,9 +1702,7 @@ class HigherOrderBias(PairwiseBias):
             observed_stat = self.observed_correlation_
             shuffled_stat = self.shuffled_correlations_
 
-        self.p_value_ = (
-            np.sum(shuffled_stat > observed_stat[:, np.newaxis], axis=1) + 1
-        ) / (self.num_shuffles + 1)
+        self.p_value_ = _shuffle_p_value(observed_stat, shuffled_stat)
 
         return self.z_score_, self.p_value_, self.observed_correlation_
 

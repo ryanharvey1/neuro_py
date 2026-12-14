@@ -146,6 +146,86 @@ def cosine_similarity_matrices(matrix1: NDArray[Any], matrix2: NDArray[Any]) -> 
     return cossim.item()
 
 
+def _tie_tolerance(observed: NDArray[np.float64]) -> NDArray[np.float64]:
+    # The same statistic computed along different floating-point paths can
+    # differ by a few ulps. Values this close count as ties, as in
+    # scipy.stats.permutation_test.
+    return 100 * np.finfo(np.float64).eps * np.maximum(1.0, np.abs(observed))
+
+
+def _shuffle_p_value(observed: NDArray[Any], shuffled: NDArray[Any]) -> NDArray[Any]:
+    """
+    One-sided permutation p-value of each observed statistic.
+
+    ``p = (1 + n_ge) / (1 + n_finite)``, where ``n_finite`` counts the finite
+    shuffled values and ``n_ge`` those at least as large as the observation.
+    Ties count toward the tail; with few active neurons many shuffles
+    reproduce the observed statistic exactly. NaN where the observation is
+    not finite or no shuffled value is.
+
+    Parameters
+    ----------
+    observed : numpy.ndarray
+        Observed statistics, shape ``(n,)``.
+    shuffled : numpy.ndarray
+        Shuffled statistics, shape ``(n, n_shuffles)``.
+
+    Returns
+    -------
+    numpy.ndarray
+        p-values, shape ``(n,)``.
+    """
+    observed = np.asarray(observed, dtype=np.float64)
+    shuffled = np.asarray(shuffled, dtype=np.float64).reshape(observed.size, -1)
+    finite = np.isfinite(shuffled)
+    n_finite = finite.sum(axis=1)
+    threshold = observed - _tie_tolerance(observed)
+    n_ge = (finite & (shuffled >= threshold[:, np.newaxis])).sum(axis=1)
+
+    p_value = np.full(observed.shape, np.nan)
+    valid = np.isfinite(observed) & (n_finite > 0)
+    p_value[valid] = (1 + n_ge[valid]) / (1 + n_finite[valid])
+    return p_value
+
+
+def _shuffle_z_score(observed: NDArray[Any], shuffled: NDArray[Any]) -> NDArray[Any]:
+    """
+    Z-score of each observed statistic against its finite shuffled values.
+
+    Uses the population standard deviation. NaN where the observation is
+    not finite, fewer than two shuffled values are finite, or the shuffled
+    values do not vary beyond rounding error.
+
+    Parameters
+    ----------
+    observed : numpy.ndarray
+        Observed statistics, shape ``(n,)``.
+    shuffled : numpy.ndarray
+        Shuffled statistics, shape ``(n, n_shuffles)``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Z-scores, shape ``(n,)``.
+    """
+    observed = np.asarray(observed, dtype=np.float64)
+    shuffled = np.asarray(shuffled, dtype=np.float64).reshape(observed.size, -1)
+    finite = np.isfinite(shuffled)
+    z_score = np.full(observed.shape, np.nan)
+
+    rows = np.isfinite(observed) & (finite.sum(axis=1) >= 2)
+    if not rows.any():
+        return z_score
+    values, mask = shuffled[rows], finite[rows]
+    mean = np.mean(values, axis=1, where=mask)
+    std = np.std(values, axis=1, where=mask)
+    spread = std > _tie_tolerance(observed[rows])
+    z_rows = np.full(mean.shape, np.nan)
+    z_rows[spread] = (observed[rows][spread] - mean[spread]) / std[spread]
+    z_score[rows] = z_rows
+    return z_score
+
+
 @njit(cache=True)
 def _subsequence_counts(
     neuron_ids: NDArray[np.int64], total_neurons: int, order: int
@@ -477,8 +557,9 @@ def shuffled_significance(
 
         z_score = (observed_correlation - mean(shuffled_correlations)) / std(shuffled_correlations)
 
-    The p-value is computed as the proportion of shuffled correlations greater than
-    the observed correlation, with a small constant added for numerical stability.
+    The p-value is ``(1 + n_ge) / (1 + n_shuffles)``, where ``n_ge`` counts the
+    shuffled correlations at least as large as the observed one (ties
+    included). Intervals whose correlation is undefined get NaN.
 
     Examples
     --------
@@ -519,15 +600,8 @@ def shuffled_significance(
         np.array(observed_correlation),
         np.array(shuffled_correlations),
     )
-    # Compute z-score
-    shuffled_mean = np.mean(shuffled_correlations, axis=1)
-    shuffled_std = np.std(shuffled_correlations, axis=1)
-    z_score = (observed_correlation - shuffled_mean) / shuffled_std
-
-    # significance test between the observed correlation and the shuffled distribution
-    p_value = (np.sum(shuffled_correlations.T > observed_correlation, axis=0) + 1) / (
-        num_shuffles + 1
-    )
+    z_score = _shuffle_z_score(observed_correlation, shuffled_correlations)
+    p_value = _shuffle_p_value(observed_correlation, shuffled_correlations)
 
     return z_score, p_value
 
