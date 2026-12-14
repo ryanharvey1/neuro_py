@@ -13,6 +13,7 @@ from numpy.typing import NDArray
 from typing_extensions import override
 
 from neuro_py.ensemble.pairwise_bias_correlation import (
+    _bias_tensor_unchecked,
     _check_bias_tensor_size,
     _shuffle_p_value,
     _shuffle_z_score,
@@ -1406,8 +1407,9 @@ def _higher_order_bias_shuffles(
     rng = np.random.default_rng(seed)
 
     def correlate(ids: NDArray[np.int64]) -> List[float]:
-        post_block = bias_tensor(
-            spikes, ids, n_active, order=order, kind="skew", fillneutral=fillneutral
+        # transform has validated the spikes; skip the checks per shuffle.
+        post_block = _bias_tensor_unchecked(
+            spikes, ids, n_active, order, "skew", fillneutral
         )
         return [
             _masked_bias_cosine(

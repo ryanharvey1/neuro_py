@@ -506,7 +506,21 @@ def bias_tensor(
         raise ValueError("neuron_ids must lie in [0, total_neurons)")
 
     _check_bias_tensor_size(total_neurons, order)
-    ids = ids[np.lexsort((ids, spike_times))]
+    return _bias_tensor_unchecked(
+        spike_times, ids, total_neurons, order, kind, fillneutral
+    )
+
+
+def _bias_tensor_unchecked(
+    spike_times: NDArray[Any],
+    neuron_ids: NDArray[np.int64],
+    total_neurons: int,
+    order: int,
+    kind: str,
+    fillneutral: float,
+) -> NDArray[np.float64]:
+    """:func:`bias_tensor` without input checks, for already validated input."""
+    ids = neuron_ids[np.lexsort((neuron_ids, spike_times))]
     counts = _subsequence_counts(ids, total_neurons, order)
     if kind != "count":
         spike_counts = np.bincount(ids, minlength=total_neurons).astype(np.float64)
