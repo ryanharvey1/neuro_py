@@ -184,6 +184,26 @@ class TestBiasTensor(unittest.TestCase):
             bias_tensor(t, ids, 2)  # id 2 out of range
         with self.assertRaises(ValueError):
             bias_tensor(t[:2], ids, 3)
+        with self.assertRaisesRegex(ValueError, "integers"):
+            # Would otherwise truncate to [0, 0, 2].
+            bias_tensor(t, np.array([-0.9, 0.5, 2.0]), 3, order=1, kind="count")
+        with self.assertRaisesRegex(ValueError, "non-negative"):
+            bias_tensor(t, np.array([-1, 0, 1]), 3)
+        with self.assertRaisesRegex(ValueError, "finite"):
+            bias_tensor(np.array([0.0, np.nan, 2.0]), ids, 3)
+        with self.assertRaisesRegex(ValueError, "1D"):
+            bias_tensor(t.reshape(1, 3), ids.reshape(1, 3), 3)
+        # Whole-number float ids are accepted.
+        np.testing.assert_array_equal(
+            bias_tensor(t, ids.astype(float), 3), bias_tensor(t, ids, 3)
+        )
+
+    def test_integer_timestamps_keep_their_order(self):
+        # Distinct ticks above 2**53 collapse in float64, which would turn the
+        # order 1 -> 0 into a tie broken as 0 -> 1.
+        ticks = np.array([10**18, 10**18 + 1], dtype=np.int64)
+        counts = bias_tensor(ticks, np.array([1, 0]), 2, order=2, kind="count")
+        np.testing.assert_array_equal(counts, [[0, 0], [1, 0]])
 
 
 class TestHigherOrderBias(unittest.TestCase):
@@ -450,10 +470,24 @@ class TestHigherOrderBias(unittest.TestCase):
         model = HigherOrderBias(order=3)
         with self.assertRaises(RuntimeError):
             model.transform(np.array([0.1]), np.array([0]), np.array([[0.0, 1.0]]))
+        with self.assertRaisesRegex(ValueError, "sorted"):
+            model.fit(np.array([0.3, 0.1, 0.2]), np.array([0, 1, 2]))
         model.fit(np.array([0.1, 0.2, 0.3]), np.array([0, 1, 2]))
         with self.assertRaises(ValueError):
             model.transform(
                 np.array([0.1, 0.2]), np.array([0, 5]), np.array([[0.0, 1.0]])
+            )
+        with self.assertRaisesRegex(ValueError, "sorted"):
+            model.transform(
+                np.array([0.2, 0.1]), np.array([0, 1]), np.array([[0.0, 1.0]])
+            )
+        with self.assertRaisesRegex(ValueError, "shape"):
+            model.transform(
+                np.array([0.1, 0.2]), np.array([0, 1]), np.array([0.0, 1.0])
+            )
+        with self.assertRaisesRegex(ValueError, "integers"):
+            model.transform(
+                np.array([0.1, 0.2]), np.array([0.5, 1.0]), np.array([[0.0, 1.0]])
             )
 
 

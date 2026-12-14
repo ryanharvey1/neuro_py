@@ -16,6 +16,8 @@ from neuro_py.ensemble.pairwise_bias_correlation import (
     _check_bias_tensor_size,
     _shuffle_p_value,
     _shuffle_z_score,
+    _validate_intervals,
+    _validate_spike_sequence,
     bias_tensor,
     cosine_similarity_matrices,
     skew_bias_matrix,
@@ -1369,7 +1371,7 @@ def _masked_bias_cosine(
 
 
 def _higher_order_bias_shuffles(
-    spikes: NDArray[np.float64],
+    spikes: NDArray[Any],
     local_ids: NDArray[np.int64],
     n_active: int,
     task_blocks: List[NDArray[np.float64]],
@@ -1543,8 +1545,9 @@ class HigherOrderBias(PairwiseBias):
         HigherOrderBias
             Returns the instance itself.
         """
-        task_spikes = np.asarray(task_spikes, dtype=np.float64)
-        task_neurons = np.asarray(task_neurons).astype(np.int64)
+        task_spikes, task_neurons = _validate_spike_sequence(
+            task_spikes, task_neurons, require_sorted=True
+        )
         self.total_neurons = int(task_neurons.max()) + 1 if task_neurons.size else 0
         # The template plus transform's working copy; with intervals, also the
         # running sum, count and one interval's tensor.
@@ -1568,7 +1571,7 @@ class HigherOrderBias(PairwiseBias):
             shape = (self.total_neurons,) * self.order
             tensor_sum = np.zeros(shape, dtype=np.float64)
             tensor_count = np.zeros(shape, dtype=np.int64)
-            for start, end in np.asarray(task_intervals):
+            for start, end in _validate_intervals(task_intervals):
                 start_idx = np.searchsorted(task_spikes, start, side="left")
                 end_idx = np.searchsorted(task_spikes, end, side="right")
                 interval_tensor = bias_tensor(
@@ -1590,7 +1593,7 @@ class HigherOrderBias(PairwiseBias):
 
     def _interval_jobs(
         self,
-        post_spikes: NDArray[np.float64],
+        post_spikes: NDArray[Any],
         post_neurons: NDArray[np.int64],
         task_tensor: NDArray[Any],
         post_intervals: NDArray[Any],
@@ -1680,10 +1683,13 @@ class HigherOrderBias(PairwiseBias):
         """
         if seed is None:
             (seed,) = _interval_seeds(self.random_state, 1)
-        post_intervals = np.asarray(post_intervals)
+        post_intervals = _validate_intervals(post_intervals)
+        post_spikes, post_neurons = _validate_spike_sequence(
+            post_spikes, post_neurons, require_sorted=True
+        )
         (job,) = self._interval_jobs(
-            np.asarray(post_spikes, dtype=np.float64),
-            np.asarray(post_neurons).astype(np.int64),
+            post_spikes,
+            post_neurons,
             task_skew_bias,
             post_intervals[interval_i : interval_i + 1],
             allow_reverse_replay=False,
@@ -1730,11 +1736,14 @@ class HigherOrderBias(PairwiseBias):
         """
         if self.task_skew_bias is None:
             raise RuntimeError("Fit HigherOrderBias before transforming data")
-        post_intervals = np.asarray(post_intervals)
+        post_intervals = _validate_intervals(post_intervals)
+        post_spikes, post_neurons = _validate_spike_sequence(
+            post_spikes, post_neurons, require_sorted=True
+        )
         n_intervals = len(post_intervals)
         jobs = self._interval_jobs(
-            np.asarray(post_spikes, dtype=np.float64),
-            np.asarray(post_neurons).astype(np.int64),
+            post_spikes,
+            post_neurons,
             self.task_skew_bias,
             post_intervals,
             allow_reverse_replay,

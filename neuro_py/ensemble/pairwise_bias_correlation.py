@@ -227,6 +227,59 @@ def _shuffle_z_score(observed: NDArray[Any], shuffled: NDArray[Any]) -> NDArray[
     return z_score
 
 
+def _validate_spike_sequence(
+    spike_times: Any, neuron_ids: Any, require_sorted: bool = False
+) -> Tuple[NDArray[Any], NDArray[np.int64]]:
+    """
+    Check a spike sequence and return its times and integer neuron ids.
+
+    Integer spike times are kept as integers (unsigned ones become int64),
+    since float64 cannot tell apart ticks above 2**53. Raises ValueError for
+    arrays that are not 1D or differ in length, non-numeric or non-finite
+    times, ids that are negative or not whole numbers, and, with
+    ``require_sorted``, times that are not in ascending order.
+    """
+    times = np.asarray(spike_times)
+    ids = np.asarray(neuron_ids)
+    if times.ndim != 1 or ids.shape != times.shape:
+        raise ValueError(
+            "spike_times and neuron_ids must be 1D arrays of the same length"
+        )
+    if times.size == 0:
+        return times.astype(np.float64), ids.astype(np.int64)
+
+    if times.dtype.kind == "u":
+        times = times.astype(np.int64)
+    elif times.dtype.kind not in "if":
+        raise ValueError("spike_times must be numeric")
+    if times.dtype.kind == "f" and not np.isfinite(times).all():
+        raise ValueError("spike_times must be finite")
+    if require_sorted and np.any(times[1:] < times[:-1]):
+        raise ValueError("spike_times must be sorted in ascending order")
+
+    if ids.dtype.kind in "iu":
+        int_ids = ids.astype(np.int64)
+    elif (
+        ids.dtype.kind == "f"
+        and np.isfinite(ids).all()
+        and np.array_equal(ids, np.round(ids))
+    ):
+        int_ids = ids.astype(np.int64)
+    else:
+        raise ValueError("neuron_ids must be integers")
+    if int_ids.min() < 0:
+        raise ValueError("neuron_ids must be non-negative")
+    return times, int_ids
+
+
+def _validate_intervals(intervals: Any) -> NDArray[Any]:
+    """Check that intervals have shape (n_intervals, 2) and return them."""
+    intervals = np.asarray(intervals)
+    if intervals.ndim != 2 or intervals.shape[1] != 2:
+        raise ValueError("intervals must have shape (n_intervals, 2)")
+    return intervals
+
+
 def _physical_memory_bytes() -> Optional[int]:
     """Physical memory of this machine, or None where it cannot be read."""
     sysconf = getattr(os, "sysconf", None)
@@ -374,7 +427,7 @@ def bias_tensor(
         ordered by neuron id (as in :func:`skew_bias_matrix`).
     neuron_ids : numpy.ndarray
         Neuron identifier of each spike, shape ``(n_spikes,)``. Values must
-        be integers in ``[0, total_neurons)``.
+        be whole numbers in ``[0, total_neurons)``.
     total_neurons : int
         Total number of neurons, N.
     order : int, optional
@@ -448,13 +501,8 @@ def bias_tensor(
     order = int(order)
     total_neurons = int(total_neurons)
 
-    spike_times = np.asarray(spike_times, dtype=np.float64)
-    ids = np.asarray(neuron_ids).astype(np.int64)
-    if spike_times.ndim != 1 or spike_times.shape != ids.shape:
-        raise ValueError(
-            "spike_times and neuron_ids must be 1D arrays of the same length"
-        )
-    if ids.size and (ids.min() < 0 or ids.max() >= total_neurons):
+    spike_times, ids = _validate_spike_sequence(spike_times, neuron_ids)
+    if ids.size and ids.max() >= total_neurons:
         raise ValueError("neuron_ids must lie in [0, total_neurons)")
 
     _check_bias_tensor_size(total_neurons, order)
