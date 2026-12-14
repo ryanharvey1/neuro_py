@@ -919,6 +919,25 @@ def compute_bias_matrix_optimized_(spike_times, neuron_ids, total_neurons):
     return bias_matrix
 
 
+def _interval_seeds(
+    random_state: Union[None, int, np.random.Generator], n_intervals: int
+) -> List[np.random.SeedSequence]:
+    """
+    One independent seed per post-task interval, so that an interval's
+    shuffles do not depend on which worker runs it.
+
+    With ``random_state=None`` the root seed is drawn from NumPy's global
+    random state, so ``np.random.seed`` still makes results reproducible.
+    """
+    if random_state is None:
+        root = np.random.SeedSequence(np.random.randint(0, 2**31, size=4).tolist())
+    elif isinstance(random_state, np.random.Generator):
+        root = np.random.SeedSequence(random_state.integers(0, 2**31, size=4).tolist())
+    else:
+        root = np.random.SeedSequence(int(random_state))
+    return root.spawn(n_intervals)
+
+
 class PairwiseBias(object):
     """
     Pairwise bias analysis for comparing task and post-task spike sequences.
@@ -929,6 +948,16 @@ class PairwiseBias(object):
         Number of shuffles to perform for significance testing. Default is 300.
     n_jobs : int, optional
         Number of parallel jobs to run for computing correlations. Default is 10.
+    fillneutral : float, optional
+        Value for neuron pairs that are undefined (a neuron paired with itself,
+        or a neuron that does not spike). Default is ``np.nan``, which excludes
+        them from the cosine similarity.
+    random_state : int, numpy.random.Generator, or None, optional
+        Seed for the neuron-identity shuffles. Each post-task interval gets
+        its own random stream derived from it, so results are the same
+        whether intervals run in parallel or in serial. With None (default),
+        the streams are seeded from NumPy's global random state, so
+        ``np.random.seed`` makes results reproducible.
 
     Attributes
     ----------
@@ -956,11 +985,16 @@ class PairwiseBias(object):
     """
 
     def __init__(
-        self, num_shuffles: int = 300, n_jobs: int = 10, fillneutral: float = np.nan
+        self,
+        num_shuffles: int = 300,
+        n_jobs: int = 10,
+        fillneutral: float = np.nan,
+        random_state: Union[None, int, np.random.Generator] = None,
     ):
         self.num_shuffles = num_shuffles
         self.n_jobs = n_jobs
         self.fillneutral = fillneutral
+        self.random_state = random_state
         self.total_neurons: Optional[int] = None
         self.task_skew_bias: Optional[NDArray[Any]] = None
         self.observed_correlation_ = None
@@ -1025,6 +1059,7 @@ class PairwiseBias(object):
         task_skew_bias: NDArray[Any],
         post_intervals: NDArray[Any],
         interval_i: int,
+        seed: Optional[np.random.SeedSequence] = None,
     ) -> Tuple[float, List[float]]:
         """
         Compute observed and shuffled correlation for a given post-task interval.
@@ -1041,6 +1076,9 @@ class PairwiseBias(object):
             Intervals for post-task epochs.
         interval_i : int
             Index of the current post-task interval.
+        seed : numpy.random.SeedSequence, optional
+            Seed for this interval's shuffles. By default one is derived from
+            ``random_state``.
 
         Returns
         -------
@@ -1049,6 +1087,9 @@ class PairwiseBias(object):
         """
         if self.total_neurons is None:
             raise RuntimeError("Fit PairwiseBias before transforming data")
+        if seed is None:
+            (seed,) = _interval_seeds(self.random_state, 1)
+        rng = np.random.default_rng(seed)
         post_neurons = np.asarray(post_neurons, dtype=int)
 
         start, end = post_intervals[interval_i]
@@ -1071,7 +1112,7 @@ class PairwiseBias(object):
 
         shuffled_correlation = []
         for _ in range(self.num_shuffles):
-            shuffled_neurons = np.random.permutation(filtered_neurons)
+            shuffled_neurons = rng.permutation(filtered_neurons)
             shuffled_skew_bias = self.bias_matrix(
                 filtered_spikes,
                 shuffled_neurons,
@@ -1189,6 +1230,7 @@ class PairwiseBias(object):
             raise RuntimeError("Fit PairwiseBias before transforming data")
         if post_intervals.shape[0] < self.n_jobs:
             self.n_jobs = post_intervals.shape[0]
+        seeds = _interval_seeds(self.random_state, post_intervals.shape[0])
 
         if parallel:
             observed_correlation, shuffled_correlations = zip(
@@ -1199,6 +1241,7 @@ class PairwiseBias(object):
                         self.task_skew_bias,
                         post_intervals,
                         interval_i,
+                        seeds[interval_i],
                     )
                     for interval_i in range(post_intervals.shape[0])
                 )
@@ -1212,6 +1255,7 @@ class PairwiseBias(object):
                         self.task_skew_bias,
                         post_intervals,
                         interval_i,
+                        seeds[interval_i],
                     )
                     for interval_i in range(post_intervals.shape[0])
                 ]
@@ -1334,6 +1378,7 @@ def _higher_order_bias_shuffles(
     order: int,
     fillneutral: float,
     num_shuffles: int,
+    seed: np.random.SeedSequence,
 ) -> Tuple[NDArray[np.float64], NDArray[np.float64]]:
     """
     Observed and neuron-identity-shuffled correlations of one post interval
@@ -1342,6 +1387,7 @@ def _higher_order_bias_shuffles(
     Returns arrays of shape ``(n_templates,)`` and
     ``(n_templates, num_shuffles)``.
     """
+    rng = np.random.default_rng(seed)
 
     def correlate(ids: NDArray[np.int64]) -> List[float]:
         post_block = bias_tensor(
@@ -1361,7 +1407,7 @@ def _higher_order_bias_shuffles(
         # `order` active neurons, or the template is all NaN.
         return observed, shuffled
     for i_shuffle in range(num_shuffles):
-        shuffled[:, i_shuffle] = correlate(np.random.permutation(local_ids))
+        shuffled[:, i_shuffle] = correlate(rng.permutation(local_ids))
     return observed, shuffled
 
 
@@ -1388,6 +1434,10 @@ class HigherOrderBias(PairwiseBias):
     fillneutral : float, optional
         Value for tuples with a repeated or silent neuron. Default is
         ``np.nan``, which excludes them from the cosine similarity.
+    random_state : int, numpy.random.Generator, or None, optional
+        Seed for the neuron-identity shuffles, as in :class:`PairwiseBias`.
+        Each post-task interval gets its own random stream, so results do
+        not depend on ``parallel`` or ``n_jobs``.
 
     Attributes
     ----------
@@ -1451,11 +1501,15 @@ class HigherOrderBias(PairwiseBias):
         num_shuffles: int = 300,
         n_jobs: int = 10,
         fillneutral: float = np.nan,
+        random_state: Union[None, int, np.random.Generator] = None,
     ):
         if isinstance(order, bool) or int(order) != order or order < 2:
             raise ValueError(f"order must be an integer >= 2, got {order!r}")
         super().__init__(
-            num_shuffles=num_shuffles, n_jobs=n_jobs, fillneutral=fillneutral
+            num_shuffles=num_shuffles,
+            n_jobs=n_jobs,
+            fillneutral=fillneutral,
+            random_state=random_state,
         )
         self.order = int(order)
         self.observed_correlation_reverse_: Optional[NDArray[np.float64]] = None
@@ -1533,6 +1587,7 @@ class HigherOrderBias(PairwiseBias):
         task_tensor: NDArray[Any],
         post_intervals: NDArray[Any],
         allow_reverse_replay: bool,
+        seeds: List[np.random.SeedSequence],
     ) -> List[Tuple[Any, ...]]:
         """Arguments of :func:`_higher_order_bias_shuffles` for each interval."""
         if self.total_neurons is None:
@@ -1547,7 +1602,7 @@ class HigherOrderBias(PairwiseBias):
             task_norm = np.nan
 
         jobs = []
-        for start, end in post_intervals:
+        for (start, end), seed in zip(post_intervals, seeds):
             start_idx = np.searchsorted(post_spikes, start, side="left")
             end_idx = np.searchsorted(post_spikes, end, side="right")
             neurons = post_neurons[start_idx:end_idx]
@@ -1575,6 +1630,7 @@ class HigherOrderBias(PairwiseBias):
                     self.order,
                     self.fillneutral,
                     self.num_shuffles,
+                    seed,
                 )
             )
         return jobs
@@ -1587,6 +1643,7 @@ class HigherOrderBias(PairwiseBias):
         task_skew_bias: NDArray[Any],
         post_intervals: NDArray[Any],
         interval_i: int,
+        seed: Optional[np.random.SeedSequence] = None,
     ) -> Tuple[float, List[float]]:
         """
         Compute observed and shuffled correlation for a given post-task interval.
@@ -1603,12 +1660,17 @@ class HigherOrderBias(PairwiseBias):
             Intervals for post-task epochs.
         interval_i : int
             Index of the current post-task interval.
+        seed : numpy.random.SeedSequence, optional
+            Seed for this interval's shuffles. By default one is derived from
+            ``random_state``.
 
         Returns
         -------
         Tuple[float, List[float]]
             The observed correlation and a list of shuffled correlations.
         """
+        if seed is None:
+            (seed,) = _interval_seeds(self.random_state, 1)
         post_intervals = np.asarray(post_intervals)
         (job,) = self._interval_jobs(
             np.asarray(post_spikes, dtype=np.float64),
@@ -1616,6 +1678,7 @@ class HigherOrderBias(PairwiseBias):
             task_skew_bias,
             post_intervals[interval_i : interval_i + 1],
             allow_reverse_replay=False,
+            seeds=[seed],
         )
         observed, shuffled = _higher_order_bias_shuffles(*job)
         return float(observed[0]), shuffled[0].tolist()
@@ -1665,6 +1728,7 @@ class HigherOrderBias(PairwiseBias):
             self.task_skew_bias,
             post_intervals,
             allow_reverse_replay,
+            _interval_seeds(self.random_state, len(post_intervals)),
         )
 
         if parallel and len(jobs) > 1:

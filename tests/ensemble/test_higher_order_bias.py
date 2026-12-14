@@ -202,10 +202,9 @@ class TestHigherOrderBias(unittest.TestCase):
 
         results = []
         for model in (
-            PairwiseBias(num_shuffles=40),
-            HigherOrderBias(order=2, num_shuffles=40),
+            PairwiseBias(num_shuffles=40, random_state=0),
+            HigherOrderBias(order=2, num_shuffles=40, random_state=0),
         ):
-            np.random.seed(0)
             model.fit_transform(
                 task_spikes,
                 task_neurons,
@@ -356,14 +355,40 @@ class TestHigherOrderBias(unittest.TestCase):
             expected = np.nanmean(per_interval, axis=0)
         np.testing.assert_allclose(model.task_skew_bias, expected, equal_nan=True)
 
-    def test_parallel_matches_serial_observed_correlation(self):
+    def test_shuffles_do_not_depend_on_parallel_execution(self):
         rng = np.random.default_rng(9)
         task = _simulate_sequences(rng, self.n_neurons, 4)
         post = _simulate_sequences(rng, self.n_neurons, 3)
-        model = HigherOrderBias(order=3, num_shuffles=10, n_jobs=2).fit(*task)
-        _, _, serial = model.transform(*post, parallel=False)
-        _, _, parallel = model.transform(*post, parallel=True)
-        np.testing.assert_allclose(parallel, serial)
+        for model_class, kwargs in (
+            (HigherOrderBias, {"order": 3}),
+            (PairwiseBias, {}),
+        ):
+            with self.subTest(model=model_class.__name__):
+                runs = []
+                for parallel in (False, True, True):
+                    model = model_class(
+                        num_shuffles=20, n_jobs=2, random_state=0, **kwargs
+                    ).fit(*task)
+                    z, p, _ = model.transform(
+                        *post, allow_reverse_replay=True, parallel=parallel
+                    )
+                    runs.append((model.shuffled_correlations_, z, p))
+                for run in runs[1:]:
+                    for value, expected in zip(run, runs[0]):
+                        np.testing.assert_array_equal(value, expected)
+
+    def test_global_seed_makes_default_shuffles_reproducible(self):
+        rng = np.random.default_rng(10)
+        task = _simulate_sequences(rng, self.n_neurons, 4)
+        post = _simulate_sequences(rng, self.n_neurons, 3)
+        model = HigherOrderBias(order=3, num_shuffles=20, n_jobs=2).fit(*task)
+        shuffles = []
+        for seed, parallel in ((1, True), (1, False), (2, False)):
+            np.random.seed(seed)
+            model.transform(*post, parallel=parallel)
+            shuffles.append(model.shuffled_correlations_.copy())
+        np.testing.assert_array_equal(shuffles[0], shuffles[1])
+        self.assertFalse(np.array_equal(shuffles[1], shuffles[2]))
 
     def test_unscorable_intervals_get_nan_significance(self):
         spikes, neurons = np.arange(3.0), np.arange(3)
