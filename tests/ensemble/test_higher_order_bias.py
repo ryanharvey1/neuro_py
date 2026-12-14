@@ -1,4 +1,6 @@
 import itertools
+import os
+import types
 import unittest
 import warnings
 from fractions import Fraction
@@ -418,6 +420,29 @@ class TestHigherOrderBias(unittest.TestCase):
         np.testing.assert_array_equal(corr, [0.0])
         np.testing.assert_array_equal(p, [1.0])
         self.assertTrue(np.isnan(z[0]))
+
+    def test_interval_jobs_are_built_lazily(self):
+        spikes, neurons = np.arange(3.0), np.arange(3)
+        model = HigherOrderBias(order=3).fit(spikes, neurons)
+        jobs = model._interval_jobs(
+            spikes,
+            neurons,
+            model.task_skew_bias,
+            np.array([[0.0, 2.0], [0.0, 1.0]]),
+            allow_reverse_replay=True,
+            seeds=np.random.SeedSequence(0).spawn(2),
+        )
+        self.assertIsInstance(jobs, types.GeneratorType)
+        self.assertEqual(len(list(jobs)), 2)
+
+    def test_tensor_size_is_checked_before_allocation(self):
+        empty_times, empty_ids = np.zeros(0), np.zeros(0, dtype=int)
+        with self.assertRaisesRegex(ValueError, "too many to index"):
+            bias_tensor(empty_times, empty_ids, 10**7, order=3)
+        if hasattr(os, "sysconf"):
+            # Sparse ids: max id 10**5 means a 10**15-entry order-3 template.
+            with self.assertRaisesRegex(MemoryError, "relabel"):
+                HigherOrderBias(order=3).fit(np.array([0.0, 1.0]), np.array([0, 10**5]))
 
     def test_invalid_usage_raises(self):
         with self.assertRaises(ValueError):

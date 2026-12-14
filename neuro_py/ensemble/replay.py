@@ -1,6 +1,6 @@
 import multiprocessing
 import warnings
-from typing import Any, List, Optional, Tuple, Union
+from typing import Any, Iterator, List, Optional, Tuple, Union
 
 import numpy as np
 from joblib import Parallel, delayed
@@ -13,6 +13,7 @@ from numpy.typing import NDArray
 from typing_extensions import override
 
 from neuro_py.ensemble.pairwise_bias_correlation import (
+    _check_bias_tensor_size,
     _shuffle_p_value,
     _shuffle_z_score,
     bias_tensor,
@@ -1545,6 +1546,13 @@ class HigherOrderBias(PairwiseBias):
         task_spikes = np.asarray(task_spikes, dtype=np.float64)
         task_neurons = np.asarray(task_neurons).astype(np.int64)
         self.total_neurons = int(task_neurons.max()) + 1 if task_neurons.size else 0
+        # The template plus transform's working copy; with intervals, also the
+        # running sum, count and one interval's tensor.
+        _check_bias_tensor_size(
+            self.total_neurons,
+            self.order,
+            n_copies=2 if task_intervals is None else 4,
+        )
 
         if task_intervals is None:
             task_tensor = bias_tensor(
@@ -1588,8 +1596,13 @@ class HigherOrderBias(PairwiseBias):
         post_intervals: NDArray[Any],
         allow_reverse_replay: bool,
         seeds: List[np.random.SeedSequence],
-    ) -> List[Tuple[Any, ...]]:
-        """Arguments of :func:`_higher_order_bias_shuffles` for each interval."""
+    ) -> Iterator[Tuple[Any, ...]]:
+        """
+        Arguments of :func:`_higher_order_bias_shuffles` for each interval.
+
+        A generator, so that the task block of each interval (a copy of
+        ``n_active**order`` entries) exists only while its job is pending.
+        """
         if self.total_neurons is None:
             raise RuntimeError("Fit HigherOrderBias before transforming data")
         n_neurons = self.total_neurons
@@ -1601,7 +1614,6 @@ class HigherOrderBias(PairwiseBias):
             # cosine_similarity_matrices returns NaN for an all-NaN template.
             task_norm = np.nan
 
-        jobs = []
         for (start, end), seed in zip(post_intervals, seeds):
             start_idx = np.searchsorted(post_spikes, start, side="left")
             end_idx = np.searchsorted(post_spikes, end, side="right")
@@ -1618,22 +1630,19 @@ class HigherOrderBias(PairwiseBias):
                 # Reversing a sequence reverses the order of every neuron
                 # tuple, i.e. reverses the axes of the bias tensor.
                 task_blocks.append(task_block.T)
-            jobs.append(
-                (
-                    post_spikes[start_idx:end_idx],
-                    local_ids.astype(np.int64).ravel(),
-                    int(active.size),
-                    task_blocks,
-                    task_norm,
-                    task_sum,
-                    n_neurons**self.order - int(active.size) ** self.order,
-                    self.order,
-                    self.fillneutral,
-                    self.num_shuffles,
-                    seed,
-                )
+            yield (
+                post_spikes[start_idx:end_idx],
+                local_ids.astype(np.int64).ravel(),
+                int(active.size),
+                task_blocks,
+                task_norm,
+                task_sum,
+                n_neurons**self.order - int(active.size) ** self.order,
+                self.order,
+                self.fillneutral,
+                self.num_shuffles,
+                seed,
             )
-        return jobs
 
     @override
     def observed_and_shuffled_correlation(
@@ -1722,26 +1731,28 @@ class HigherOrderBias(PairwiseBias):
         if self.task_skew_bias is None:
             raise RuntimeError("Fit HigherOrderBias before transforming data")
         post_intervals = np.asarray(post_intervals)
+        n_intervals = len(post_intervals)
         jobs = self._interval_jobs(
             np.asarray(post_spikes, dtype=np.float64),
             np.asarray(post_neurons).astype(np.int64),
             self.task_skew_bias,
             post_intervals,
             allow_reverse_replay,
-            _interval_seeds(self.random_state, len(post_intervals)),
+            _interval_seeds(self.random_state, n_intervals),
         )
 
-        if parallel and len(jobs) > 1:
-            results = Parallel(n_jobs=min(self.n_jobs, len(jobs)))(
+        if parallel and n_intervals > 1:
+            # joblib consumes the job generator lazily (pre_dispatch).
+            results = Parallel(n_jobs=min(self.n_jobs, n_intervals))(
                 delayed(_higher_order_bias_shuffles)(*job) for job in jobs
             )
         else:  # Run in serial for debugging
             results = [_higher_order_bias_shuffles(*job) for job in jobs]
 
         n_templates = 2 if allow_reverse_replay else 1
-        observed = np.array([r[0] for r in results]).reshape(len(jobs), n_templates)
+        observed = np.array([r[0] for r in results]).reshape(n_intervals, n_templates)
         shuffled = np.array([r[1] for r in results]).reshape(
-            len(jobs), n_templates, self.num_shuffles
+            n_intervals, n_templates, self.num_shuffles
         )
 
         self.observed_correlation_ = observed[:, 0]

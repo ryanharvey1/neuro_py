@@ -1,4 +1,5 @@
-from typing import Any, List, Literal, Tuple
+import os
+from typing import Any, List, Literal, Optional, Tuple
 
 import nelpy as nel
 import numba
@@ -226,6 +227,44 @@ def _shuffle_z_score(observed: NDArray[Any], shuffled: NDArray[Any]) -> NDArray[
     return z_score
 
 
+def _physical_memory_bytes() -> Optional[int]:
+    """Physical memory of this machine, or None where it cannot be read."""
+    sysconf = getattr(os, "sysconf", None)
+    if sysconf is None:
+        return None
+    try:
+        return int(sysconf("SC_PAGE_SIZE")) * int(sysconf("SC_PHYS_PAGES"))
+    except (ValueError, OSError):
+        return None
+
+
+def _check_bias_tensor_size(total_neurons: int, order: int, n_copies: int = 1) -> None:
+    """
+    Raise before allocating order-k tensors that cannot be indexed or would
+    not fit in this machine's memory.
+
+    ``n_copies`` is the number of tensor-sized arrays alive at once.
+    """
+    # The counting buffer holds every prefix table, sum_m N**m entries
+    # (Python ints, so this cannot overflow).
+    entries = sum(total_neurons**m for m in range(order + 1))
+    if entries > np.iinfo(np.int64).max:
+        raise ValueError(
+            f"An order-{order} bias tensor over {total_neurons} neurons has "
+            f"{total_neurons}**{order} entries, too many to index."
+        )
+    n_bytes = 8 * entries * n_copies
+    available = _physical_memory_bytes()
+    if available is not None and n_bytes > available:
+        raise MemoryError(
+            f"Order-{order} bias tensors over {total_neurons} neurons need about "
+            f"{n_bytes / 2**30:.1f} GiB, more than this machine's "
+            f"{available / 2**30:.1f} GiB of memory. Use a lower order or fewer "
+            "neurons. If neuron ids are sparse, relabel them 0..n-1 first, for "
+            "example with np.unique(ids, return_inverse=True)."
+        )
+
+
 @njit(cache=True)
 def _subsequence_counts(
     neuron_ids: NDArray[np.int64], total_neurons: int, order: int
@@ -418,6 +457,7 @@ def bias_tensor(
     if ids.size and (ids.min() < 0 or ids.max() >= total_neurons):
         raise ValueError("neuron_ids must lie in [0, total_neurons)")
 
+    _check_bias_tensor_size(total_neurons, order)
     ids = ids[np.lexsort((ids, spike_times))]
     counts = _subsequence_counts(ids, total_neurons, order)
     if kind != "count":
