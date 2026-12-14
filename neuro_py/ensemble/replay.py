@@ -1218,7 +1218,9 @@ class PairwiseBias(object):
         post_intervals : np.ndarray
             Intervals for post-task epochs. Shape: (n_intervals, 2).
         allow_reverse_replay : bool, optional
-            Whether to allow reverse sequences, by default False.
+            Whether to allow reverse sequences, by default False. The p-value
+            then tests the absolute correlation, which equals testing the
+            time-reversed interval when ``fillneutral`` is NaN or 0.
         parallel : bool, optional
             Whether to run in parallel, by default True.
 
@@ -1226,7 +1228,10 @@ class PairwiseBias(object):
         -------
         Tuple[np.ndarray, np.ndarray, np.ndarray]
             z_score: The z-score of the observed correlation compared to the shuffled distribution.
-            p_value: p-value for significance test.
+            p_value: ``(1 + n_ge) / (1 + n)``, where ``n`` counts the defined
+            shuffled correlations and ``n_ge`` those at least as large as the
+            observed one (ties included). NaN for intervals whose correlation
+            is undefined.
             observed_correlation_: The observed correlation for each interval.
         """
         # Check if the number of jobs is less than the number of intervals
@@ -1315,7 +1320,9 @@ class PairwiseBias(object):
         post_intervals : np.ndarray
             Intervals for post-task epochs. Shape: (n_intervals, 2).
         allow_reverse_replay : bool, optional
-            Whether to allow reverse sequences, by default False.
+            Whether to allow reverse sequences, by default False. The p-value
+            then tests the absolute correlation, which equals testing the
+            time-reversed interval when ``fillneutral`` is NaN or 0.
         parallel : bool, optional
             Whether to run in parallel, by default True.
 
@@ -1323,7 +1330,10 @@ class PairwiseBias(object):
         -------
         Tuple[np.ndarray, np.ndarray, np.ndarray]
             z_score: The z-score of the observed correlation compared to the shuffled distribution.
-            p_value: p-value for significance test.
+            p_value: ``(1 + n_ge) / (1 + n)``, where ``n`` counts the defined
+            shuffled correlations and ``n_ge`` those at least as large as the
+            observed one (ties included). NaN for intervals whose correlation
+            is undefined.
             observed_correlation_: The observed correlation for each interval.
         """
         self.fit(task_spikes, task_neurons, task_intervals)
@@ -1438,8 +1448,10 @@ class HigherOrderBias(PairwiseBias):
     The task and each post-task interval are summarized by their order-k skew
     bias tensors (:func:`~neuro_py.ensemble.pairwise_bias_correlation.bias_tensor`),
     compared by cosine similarity, and tested against shuffles of neuron
-    identity within each interval. With ``order=2`` the results equal those of
-    :class:`PairwiseBias`.
+    identity within each interval. With ``order=2`` and the same
+    ``random_state``, the results equal those of :class:`PairwiseBias` when
+    ``fillneutral`` is NaN (the default) or 0 and the task has no
+    simultaneous spikes from different neurons (see Notes).
 
     Parameters
     ----------
@@ -1490,10 +1502,26 @@ class HigherOrderBias(PairwiseBias):
     Reversing a sequence maps each bias :math:`\beta_{v_1 \dots v_k}` to
     :math:`\beta_{v_k \dots v_1}`. For pairs this is just a sign flip, which is
     why :class:`PairwiseBias` detects reverse replay with an absolute value.
-    For :math:`k \geq 3` it is not, so reverse replay is scored against the
-    reversed template (the task tensor with its axes reversed) and the test
-    statistic is the larger of the forward and reverse correlations. For
-    ``order=2`` this reduces to the absolute value.
+    For :math:`k \geq 3` it is not: a perfectly reversed sequence has cosine
+    :math:`-1/(k! - 1)` with the template (:math:`-1/5` at order 3). So with
+    ``allow_reverse_replay=True`` each interval is also scored against the
+    template of the time-reflected task, and the test statistic is the larger
+    of the forward and reverse correlations, compared with the same maximum
+    over each shuffle. This equals scoring the time-reversed interval against
+    the task for any ``fillneutral``. For ``order=2`` it equals
+    :class:`PairwiseBias`'s absolute value only when ``fillneutral`` is NaN or
+    0; other fill values are not negated by reversal.
+
+    Simultaneous spikes are ordered by neuron id, in the task and in its time
+    reflection alike. Without them, the reflected template is the task
+    template with its axes reversed. With them, :meth:`fit` computes it
+    separately (``task_skew_bias_reverse``).
+
+    The p-value is :math:`(1 + n_{\geq}) / (1 + n)`, where :math:`n` counts the
+    defined shuffled statistics and :math:`n_{\geq}` those at least as large as
+    the observed one, ties included. An interval with fewer than ``order``
+    active neurons has no defined correlation, and its z-score and p-value
+    are NaN.
 
     As in :class:`PairwiseBias`, tuples involving neurons that are silent in
     either sequence are set to zero before taking the cosine (with the default
@@ -1502,7 +1530,10 @@ class HigherOrderBias(PairwiseBias):
     its tensor, so the per-shuffle cost depends on the number of active
     neurons rather than ``total_neurons``.
 
-    Memory for the task tensor scales as ``total_neurons**order``.
+    Memory for the task tensor scales as ``total_neurons**order``, where
+    ``total_neurons`` is the largest task neuron id plus one, so relabel
+    sparse ids to ``0..n-1`` first. :meth:`fit` raises ``MemoryError`` if the
+    tensors would not fit in physical memory.
 
     References
     ----------

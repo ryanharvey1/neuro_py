@@ -422,9 +422,10 @@ def bias_tensor(
     Parameters
     ----------
     spike_times : numpy.ndarray
-        Spike times of the sequence, shape ``(n_spikes,)``. Need not be
-        sorted; spikes are ordered by time, and simultaneous spikes are
-        ordered by neuron id (as in :func:`skew_bias_matrix`).
+        Spike times of the sequence, shape ``(n_spikes,)``, finite. Need not
+        be sorted; spikes are ordered by time, and simultaneous spikes are
+        ordered by neuron id (as in :func:`skew_bias_matrix`). Integer times
+        are compared as integers.
     neuron_ids : numpy.ndarray
         Neuron identifier of each spike, shape ``(n_spikes,)``. Values must
         be whole numbers in ``[0, total_neurons)``.
@@ -468,8 +469,11 @@ def bias_tensor(
     pairwise skew bias :math:`2 b_{ij} - 1` of :func:`skew_bias_matrix`
     exactly. Values lie in :math:`[-1, k! - 1]`.
 
-    Time and memory scale as :math:`O(N^k)`, so keep ``order`` small (3 or 4)
-    unless N is small.
+    For L spikes, sorting takes :math:`O(L \log L)` time, counting
+    :math:`O(L N^{k-1})` and converting counts to biases :math:`O(N^k)`. The
+    result takes :math:`O(N^k)` memory, so keep ``order`` small (3 or 4)
+    unless N is small. Sizes that would not fit in memory raise
+    ``MemoryError`` before anything is allocated.
 
     References
     ----------
